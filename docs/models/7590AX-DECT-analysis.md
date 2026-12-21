@@ -84,9 +84,18 @@ The chip sits directly on the GRX550's TDM block, without an FPGA
 In mode `0x111` the chip is the clock master (FSC and DCL), the host a slave
 (analysed [CR 7590AX/A-0005]). `kmod-lantiq-tdm-pcm` (the 7362 SL's VR9 TDM
 transport) binds to this block through a device tree node since its branch
-`fritz7590ax-v2` (its `docs/hardware-grx550.md`). Until it has carried frames
-on the box the board profile keeps `pcm_dev=none`: the service does not
-start.
+`fritz7590ax-v2` (its `docs/hardware-grx550.md`).
+
+The vendor runs **six 16-bit channels**, channel n on time slots 2n/2n+1,
+**channel 0 the control channel**, 1-5 speech; data registers at `0x80`
+instead of the VR9's `0x68` (analysed [CR 7590AX/A-0008]). On the box, with
+the chip loaded and the radio off (observed [CR 7590AX/A-0009, A-0010]): the
+gate is open after boot; the block detects clock code 1 (the 7362 SL's
+1.024 MHz) and reads **8000 frames/s, loss-free over 30 s**; at rest channel 0
+is `ffff`, channel 4 varies around the A-law zero, channel 5 is a constant
+`4108`. Sixteen slots give no frame (assumed: a 128-bit frame). The board
+profile therefore names `lantiq_tdm_pcm`, `/dev/tdm-pcm0` and 6 slots; the
+control channel (contact, build stamp) is the next test.
 
 ## 5. Factory DECT data
 
@@ -103,5 +112,5 @@ other boxes, so the profile names `/dev/mtd0` at `0xb1000`.
 
 - The partition number of `urlader` is observed on one box; finding it by name in `/proc/mtd` would be sturdier (as for the other models).
 - Whether the chip ever sends on `/dev/ttyLTQ1` after the upload (nothing in 10 s).
-- Frame geometry and bit clock in mode `0x111`; the TDM block's clock gate on OpenWrt.
+- The control channel: contact and build stamp (`dect-stubd`), and whether transmit needs the vendor's CGU `0xC8` write.
 - Which STUB mails the 08.25 build offers for ULE (needs captures from the stock box with the user's ULE devices).
