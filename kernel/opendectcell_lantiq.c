@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * openDECTcell - DECT chip control for the AVM 7412 and 7362 SL.
+ * openDECTcell - DECT chip control for the AVM 7412, 7362 SL and 7590 AX v2.
  *
- * Lantiq VR9 boards: reset and boot control for the DECT chip, through the
+ * Lantiq VR9 and Intel GRX550 (xrx500) boards: reset and boot control for
+ * the DECT chip, through the
  * same /dev/dect0 ioctls as the ipq40xx module. The PCM/TDM link is not
  * ours here: kmod-lantiq-ssc-pcm runs the VR9 SSC (/dev/ssc-pcm0, 7412),
  * kmod-lantiq-tdm-pcm the VR9 TDM block (/dev/tdm-pcm0, 7362 SL), and
  * dect-stubd talks to them directly. This module's own SSC engine
  * (opendectcell_ssc.c) went when nothing used it any more (2026-10-29).
  *
+ * The 7590 AX v2 has no PCM link here yet: the module only resets and
+ * straps its chip, for the firmware upload.
+ *
  * Facts: docs/models/7412-DECT-analysis.md, docs/7412-spi-tdm-and-loader.md,
- * docs/models/7362SL-DECT-analysis.md.
+ * docs/models/7362SL-DECT-analysis.md, docs/models/7590AX-DECT-analysis.md.
  */
 #include <linux/err.h>
 #include <linux/fs.h>
@@ -56,6 +60,24 @@ static struct gpiod_lookup_table fritz7362sl_gpio_lookup = {
 };
 
 /*
+ * The 7590 AX v2 (GRX550, Equilibrium pinctrl, chips labelled gpiochip0 for
+ * pins 0-31 and gpiochip1 for pins 32-63 [CR 7590AX/A-0001]): reset on
+ * gpiochip0 line 0, the boot strap ("rd") on gpiochip1 line 3, pin 35
+ * [CR 7590AX/A-0002]. The strap is a pin of its own with a pull-up, not a
+ * UART pin, so nothing is handed back after it. Low holding the chip in
+ * reset is assumed, as on the 7412 and 7362 SL; not yet observed on the box.
+ * No clock-enable line and no FPGA on the v2.
+ */
+static struct gpiod_lookup_table fritz7590axv2_gpio_lookup = {
+	.dev_id = "dect0",
+	.table = {
+		GPIO_LOOKUP("gpiochip0", 0, "reset", GPIO_ACTIVE_HIGH),
+		GPIO_LOOKUP("gpiochip1", 3, "strap", GPIO_ACTIVE_HIGH),
+		{},
+	},
+};
+
+/*
  * VR9 GPIO port 0 registers, as mainline pinctrl-xway.c lays them out:
  * direction at +0x08, alternate-function selects ALT0 at +0x0C and ALT1 at
  * +0x10, one bit per pin. Requesting a pin as a GPIO switches it to the GPIO
@@ -92,6 +114,12 @@ static const struct dect_board dect_boards[] = {
 		.gpio_lookup = &fritz7362sl_gpio_lookup,
 		.strap_pin = 11,	/* USIF uart_rx: function 1, ALT0 */
 		.strap_alt = 1,
+	},
+	{
+		.compatible = "avm,fritz7590ax-v2",
+		.transport = "none",	/* no PCM link yet [CR 7590AX/A-0004] */
+		.gpio_lookup = &fritz7590axv2_gpio_lookup,
+		.strap_pin = -1,	/* a GPIO-only pin: nothing to hand back */
 	},
 };
 
@@ -254,7 +282,10 @@ static long dect_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	case DECT_IOC_PCM_STATS:
 	case DECT_IOC_PCM_TX_FRAME:
 	case DECT_IOC_CAPTURE:
-		/* PCM is kmod-lantiq-ssc-pcm's or kmod-lantiq-tdm-pcm's */
+		/*
+		 * PCM is kmod-lantiq-ssc-pcm's or kmod-lantiq-tdm-pcm's;
+		 * the 7590 AX v2 has none yet.
+		 */
 		return -EOPNOTSUPP;
 	default:
 		return -ENOTTY;
@@ -360,4 +391,4 @@ module_exit(dect_exit);
 
 MODULE_LICENSE("GPL v2");
 MODULE_AUTHOR("openDECTcell contributors");
-MODULE_DESCRIPTION("DECT chip control for the AVM 7412 and 7362 SL");
+MODULE_DESCRIPTION("DECT chip control for the AVM 7412, 7362 SL and 7590 AX v2");
