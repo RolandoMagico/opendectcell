@@ -98,6 +98,22 @@ What follows:
 - So the next steps are DSAA2 in the library's key allocation and
   authentication (the owner's, AGENTS.md §1b.3), and the device's code.
 
+**After A-0016** ([ule-stub-mails.md](ule-stub-mails.md) §11-14): both
+causes hold.
+- The stock base computes DSAA2 itself, with AES-128.
+- For a `0x0B74` device it uses the fixed **AC `00 00 00 00`**; our base used
+  its random PIN.
+
+U4 therefore needs, in the library's mobility management:
+- DSAA2 key allocation and authentication (16-byte RS, AES, the AUTH-TYPE
+  `0x48` check, AUTHENTICATION-REPLY with RS′);
+- the AC chosen from the manufacturer code in ACCESS-RIGHTS-REQUEST;
+- an ACCESS-RIGHTS-ACCEPT without terminal capabilities, with element `0x78`
+  `0B 74 01`.
+
+Then the layer does its part: `0x015F` before the ACCEPT, the ULE record with
+its 16-byte UAK, and the restore after each start.
+
 ## Not planned
 
 - HAN-FUN (ETSI devices): none of the user's devices need it.

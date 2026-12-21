@@ -229,3 +229,94 @@ and logged. Then:
 - the range choice at registration, and DSAA or DSAA2 per device;
 - the time limits for sleeping devices;
 - the meaning of `0x015C` P3-P6 and of the long paging value.
+
+## 11. Registration at the stock base
+
+Sections 11 to 14 are from [CR 7590AX/A-0016], *analysed* (FRITZ!OS 08.25
+host side). Element and message codes follow EN 300 175-5; `‖` is
+concatenation. Whether each point matches EN 300 175-7 is still to be
+checked here.
+
+**The authentication code (AC)** is 4 bytes, and K = AC ‖ AC ‖ AC ‖ AC
+(16 bytes).
+- For a device with manufacturer code `0x0B74`: **AC = `00 00 00 00`**,
+  fixed, the same for every device. A flag in the device's vendor data
+  makes it `FF FF 00 00`.
+- For all others (handsets included): AC = `FF FF` ‖ two bytes of the
+  base's system PIN.
+- The device's button only opens the window; it is not part of the code.
+- Thermo 301 and Control 350: the same, if they send `0x0B74` (*assumed*).
+
+**The manufacturer code** comes from ACCESS-RIGHTS-REQUEST: in
+ESCAPE-TO-PROPRIETARY (`0x7B`, discriminator `0x81`, then the 2-byte code) or
+IWU-TO-IWU (`0x77`, discriminator `0x81`). For `0x0B74` the rest of
+ESCAPE-TO-PROPRIETARY is the device's vendor data, where the flag above sits.
+
+## 12. Key allocation with DSAA2
+
+The base takes the algorithm the device proposes in AUTH-TYPE. If the key
+type (upper nibble of the second byte) is `1` (UAK), the device registers
+without key allocation.
+
+1. **FT → PT: KEY-ALLOCATE** (`0x42`):
+   - ALLOCATION-TYPE (`0x0B`): the algorithm (`0x02` DSAA2, `0x01` DSAA),
+     then `0x88` (UAK number 8 and AC number 8, *assumed*);
+   - RAND (`0x0C`): 8 random bytes, RAND_F;
+   - RS (`0x0E`): **16 random bytes** for DSAA2, 8 for DSAA.
+
+   The base waits 10 s for the answer.
+2. **PT → FT: AUTHENTICATION-REQUEST** (`0x40`), with three elements, each
+   required (if one is missing: AUTHENTICATION-REJECT, cause `0x60`):
+   - AUTH-TYPE (`0x0A`): first byte `1` or `2` (else cause `0x12`), second
+     byte exactly `0x48` (else cause `0x13`);
+   - RAND (`0x0C`): 8 bytes, RAND_P;
+   - RES (`0x0D`): 4 bytes.
+3. **The check.** E_K is one AES-128 block under key K:
+   - KS = E_K(E_K(RS));
+   - XRES = the first 4 bytes of E_KS(RAND_F ‖ RAND_P);
+   - if RES differs from XRES: AUTHENTICATION-REJECT, cause `0x10`.
+4. **FT → PT: AUTHENTICATION-REPLY** (`0x41`). The base draws a fresh RS′
+   (16 bytes) and RAND_F′ (8 bytes):
+   - **UAK = E_K(E_K(RS′))**, stored whole (16 bytes);
+   - RES′ = the first 4 bytes of E_UAK(RAND_P ‖ RAND_F′);
+   - the message carries RAND (RAND_F′), RES (RES′) and RS (RS′).
+5. The host stores the record, sends `0x015F` (PMID, `1`) to the STUB, then
+   **ACCESS-RIGHTS-ACCEPT**, then clears the link. It does not wait for the
+   STUB.
+
+Further points:
+- **Byte order:** no byte is reversed; RAND, RS and RES enter and leave AES
+  as they stand in the elements.
+- **AES:** that the routine is standard AES-128 is *assumed* (no test
+  vector).
+- **What is dropped:** the second 16-byte output of each RES computation.
+- **`0x0208`** is not part of this flow; when it comes for a DSAA2 device
+  is open.
+- **DSAA:** for DSAA the host does not compute. It hands K, RAND and RS to
+  the STUB, which returns the result.
+
+## 13. ACCESS-RIGHTS-ACCEPT for a `0x0B74` device
+
+| Element | Content |
+|---|---|
+| PORTABLE-IDENTITY (`0x05`) | `80 A8` and the device's 5-byte IPUI; no TPUI |
+| FIXED-IDENTITY (`0x06`) | `A0 A5` and 5 bytes of the base's identity (PARK) |
+| `0x78` | `0B 74 01` (only for `0x0B74`) |
+| CODEC-LIST | only if the device sent one |
+
+There are no terminal capabilities and no CAT-iq elements. The device number
+is not in the ACCEPT; it stays in the host's record.
+
+## 14. DSAA or DSAA2
+
+The base does not refuse a device for proposing DSAA, and it never changes a
+proposal. Whether a device that proposed DSAA2 would accept a DSAA
+KEY-ALLOCATE cannot be read from the base side. The Energy 200 proposed DSAA2
+twice [CR 7590AX/A-0015], so the base is *assumed* to need DSAA2.
+
+Still open:
+- how the host picks the number range;
+- when `0x0208` comes for a DSAA2 device;
+- the two flags that change the AC;
+- an AES test vector;
+- whether Thermo 301 and Control 350 send `0x0B74`.
