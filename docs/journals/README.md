@@ -15,6 +15,7 @@ are the place to look when you ask "why does it do that?" or "was that ever trie
 | [bench-2026-10-25.md](bench-2026-10-25.md), [bench-next.md](bench-next.md), [bench-7412.md](bench-7412.md) | Older bench test cards and their results; `docs/journals/bench-7412.md` the first handset on a 7412 |
 | [bench-7362sl.md](bench-7362sl.md) | Gate G1 on a 7362 SL: the first STUB upload over the USIF UART, and whether the PCM clocks start |
 | [bench-7362sl-g2.md](bench-7362sl-g2.md) | Gate G2 on a 7362 SL: the control channel over the VR9 TDM transport, radio off |
+| [bench-7590ax-ule-u2.md](bench-7590ax-ule-u2.md) | Step U2 on a 7590 AX v2: a FRITZ!Smart device tries to enrol, with the ULE log on; DSAA or DSAA2; radio on |
 | [bench-7590ax-service.md](bench-7590ax-service.md) | The service on a 7590 AX v2: start, park, restart, a handset, a ULE device watched, boot; radio on |
 | [bench-7362sl-g3-g4.md](bench-7362sl-g3-g4.md) | Gates G3 and G4 on a 7362 SL: request and answer, and the STUB loop-back over the TDM transport, radio off |
 | [bench-7362sl-g5.md](bench-7362sl-g5.md) | Gate G5 on a 7362 SL: a handset finds the base; the 07.18 STUB needs stock's configuration mails before the radio |
