@@ -1,0 +1,56 @@
+# openDECTcell board profile: AVM FRITZ!Box 7590 AX v2 (Intel GRX550, no FPGA).
+# Installed as /usr/share/opendectcell/boards/avm,fritz7590ax-v2.
+# Read by /etc/init.d/opendectcell; UCI options in /etc/config/opendectcell override.
+# Keys: see boards/README.md and docs/hardware-abstraction.md section 4.
+#
+# Stage 1 only: the chip can be reset, strapped and loaded; there is no PCM
+# transport yet, so the service does not start (pcm_dev=none) and the upload
+# is a bench test by hand (docs/models/7590AX-DECT-analysis.md).
+
+name="FRITZ!Box 7590 AX v2"
+transport=none
+
+fw_family=441
+# The 7590 AX's 08.25 builds [CR 7590AX/A-0003]. The image names them like
+# the 7520's, but they are other builds: dect-stubd picks chip RAM addresses
+# by the second-level name, so both get names of their own. The first-level
+# name has neither _slow nor _fast, as in the image: second stage at 230400 Bd.
+fw_firstlevel=dectfw_firstlevel_441-08.25-7590ax.hex
+fw_secondlevel=dectfw_secondlevel_441-08.25-7590ax.hex
+fw_firstlevel_sha256=ba060e73d2674c95cc29c5a514e1d0260387acf56e9bc5b233a465ce70aff5fd
+fw_secondlevel_sha256=c0344f67ec62888188a467c466682a3e4375d72bc2b80a1a242ded9c86e3ba54
+
+# Mode word of the v2 (no FPGA) from FRITZ!OS 8.00 [CR 7590AX/A-0003].
+dect_mode=0x111
+
+# No PCM transport yet: the chip sits on the GRX550's TDM block
+# [CR 7590AX/A-0004]; a driver for it comes later.
+pcm_dev=none
+
+# The DECT UART is the SoC's second ASC (serial1), not the console
+# (/dev/ttyLTQ0) [CR 7590AX/A-0001].
+uart=/dev/ttyLTQ1
+uart_is_console=0
+
+# The boot strap ("rd") is a GPIO-only pin with a pull-up (gpiochip1 line 3,
+# pin 35), driven by the openDECTcell module [CR 7590AX/A-0002]. Not yet
+# tried on the box: if the ROM does not answer, try UCI option strap '0'.
+strap=1
+
+# The chip's reset line, as the openDECTcell module claims it (gpiochip0
+# line 0; low = reset assumed, not yet observed [CR 7590AX/A-0002]).
+reset_chip=gpiochip0
+reset_line=0
+
+# The DECT LED: not known yet. Empty: the init script's default, which does
+# not exist on this box.
+led_path=
+
+# Factory DECT data (RFPI, calibration): location not known yet. Empty: no
+# --factory-mtd, dect-fwload keeps the firmware's own values.
+factory_cfg=
+factory_mtd=
+factory_offset=
+rfpi_fallback=maca
+
+max_calls=3
