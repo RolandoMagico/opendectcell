@@ -42,6 +42,7 @@ All `test_*.c` files include [check.h](check.h) and are listed in `TESTS` in the
 | `test_lapc.c` | `dect_lapc.c`: LAPC frame codec |
 | `test_nwk.c` | `dect_nwk.c`: S-format header and information-element codec |
 | `test_dsaa.c` | `dect_dsaa.c`: authentication algorithm against published vectors |
+| `test_dsaa2.c` | `dect_dsaa2.c`: AES-128 against the FIPS 197 vectors, DSAA2 against values computed with openssl |
 | `test_mm.c` | `dect_mm.c`: registration (key allocation) state machine against a simulated handset |
 | `test_cc.c` | `dect_cc.c`: call control state machine |
 | `test_clip.c` | `dect_clip.c`: calling party number and name |
