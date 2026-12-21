@@ -154,4 +154,6 @@ other boxes, so the profile names `/dev/mtd0` at `0xb1000`.
 - ULE: the STUB's primitives are analysed ([ule-stub-mails.md](../ule-stub-mails.md), [CR 7590AX/A-0013]). Payload
   records of the three devices, the AUTH-TYPE mark and `0x0208` follow [CR 7590AX/A-0014]; several fields are
   assumed until a device registered here confirms them.
+- ULE registration: a FRITZ!Smart Energy 200 proposes DSAA2 and is rejected, because the library runs DSAA only
+  [CR 7590AX/A-0015]; see [ule-layer.md](../ule-layer.md), "U2 result".
   Network layer, ULE DLC and CCM are host work, which openDECTcell does not have yet.

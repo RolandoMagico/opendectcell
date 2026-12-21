@@ -71,6 +71,33 @@ temperatures and set-points, button presses. It is confirmed field by field
 on the bench (A-0014 §6). The data reaches the user through the control
 socket and `state.json`, so LuCI or a home-automation bridge can use it.
 
+## U2 result (observed 2026-12-21 [CR 7590AX/A-0015])
+
+The FRITZ!Smart Energy 200, freed from its stock box, tried twice in one
+window. Each time:
+- the C-plane came up, and the library began a handset enrolment;
+- **`reg: it proposed DSAA2 with the authentication code 8`**;
+- the base rejected the registration;
+- no ULE mail followed (`0x0152`, `0x015D`, `0x015A` none); no store file was
+  written.
+
+The chip's `0xF602` read **queue 20, vendor TPUI `0x0010` +390, ETSI TPUI
+`0x0196` +40**, secure 1, state `0x02`, then `0x01`. The park at the end was
+confirmed.
+
+What follows:
+- **U4, not U3.** The device asks for DSAA2. The library answers every
+  enrolment with a DSAA key allocation and checks RES1 by DSAA, so the
+  device's answer cannot match. TS 102 939-1 makes DSAA2 the ULE algorithm,
+  so it is needed in any case.
+- **A second, independent cause is possible:** the PIN. The base checks
+  against its own random registration PIN; a device without a keypad cannot
+  know it. Which authentication code the stock base uses for such devices is
+  asked of the clean room (Q-0013). The log does not show which of the two
+  failed: it has no reject reason or RES length.
+- So the next steps are DSAA2 in the library's key allocation and
+  authentication (the owner's, AGENTS.md §1b.3), and the device's code.
+
 ## Not planned
 
 - HAN-FUN (ETSI devices): none of the user's devices need it.

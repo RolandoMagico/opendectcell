@@ -82,3 +82,13 @@ Pass: `parked` exists, and no `RADIO MAY STILL TRANSMIT`.
 - `/tmp/u2.log` and the `ule: caps` line from U2.1. Before sending, remove the
   IPUI, RFPI and PMID (`-p` was not given, so PMIDs are already hidden).
 - What the device's LED showed, and whether a store file appeared.
+
+## Results (*observed on hardware*, 2026-12-21 [CR 7590AX/A-0015])
+
+| Step | Result |
+|---|---|
+| U2.1 | **passed**: `-a … ule …` on the command line; `ule: caps queue 20, vendor TPUI 0x0010 +390, ETSI TPUI 0x0196 +40, state 0x02, secure 1`, then `state 0x01` |
+| U2.2 | two attempts, each `reg: it proposed DSAA2 with the authentication code 8`, then `registration rejected`; no other `ule:` line, no store file |
+| U2.3 | **passed**: nothing to forget, parked (`sent`), no warning |
+
+Main result: **DSAA2**. Evaluated in [ule-layer.md](../ule-layer.md), "U2 result".
