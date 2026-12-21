@@ -10,7 +10,8 @@ steps it comes.
 
 **A layer of its own in `dect-stubd`, on top of `libopendectcell`, not inside
 it** (maintainer, 2026-12-21). Under AGENTS.md §1b.3 the library changes only
-by its owner. It is shared by every box and by the controller, and it holds
+by its owner. (Exception, the maintainer's decision of the same day: DSAA2
+and the ULE registration go into the library, off by default; see U4.) It is shared by every box and by the controller, and it holds
 the standard. The FRITZ!Smart payload is a vendor format; under AGENTS.md §1a
 it belongs in a device profile, not in the general library.
 
@@ -22,7 +23,8 @@ So:
 | What the daemon does with them (log, later the device table, the store, the queue) | `dect-stubd`, behind the `-a ule` option |
 | Switching it on | the board key `ule=1`, which the init script turns into `-a ule` |
 | What the FRITZ!Smart records mean | a device profile, later; the mail layer only splits records and names the types |
-| Registration, authentication | the library's, as long as it serves the devices; see U3 and U4 |
+| Registration, authentication | the library: `dect_dsaa2.[ch]`, `dect_mm`, `dect_base`, switched on by the host (U4) |
+| The devices' store, `0x015F` | `src/stubd/ule_store.[ch]` and `dect-stubd`, behind `-a ulereg` |
 
 **Off by default.** Without `-a ule` the daemon behaves as before on every box
 (AGENTS.md §1b). Nothing ULE-specific is sent until a step below says so.
@@ -62,8 +64,10 @@ device gets paged with `0x0300`.
 **U4, if they need DSAA2:** DSAA2 (AES-based authentication) and ULE's CCM
 encryption with the DLC counters are standards work (EN 300 175-7, TS 102
 939-1). The authentication runs inside the library's mobility management,
-which the layer cannot replace from outside. U4 is therefore an issue for the
-library's owner, with the bench evidence of U2.
+which the layer cannot replace from outside. The maintainer decided on
+2026-12-21, on the evidence of U2, that it is built here, in the library; the
+design is the section "U4 design" below. CCM is needed for ETSI devices only
+and is not part of it.
 
 **U5: the devices themselves.** A device profile for manufacturer code
 `0x0B74` gives the records their meaning: switch state and meter readings,
@@ -96,7 +100,7 @@ What follows:
   asked of the clean room (Q-0013). The log does not show which of the two
   failed: it has no reject reason or RES length.
 - So the next steps are DSAA2 in the library's key allocation and
-  authentication (the owner's, AGENTS.md §1b.3), and the device's code.
+  authentication, and the device's code.
 
 **After A-0016** ([ule-stub-mails.md](ule-stub-mails.md) §11-14): both
 causes hold.
@@ -113,6 +117,57 @@ U4 therefore needs, in the library's mobility management:
 
 Then the layer does its part: `0x015F` before the ACCEPT, the ULE record with
 its 16-byte UAK, and the restore after each start.
+
+## U4 design
+
+**Switched off, nothing changes.** The library's ULE enrolment runs only if
+the host fills `dect_base_cfg.ule`; `dect-stubd` does so only with
+`-a ulereg`. No board profile sets that option yet. The controller, which
+vendors the library, sees two larger structs (API 161) and the same bytes on
+the air.
+
+**The library holds the mechanism, the host the vendor's values** (AGENTS.md
+§1a). The host passes the manufacturer code, up to two authentication codes
+and the contents of element `0x78`; `libopendectcell` contains none of them.
+
+**Which request takes the ULE path** (`dect_mm`). All of:
+- ULE enrolment is on and the registration window is open;
+- AUTH-TYPE proposes DSAA2 with an authentication code (`02 4x`);
+- ESCAPE-TO-PROPRIETARY or IWU-TO-IWU has discriminator `0x81` and the
+  configured manufacturer code.
+
+Any other request goes the handset's way as before. That includes a handset
+of the same manufacturer, which proposes DSAA. The stock base also grants
+access without key allocation to a device that proposes a UAK
+[CR 7590AX/A-0016 §2]; we do not.
+
+**The exchange** is the one in ule-stub-mails.md §12, with reject causes
+`0x12`, `0x13`, `0x60` and `0x10`. After each AUTHENTICATION-REJECT comes
+ACCESS-RIGHTS-REJECT, as the library does for handsets (what the stock base
+does: Q-0014). Both authentication codes of A-0016 §1 are tried against the
+device's RES, because the flag that chooses between them is not known.
+
+**The code is fixed and public, so it protects nothing.** Whoever is in range
+while the window is open can enrol a device of this kind, or listen to an
+enrolment and compute its UAK. It is the same with the stock base. What limits
+it is the window: closed by default, opened by the user.
+
+**A ULE device is no handset.** It takes no handset record, no chip slot
+(`0x020A`), no TPUI and no identity on the link. `dect_base` hands its record
+(identity, UAK, PMID) to the host through `ops->ule_registered()`. The host
+stores it and sends `0x015F` with P3 = 1; only then does ACCESS-RIGHTS-ACCEPT
+go out. If the host cannot store it, the device gets ACCESS-RIGHTS-REJECT.
+
+**The PMID (assumed).** No answer says where the host has it from. We take
+the three tag octets P9-P11 of the link's `0x0203` segments, known as
+"PMID-like" (stub-api.md §2.1). The daemon also logs whether they equal the
+default individual TPUI of the device's IPUI (`E` and its low 16 bits,
+EN 300 175-6), so one bench run tells. Asked as Q-0014.
+
+**The store** is `/etc/opendectcell/ule/devices`, mode 0600, written to a
+temporary file and renamed. It is not `/etc/opendectcell-sub.*`: the init
+script passes every file of that name to the daemon as a handset. After each
+start the daemon sends `0x015F` for every stored device.
 
 ## Not planned
 
