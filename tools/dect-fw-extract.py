@@ -48,6 +48,13 @@ KNOWN = {
     '8aae3b5e3450fd2c9999e003068e786096c11d8ef53f7d47c25cebd057a797d3':
         ('7362 SL', '07.18', 'second stage',
          'dectfw_secondlevel_441-07.18-7362sl.hex'),
+    # the 7590 AX's builds carry the 7520's in-image names; kept apart
+    'ba060e73d2674c95cc29c5a514e1d0260387acf56e9bc5b233a465ce70aff5fd':
+        ('7590 AX v2', '08.25', 'first stage',
+         'dectfw_firstlevel_441-08.25-7590ax.hex'),
+    'c0344f67ec62888188a467c466682a3e4375d72bc2b80a1a242ded9c86e3ba54':
+        ('7590 AX v2', '08.25', 'second stage',
+         'dectfw_secondlevel_441-08.25-7590ax.hex'),
 }
 
 SQFS_MAGICS = (b'hsqs', b'sqsh')     # little- and big-endian SquashFS 4
