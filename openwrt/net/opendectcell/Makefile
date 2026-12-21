@@ -29,11 +29,12 @@ endef
 
 define Package/opendectcell
   $(call Package/opendectcell/Default)
-  TITLE:=DECT base station for the FRITZ!Box 7520/7530 and 7412
-  DEPENDS:=@(TARGET_ipq40xx||TARGET_lantiq_xrx200) \
+  TITLE:=DECT base station for the FRITZ!Box 7520/7530, 7412 and 7590 AX v2
+  DEPENDS:=@(TARGET_ipq40xx||TARGET_lantiq_xrx200||TARGET_intel_mips) \
 	+TARGET_ipq40xx:kmod-opendectcell-ipq40xx \
 	+TARGET_lantiq_xrx200:kmod-opendectcell-lantiq \
-	+TARGET_lantiq_xrx200:kmod-lantiq-ssc-pcm
+	+TARGET_lantiq_xrx200:kmod-lantiq-ssc-pcm \
+	+TARGET_intel_mips:kmod-opendectcell-lantiq
 endef
 
 define Package/opendectcell/description
@@ -128,20 +129,23 @@ endef
 
 define KernelPackage/opendectcell-lantiq
   SUBMENU:=Voice over IP
-  TITLE:=FRITZ!Box 7412 and 7362 SL DECT chip control
+  TITLE:=FRITZ!Box 7412, 7362 SL and 7590 AX v2 DECT chip control
   URL:=https://github.com/openDECTcell/opendectcell
-  DEPENDS:=@TARGET_lantiq_xrx200
+  DEPENDS:=@(TARGET_lantiq_xrx200||TARGET_intel_mips)
   FILES:=$(PKG_BUILD_DIR)/kernel/opendectcell.ko
 endef
 
 define KernelPackage/opendectcell-lantiq/description
-  Kernel module for opendectcell on the FRITZ!Box 7412 and 7362 SL: the DECT
-  chip's reset (/dev/dect0). On the 7412 the PCM/TDM link is
-  kmod-lantiq-ssc-pcm, on the 7362 SL kmod-lantiq-tdm-pcm. Not loaded at
-  boot; the opendectcell service loads it.
+  Kernel module for opendectcell on the FRITZ!Box 7412, 7362 SL and
+  7590 AX v2: the DECT chip's reset and boot strap (/dev/dect0). On the
+  7412 the PCM/TDM link is kmod-lantiq-ssc-pcm, on the 7362 SL
+  kmod-lantiq-tdm-pcm; the 7590 AX v2 has none yet. Not loaded at boot;
+  the opendectcell service loads it.
 endef
 
-ifdef CONFIG_TARGET_lantiq_xrx200
+# The 7590 AX v2 (intel-mips/xrx500) needs only reset and strap, which the
+# Lantiq build of the module has.
+ifneq ($(CONFIG_TARGET_lantiq_xrx200)$(CONFIG_TARGET_intel_mips),)
   OPENDECTCELL_KMOD_ARGS:=OPENDECTCELL_LANTIQ=1
 endif
 
@@ -152,6 +156,9 @@ ifdef CONFIG_TARGET_ipq40xx
 endif
 ifdef CONFIG_TARGET_lantiq_xrx200
   OPENDECTCELL_BOARDS:=avm,fritz7412
+endif
+ifdef CONFIG_TARGET_intel_mips
+  OPENDECTCELL_BOARDS:=avm,fritz7590ax-v2
 endif
 
 define Build/Compile/baresip
