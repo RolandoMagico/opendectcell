@@ -18,7 +18,7 @@ target gets one or the other, never both.
 | [opendectcell_ipq40xx.c](opendectcell_ipq40xx.c) | Module entry, board table, `/dev/dect0` (`file_operations`, ioctls), reset and boot-strap GPIOs, restoring the UART pin after a strap, read-only GPIO capture for diagnostics | 7520 / 7530 (IPQ4019) |
 | [opendectcell_pcm.c](opendectcell_pcm.c) | The PCM/TDM path through the IPQ4019 audio block (ADSS): clocks, pins, TDM slave setup, MBOX DMA rings, receive and transmit, the stepwise bring-up | 7520 / 7530 |
 | [opendectcell_pcm.h](opendectcell_pcm.h) | Interface between the two files above: `struct dect_pcm_board` (physical addresses, IRQ, pins) and the `dect_pcm_*` functions | 7520 / 7530 |
-| [opendectcell_lantiq.c](opendectcell_lantiq.c) | Module entry, board table, `/dev/dect0` for reset and boot strap only; no audio | 7412, 7362 SL (Lantiq VR9) |
+| [opendectcell_lantiq.c](opendectcell_lantiq.c) | Module entry, board table, `/dev/dect0` for reset and boot strap only; no audio | 7412, 7362 SL (Lantiq VR9), 7590 AX v2 (GRX550) |
 | [include/uapi/opendectcell.h](include/uapi/opendectcell.h) | The userspace interface of `/dev/dect0`: ioctl numbers, structures, block format | all |
 | [include/uapi/ssc_pcm.h](include/uapi/ssc_pcm.h) | A copy of the uapi of `kmod-lantiq-ssc-pcm` (`/dev/ssc-pcm0`, version 3), which `dect-stubd` uses on the 7412. Not ours to change here | 7412 |
 
@@ -40,8 +40,12 @@ Userspace never sees GPIO numbers or register addresses.
 | `avm,fritzbox-7530` (also the 7520) | `opendectcell_ipq40xx.c` | `ipq40xx-tdm` | reset GPIO 40, strap GPIO 16 (UART RX), PCM pins GPIO 20-27 | this module (`opendectcell_pcm.c`) |
 | `avm,fritz7412` | `opendectcell_lantiq.c` | `none` | reset GPIO 33; GPIO 7 (PCM clock enable) held high from load to unload; a strap line (GPIO 8) is in the table but the board profile sets `strap=0`, so it is not used | `kmod-lantiq-ssc-pcm`, `/dev/ssc-pcm0` |
 | `avm,fritz7362sl` | `opendectcell_lantiq.c` | `none` | reset GPIO 30, strap on GPIO 11 (the USIF RX pin, handed back afterwards) | `kmod-lantiq-tdm-pcm`, `/dev/tdm-pcm0` |
+| `avm,fritz7590ax-v2` | `opendectcell_lantiq.c` | `none` | reset `gpiochip0` line 0, strap `gpiochip1` line 3 (pin 35, a GPIO-only pin: nothing handed back) [CR 7590AX/A-0002] | none yet ([../docs/models/7590AX-DECT-analysis.md](../docs/models/7590AX-DECT-analysis.md) section 4) |
 
-The GPIO numbers come from the tables in the two `.c` files. The device node
+The GPIO numbers come from the tables in the two `.c` files. The Lantiq VR9
+boards name their lines on the `gpio-xway` chip; the 7590 AX v2 names them on
+the Equilibrium pinctrl's chips `gpiochip0` (pins 0-31) and `gpiochip1` (pins
+32-63). The device node
 is created with mode 0600 (root only).
 
 ## Userspace interface
@@ -54,7 +58,7 @@ bitmask (`DECT_FEATURE_RESET`, `_STRAP`, `_GPIO_CAPTURE`, `_PCM_RX`).
 |---|---|---|---|---|
 | `DECT_IOC_INFO` | Read `struct dect_ioc_info` (version, stage, features, board, transport) | yes | yes | `dect-stubd`, `dect-pcmcap` |
 | `DECT_IOC_RESET` | Write `__u32`: 1 asserts reset (line low), 0 releases; other values `-EINVAL` | yes | yes | `dect-fwload` |
-| `DECT_IOC_STRAP` | Write `__u32`: 1 drives the boot strap low, 0 restores the UART pin | yes | yes (`-EOPNOTSUPP` if the strap line cannot be claimed); the 7412 profile never calls it | `dect-fwload` |
+| `DECT_IOC_STRAP` | Write `__u32`: 1 drives the boot strap low, 0 restores the UART pin | yes | yes (`-EOPNOTSUPP` if the strap line cannot be claimed); the 7412 profile never calls it; on the 7590 AX v2 0 just releases the line | `dect-fwload` |
 | `DECT_IOC_CAPTURE` | Read-only polling of the PCM pins, for diagnosis (`struct dect_ioc_capture`) | yes | `-EOPNOTSUPP` | `dect-sla` |
 | `DECT_IOC_PCM_STEP` | Bring the PCM path up one numbered step at a time (1 clock ... 6 DMA); 0 undoes all | yes | `-EOPNOTSUPP` | `dect-stubd`, `dect-pcmcap` |
 | `DECT_IOC_PCM_CONFIG` | Slots per frame, delays, block size, descriptors, TX flag; only at step 0 | yes | `-EOPNOTSUPP` | `dect-stubd`, `dect-pcmcap` |
@@ -79,7 +83,7 @@ the userspace package, and build from the same source archive:
 | Package | Target | Built how |
 |---|---|---|
 | `kmod-opendectcell-ipq40xx` | `ipq40xx` | `$(KERNEL_MAKE) M=.../kernel modules`; installs `kernel/opendectcell.ko` |
-| `kmod-opendectcell-lantiq` | `lantiq/xrx200` | the same with `OPENDECTCELL_LANTIQ=1` (set when `CONFIG_TARGET_lantiq_xrx200`) |
+| `kmod-opendectcell-lantiq` | `lantiq/xrx200`, `intel-mips` (7590 AX v2) | the same with `OPENDECTCELL_LANTIQ=1` (set when `CONFIG_TARGET_lantiq_xrx200` or `CONFIG_TARGET_intel_mips`) |
 
 `opendectcell` depends on its target's module. Neither is loaded at boot: the
 `opendectcell` init script loads it when the service is enabled. The module only
@@ -131,6 +135,7 @@ the same header (`-Ikernel/include/uapi`).
 | The module's original task brief (Phases A and B, history) | [../docs/kmod-spec.md](../docs/kmod-spec.md) |
 | 7412: SSC as PCM, loader, GPIOs | [../docs/7412-spi-tdm-and-loader.md](../docs/7412-spi-tdm-and-loader.md), [../docs/models/7412-DECT-analysis.md](../docs/models/7412-DECT-analysis.md) |
 | 7362 SL: TDM block, USIF UART | [../docs/models/7362SL-DECT-analysis.md](../docs/models/7362SL-DECT-analysis.md) |
+| 7590 AX v2: reset, strap, UART, TDM pins | [../docs/models/7590AX-DECT-analysis.md](../docs/models/7590AX-DECT-analysis.md) |
 
 ## Rules
 

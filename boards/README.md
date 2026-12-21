@@ -20,6 +20,7 @@ Do not confuse these with the **handset** profiles in
 | [avm,fritzbox-7530](avm,fritzbox-7530) | FRITZ!Box 7520 and 7530 (IPQ4019) | `ipq40xx` |
 | [avm,fritz7412](avm,fritz7412) | FRITZ!Box 7412 (Lantiq VR9, SSC) | `lantiq/xrx200` |
 | [avm,fritz7362sl](avm,fritz7362sl) | FRITZ!Box 7362 SL (Lantiq VR9, TDM, USIF UART) | `lantiq/xrx200` |
+| [avm,fritz7590ax-v2](avm,fritz7590ax-v2) | FRITZ!Box 7590 AX v2 (GRX550, no FPGA): chip loading only, no PCM transport yet (`pcm_dev=none`) | `intel-mips/xrx500` |
 
 **Naming rule:** the file name is the box's OpenWrt `board_name`, the content
 of `/tmp/sysinfo/board_name` on a running box (the 7520 reports the 7530's
@@ -52,23 +53,23 @@ Defaults are the init script's built-in 7520/7530 values where it has one.
 | Key | Meaning | In profile | Read by |
 |---|---|---|---|
 | `name` | Display name | all | nothing yet |
-| `transport` | Transport kind (`ipq40xx-tdm`, `lantiq-ssc`, `lantiq-tdm`) | all | nothing yet |
-| `fw_family` | STUB family (`441`) | 7412, 7362 SL | nothing yet |
+| `transport` | Transport kind (`ipq40xx-tdm`, `lantiq-ssc`, `lantiq-tdm`; `none`: no transport yet, 7590 AX v2) | all | nothing yet |
+| `fw_family` | STUB family (`441`) | 7412, 7362 SL, 7590 AX v2 | nothing yet |
 | `fw_firstlevel` | File name of the first-level loader in the firmware folder | all | init script (upload; UCI `first`), `firmware.sh`, LuCI (placeholder) |
 | `fw_secondlevel` | File name of the STUB. `dect-stubd` picks chip RAM addresses by this name, so a different build needs a name of its own | all | init script (UCI `second`; recorded in `/var/run/opendectcell/stub.second`), `firmware.sh`, LuCI |
-| `fw_firstlevel_sha256`, `fw_secondlevel_sha256` | Checksums of the builds the board was verified with | 7412, 7362 SL | `firmware.sh` (checks an upload, LuCI's firmware table). The init script checks files against its own `KNOWN_FW` list, not these |
+| `fw_firstlevel_sha256`, `fw_secondlevel_sha256` | Checksums of the builds the board was verified with (7590 AX v2: the builds it is meant to run, not yet verified) | 7412, 7362 SL, 7590 AX v2 | `firmware.sh` (checks an upload, LuCI's firmware table). The init script checks files against its own `KNOWN_FW` list, not these |
 | `dect_mode` | Chip mode word: low byte goes into TLV tag 7, bit 8 is the first-level boot flag. Default `0x105` | all | init script (`dect-fwload --mode`; UCI `mode`), LuCI |
 | `uart` | Firmware-load UART device. Default `/dev/ttyMSM0`; if the device does not exist the service does not start | all | init script (UCI `uart`), uci-defaults (disables a login getty on it), LuCI |
 | `uart_is_console` | The UART is also the serial console | all | nothing: the init and uci-defaults scripts release any getty on `uart` anyway |
 | `uart_kmod` | Module loaded before `uart` is checked, where the UART is not the console's (7362 SL: `lantiq_usif_uart`) | 7362 SL | init script |
 | `pcm_kmod` | Transport module loaded before the chip boots, where another module than `opendectcell` carries the bus | 7412, 7362 SL | init script |
-| `pcm_dev` | PCM device `dect-stubd` opens (`-d`). Empty: `/dev/dect0`. `none`: no transport yet, the service does not start | 7412, 7362 SL | init script |
+| `pcm_dev` | PCM device `dect-stubd` opens (`-d`). Empty: `/dev/dect0`. `none`: no transport yet, the service does not start | 7412, 7362 SL, 7590 AX v2 (`none`) | init script |
 | `pcm_slots` | 16-bit slots per frame (`-c`). Empty: the driver's default | 7412, 7362 SL | init script |
 | `quiet_console` | `1`: kernel console level set to 1 before the base starts, for transports that lose frames to console lines | 7362 SL | init script |
 | `strap` | `0`: the uploader leaves the boot strap alone (`dect-fwload --no-strap`). Default `1` (UCI option `strap` overrides) | all | init script |
 | `led_path` | Brightness file of the DECT LED, driven by `dect-stubd` (`led=` option). Default the 7520's `green:fon` | all | init script |
-| `reset_chip`, `reset_line` | GPIO chip label and line of the chip's reset, as the kernel module claims it; the service uses them to hold the chip in reset on stop when no park record exists. Defaults `1000000.pinctrl`, `40` | 7412, 7362 SL | init script |
-| `factory_mtd`, `factory_offset` | Where the factory DECT block (RFPI, calibration) sits: device and offset. Defaults `/dev/mtd5`, `0x3d000` | all | init script (`dect-fwload --factory-mtd/--factory-offset`; UCI overrides), LuCI |
+| `reset_chip`, `reset_line` | GPIO chip label and line of the chip's reset, as the kernel module claims it; the service uses them to hold the chip in reset on stop when no park record exists. Defaults `1000000.pinctrl`, `40` | 7412, 7362 SL, 7590 AX v2 | init script |
+| `factory_mtd`, `factory_offset` | Where the factory DECT block (RFPI, calibration) sits: device and offset. Defaults `/dev/mtd5`, `0x3d000`; set empty (7590 AX v2, location unknown): no factory block is read | all | init script (`dect-fwload --factory-mtd/--factory-offset`; UCI overrides), LuCI |
 | `factory_cfg` | Older way of naming the factory block; empty, superseded by the two above | 7412, 7362 SL | nothing |
 | `rfpi_fallback` | Source of the RFPI if the factory block holds the placeholder | 7412, 7362 SL | nothing yet |
 | `max_calls` | Parallel calls the STUB supports in this mode | all | nothing: `dect-stubd` decides itself |

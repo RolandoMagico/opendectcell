@@ -33,7 +33,7 @@ Two facts drive the design:
 
   | Package | Target | Transport drivers |
   |---|---|---|
-  | `kmod-opendectcell-lantiq` | `lantiq/xrx200` | VR9 SSC slave (7412), VR9 TDM (7362 SL, later) |
+  | `kmod-opendectcell-lantiq` | `lantiq/xrx200`, `intel-mips` | VR9 SSC slave (7412), VR9 TDM (7362 SL, later); on the 7590 AX v2 (`intel-mips/xrx500`) reset and strap only |
   | `kmod-opendectcell-ipq40xx` | `ipq40xx` | ADSS TDM (7520/7530, later) |
 
 - **Board table.** The module matches the board by its device-tree `compatible` and takes pins and the transport type from a small built-in table. Later this moves into a proper device-tree node, upstreamed to OpenWrt; userspace does not change when that happens.
