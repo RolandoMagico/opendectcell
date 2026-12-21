@@ -1,7 +1,8 @@
 # A ULE device enrols (docs/ule-layer.md, U4) while the registration window is
-# open: DSAA2 from the fixed code 00 00 00 00, 0x015f with its PMID, then the
-# accept with element 78. No handset slot, no 0x020a. Identities, the PMID and
-# the randomness are made up.
+# open: DSAA2 from the fixed code 00 00 00 00, the accept with element 78, and
+# the base releases the link. The device comes back to locate, gets the TPUI
+# 00 and its number, and the chip gets that as its PMID (0x015f). No handset
+# slot, no 0x020a. Identities and the randomness are made up.
 store 1
 args -a ulereg,ulestore=build/stubd-test-run/ule-devices
 start
@@ -16,7 +17,6 @@ chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
 ctl register-window seconds=120
 ev ok verb=register-window seconds=120
 mail 022b 41
-tag 0e 33 44
 up 1
 # {ACCESS-RIGHTS-REQUEST}: <<PORTABLE-IDENTITY>>, <<AUTH-TYPE>> DSAA2 with
 # authentication code 8, <<ESCAPE-TO-PROPRIETARY>> with the manufacturer code
@@ -26,11 +26,21 @@ tick 200
 # {AUTHENTICATION-REQUEST}: RES = E_KS(RAND_F | RAND_P), KS = E_K(E_K(RS)), K
 # all zero, computed with openssl; RAND_P 01..08
 pp 85 40 0a 03 02 48 00 0c 08 01 02 03 04 05 06 07 08 0d 04 ba 08 aa 03
-mail 015f 0e 33 44 01
 fp 05 41 0c 08 ab d0 f5 1a 3f 64 89 ae 0d 04 76 3d 06 d8 0e 10 d3 f8 1d 42 67 8c b1 d6 fb 20 45 6a 8f b4 d9 fe
 fp 85 45 05 07 80 a8 03 11 22 33 44 06 07 a0 a5 00 01 23 45 60 78 03 0b 74 01
+mail 0202 01
 tick 500
 down
 mail 022c 01
 # the window closes behind it
+tick 1000
+up 2
+# {LOCATE-REQUEST}
+pp 05 54 05 07 80 a8 03 11 22 33 44
+fp 85 55 05 05 a0 94 00 00 10 07 01 64 7b 09 81 0b 74 03 04 00 80 00 00
+mail 015f 00 00 10 01
+# {TEMPORARY-IDENTITY-ASSIGN-ACK}
+pp 85 5d
+tick 1000
+down
 tick 1000

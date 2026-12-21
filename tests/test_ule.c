@@ -205,7 +205,8 @@ static void test_store(void)
 	static const char path[] = BUILD_DIR "/ule-test/devices";
 	static struct ule_table t, u;
 	struct ule_dev d = { .id = { 0x80, 0xA8, 1, 2, 3, 0x12, 0x34 },
-			     .id_len = 7, .pmid = { 0x0E, 0x12, 0x34 } };
+			     .id_len = 7 };
+	uint8_t tp[3];
 	struct stat st;
 	unsigned i;
 	FILE *f;
@@ -217,17 +218,15 @@ static void test_store(void)
 	CHECK_EQ(d.number, 0x10);
 	memset(d.uak, 0xA5, sizeof(d.uak));
 	CHECK_EQ(ule_table_put(&t, &d), 0);
-	CHECK_EQ(ule_pmid_is_default(d.pmid, d.id, d.id_len), 1);
+	d.number = 0x0123;
+	ule_dev_pmid(&d, tp);
+	CHECK(!memcmp(tp, "\x00\x01\x23", 3));
 
 	d.id[6] = 0x35;
 	d.number = ule_table_number(&t, 0x10, 2);
 	CHECK_EQ(d.number, 0x11);
 	CHECK_EQ(ule_table_put(&t, &d), 1);
 	CHECK_EQ(ule_table_number(&t, 0x10, 2), 0);	/* the range is full */
-	CHECK_EQ(ule_pmid_is_default(d.pmid, d.id, d.id_len), 0);
-	d.pmid[0] = 0;
-	d.pmid[2] = 0x35;
-	CHECK_EQ(ule_pmid_is_default(d.pmid, d.id, d.id_len), 2);
 
 	/* the same device again: replaced, its number kept */
 	d.number = 0;

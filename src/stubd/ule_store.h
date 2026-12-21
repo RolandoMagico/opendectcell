@@ -19,8 +19,7 @@ struct ule_dev {
 	uint8_t  id[ULE_ID_MAX];	/* <<PORTABLE-IDENTITY>> contents */
 	uint8_t  id_len;
 	uint8_t  uak[ULE_UAK_LEN];
-	uint8_t  pmid[3];		/* in mail order */
-	uint16_t number;		/* its device number (TPUI), 0: none */
+	uint16_t number;		/* its device number, 0: none */
 };
 
 struct ule_table {
@@ -57,10 +56,9 @@ int ule_table_load(struct ule_table *t, const char *path);
 int ule_table_save(const struct ule_table *t, const char *path);
 
 /*
- * Is pmid the default individual TPUI of this identity: E and the low 16
- * bits of its IPUI (EN 300 175-6)? 1: all 20 bits; 2: the low 16 only;
- * 0: no. For the log: where the PMID comes from is not known for sure.
+ * The TPUI the base assigns the device, which is also its PMID: 00 and its
+ * number [CR 7590AX/A-0017 §1].
  */
-int ule_pmid_is_default(const uint8_t pmid[3], const uint8_t *id, size_t len);
+void ule_dev_pmid(const struct ule_dev *d, uint8_t pmid[3]);
 
 #endif

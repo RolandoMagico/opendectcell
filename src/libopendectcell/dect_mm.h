@@ -115,6 +115,7 @@ enum dect_mm_cipher_state {
  */
 #define DECT_MM_ULE_AC_MAX	2u
 #define DECT_MM_ULE_MODEL_MAX	8u
+#define DECT_MM_ULE_PROP_MAX	16u
 
 struct dect_mm_ule_cfg {
 	uint8_t enabled;
@@ -125,15 +126,21 @@ struct dect_mm_ule_cfg {
 	/* <<MODEL-IDENTIFIER>> contents in the accept, length 0: none */
 	uint8_t model[DECT_MM_ULE_MODEL_MAX];
 	uint8_t model_len;
+	/* <<ESCAPE-TO-PROPRIETARY>> contents in {LOCATE-ACCEPT}, 0: none (API 162) */
+	uint8_t prop[DECT_MM_ULE_PROP_MAX];
+	uint8_t prop_len;
 };
 
 /*
  * A ULE device has proved its code: keep its identity (<<PORTABLE-IDENTITY>>
- * contents) and its UAK, and make the chip know it, before the accept goes
- * out. 0: kept; anything else: the device's request is rejected.
+ * contents) and its UAK, before the accept goes out. 0: kept; anything else:
+ * the device's request is rejected.
  */
 typedef int (*dect_mm_ule_store)(void *ctx, const uint8_t *id, size_t id_len,
 				 const uint8_t uak[DECT_MM_UAK_LEN]);
+/* Is this identity a stored ULE device's? 0 and its TPUI, or -1. */
+typedef int (*dect_mm_ule_find)(void *ctx, const uint8_t *id, size_t id_len,
+				uint8_t tpui[3]);
 
 struct dect_mm_cfg {
 	/*
@@ -265,6 +272,7 @@ struct dect_mm_stats {
 	uint32_t locate_retrans;   /* the PT repeated a held request */
 	uint32_t bad_ti;	   /* MM messages ignored: TV other than 0 */
 	uint32_t ule_accepted;	   /* ULE devices enrolled (API 161) */
+	uint32_t ule_located;	   /* ... LOCATE-ACCEPT sent (API 162) */
 };
 
 /*
@@ -431,7 +439,14 @@ struct dect_mm {
 	uint8_t  ule;
 	int      ule_ac;		/* index of the code it proved, -1 */
 	dect_mm_ule_store ule_store;
-	void    *ule_store_ctx;
+	dect_mm_ule_find  ule_find;
+	void    *ule_ctx;
+	/*
+	 * A ULE device located: its identity, until the owner has entered its
+	 * TPUI in the chip and sets the length to 0 (API 162).
+	 */
+	uint8_t  ule_loc_id[DECT_MM_PORTID_MAX];
+	size_t   ule_loc_len;
 
 	/*
 	 * Call-time ciphering: the FP authenticates the PP with the stored UAK to
@@ -590,11 +605,11 @@ void dect_mm_set_uak_lookup(struct dect_mm *mm, dect_mm_uak_lookup fn,
 			    void *ctx);
 
 /*
- * Who keeps an enrolled ULE device (cfg.ule). Set after dect_mm_init();
- * without it no device is enrolled.
+ * Who keeps the ULE devices (cfg.ule). Set after dect_mm_init(); without
+ * `store` no device is enrolled, without `find` none can locate.
  */
-void dect_mm_set_ule_store(struct dect_mm *mm, dect_mm_ule_store fn,
-			   void *ctx);
+void dect_mm_set_ule(struct dect_mm *mm, dect_mm_ule_store store,
+		     dect_mm_ule_find find, void *ctx);
 
 /*
  * Terminate the access rights of the handset on this link (EN 300 444

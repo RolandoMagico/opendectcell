@@ -2204,6 +2204,18 @@ static int ule_keep(void *ctx, const uint8_t *id, size_t id_len,
 
 static const uint8_t ule_pid[7] = { 0x80, 0xA8, 0x01, 0x02, 0x03, 0x04, 0x05 };
 
+static int ule_known(void *ctx, const uint8_t *id, size_t id_len,
+		     uint8_t tpui[3])
+{
+	(void)ctx;
+	if (id_len != sizeof(ule_pid) || memcmp(id, ule_pid, id_len))
+		return -1;
+	tpui[0] = 0x00;
+	tpui[1] = 0x01;
+	tpui[2] = 0x23;
+	return 0;
+}
+
 /* {ACCESS-RIGHTS-REQUEST}: AUTH-TYPE {alg, key}, the EMC in element `ie` */
 static size_t ule_access_request(uint8_t *out, size_t cap, uint8_t alg,
 				 uint8_t key, uint8_t ie, uint8_t emc_lo)
@@ -2292,7 +2304,7 @@ static void test_ule_enrolment(void)
 		ule_stored = 0;
 		ule_store_ret = 0;
 		dect_mm_init(&mm, &cfg);
-		dect_mm_set_ule_store(&mm, ule_keep, &mm);
+		dect_mm_set_ule(&mm, ule_keep, ule_known, &mm);
 		memcpy(mm.port_id, hs, sizeof(hs));
 		mm.port_id_len = sizeof(hs);
 		n = ule_access_request(buf, sizeof(buf), 2, 0x48,
@@ -2355,7 +2367,7 @@ static void test_ule_enrolment(void)
 	for (c = 0; c < sizeof(no) / sizeof(no[0]); c++) {
 		ule_stored = 0;
 		dect_mm_init(&mm, &cfg);
-		dect_mm_set_ule_store(&mm, ule_keep, &mm);
+		dect_mm_set_ule(&mm, ule_keep, ule_known, &mm);
 		n = ule_access_request(buf, sizeof(buf), 2, 0x48,
 				       DECT_IE_ESCAPE_TO_PROPRIETARY, 0x34);
 		dect_mm_rx(&mm, buf, n, rand_f, rs);
@@ -2376,7 +2388,7 @@ static void test_ule_enrolment(void)
 	/* the host cannot keep it: no accept */
 	ule_store_ret = -1;
 	dect_mm_init(&mm, &cfg);
-	dect_mm_set_ule_store(&mm, ule_keep, &mm);
+	dect_mm_set_ule(&mm, ule_keep, ule_known, &mm);
 	n = ule_access_request(buf, sizeof(buf), 2, 0x48,
 			       DECT_IE_ESCAPE_TO_PROPRIETARY, 0x34);
 	dect_mm_rx(&mm, buf, n, rand_f, rs);
@@ -2399,7 +2411,7 @@ static void test_ule_enrolment(void)
 			off.ule.enabled = 0;
 		dect_mm_init(&mm, &off);
 		if (c != 1)
-			dect_mm_set_ule_store(&mm, ule_keep, &mm);
+			dect_mm_set_ule(&mm, ule_keep, ule_known, &mm);
 		n = ule_access_request(buf, sizeof(buf), c == 3 ? 1 : 2,
 				       c == 4 ? 0x18 : 0x48,
 				       DECT_IE_ESCAPE_TO_PROPRIETARY,
@@ -2420,8 +2432,69 @@ static void test_ule_enrolment(void)
 	}
 }
 
+/* A stored ULE device locates [CR 7590AX/A-0017 §1]; another is unknown. */
+static void test_ule_locate(void)
+{
+	static const uint8_t hs[7] = { 0x80, 0xB4, 0x00, 0x11, 0x22, 0x33, 0x44 };
+	static const uint8_t prop[4] = { 0x81, 0x12, 0x34, 0x00 };
+	const uint8_t r16[16] = { 0 };
+	struct dect_mm_cfg cfg = { .pin = "1234", .authenticate = 1,
+		.auth_locate = 1, .defer_unknown = 1,
+		.registration = DECT_MM_REG_CLOSED,	/* it is no enrolment */
+		.ule = { .enabled = 1, .n_ac = 1, .prop = { 0x81, 0x12, 0x34, 0 },
+			 .prop_len = 4 } };
+	uint8_t buf[64], out[128], id[7];
+	struct dect_nwk_hdr h;
+	struct dect_mm mm;
+	const uint8_t *ies, *p;
+	size_t n, il, l;
+	unsigned c;
+
+	memcpy(id, ule_pid, sizeof(id));
+	for (c = 0; c < 3; c++) {	/* 0 stored, 1 unknown, 2 switched off */
+		id[6] = c == 1 ? 0x77 : ule_pid[6];
+		cfg.ule.enabled = c != 2;
+		cfg.defer_unknown = c == 0;
+		dect_mm_init(&mm, &cfg);
+		dect_mm_set_ule(&mm, ule_keep, ule_known, &mm);
+		memcpy(mm.port_id, hs, sizeof(hs));
+		mm.port_id_len = sizeof(hs);
+		n = dect_nwk_build_hdr(buf, sizeof(buf), DECT_PD_MM, DECT_TI_ORIGINATOR, 0, DECT_MM_LOCATE_REQUEST);
+		n = dect_nwk_put_ie(buf, sizeof(buf), n, DECT_IE_PORTABLE_IDENTITY, id, sizeof(id));
+		dect_mm_rx(&mm, buf, n, r16, r16);
+		n = dect_mm_poll(&mm, out, sizeof(out));
+		if (c) {
+			CHECK_EQ(msg_type_of(out, n), DECT_MM_LOCATE_REJECT);
+			CHECK_EQ(mm.ule_loc_len, 0u);
+			continue;
+		}
+		CHECK_EQ(dect_nwk_parse(out, n, &h, &ies, &il), 0);
+		CHECK_EQ(h.msg_type, DECT_MM_LOCATE_ACCEPT);
+		p = dect_nwk_find_ie(ies, il, DECT_IE_PORTABLE_IDENTITY, &l);
+		CHECK(p && l == 5 && !memcmp(p, "\xA0\x94\x00\x01\x23", 5));
+		p = dect_nwk_find_ie(ies, il, DECT_IE_LOCATION_AREA, &l);
+		CHECK(p && l == 1 && p[0] == 0x64);
+		p = dect_nwk_find_ie(ies, il, DECT_IE_ESCAPE_TO_PROPRIETARY, &l);
+		CHECK(p && l == 4 && !memcmp(p, prop, 4));
+		CHECK(!dect_nwk_find_ie(ies, il, DECT_IE_CODEC_LIST, &l));
+		CHECK(mm.ule_loc_len == 7 && !memcmp(mm.ule_loc_id, ule_pid, 7));
+		CHECK_EQ(mm.stats.ule_located, 1u);
+		CHECK_EQ(mm.stats.located, 0u);		/* no handset's follow-up */
+		CHECK(mm.port_id_len == 7 && !memcmp(mm.port_id, hs, 7));
+		CHECK_EQ(mm.authenticated, 0);
+		CHECK_EQ(mm.adopted, -1);
+		n = dect_nwk_build_hdr(buf, sizeof(buf), DECT_PD_MM, DECT_TI_ORIGINATOR, 0, DECT_MM_TEMP_IDENTITY_ASSIGN_ACK);
+		CHECK_EQ(mm.ident_pending, 1);
+		buf[0] |= 0x80;				/* our transaction */
+		dect_mm_rx(&mm, buf, n, r16, r16);
+		CHECK_EQ(mm.ident_pending, 0);
+		CHECK_EQ(mm.tpui_confirmed, 1);
+	}
+}
+
 int main(void)
 {
+	test_ule_locate();
 	test_ule_enrolment();
 	test_tpui_hearable();
 	test_ipei_text();

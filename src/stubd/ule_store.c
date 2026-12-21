@@ -10,12 +10,12 @@
 #include <unistd.h>
 
 /*
- * The file: "DUL1", then per device 43 bytes: id_len, id[20], uak[16],
- * pmid[3], number (big-endian), 0.
+ * The file: "DUL1", then per device 39 bytes: id_len, id[20], uak[16],
+ * number (big-endian).
  */
 #define MAGIC		"DUL1"
 #define MAGIC_LEN	4u
-#define REC_LEN		43u
+#define REC_LEN		39u
 #define FILE_MAX	(MAGIC_LEN + ULE_DEV_MAX * REC_LEN)
 
 int ule_table_find(const struct ule_table *t, const uint8_t *id, size_t len)
@@ -94,8 +94,7 @@ int ule_table_load(struct ule_table *t, const char *path)
 		d->id_len = p[0];
 		memcpy(d->id, p + 1, ULE_ID_MAX);
 		memcpy(d->uak, p + 21, ULE_UAK_LEN);
-		memcpy(d->pmid, p + 37, 3);
-		d->number = (uint16_t)(p[40] << 8 | p[41]);
+		d->number = (uint16_t)(p[37] << 8 | p[38]);
 		t->n++;
 	}
 	return (int)t->n;
@@ -120,9 +119,8 @@ int ule_table_save(const struct ule_table *t, const char *path)
 		p[0] = d->id_len;
 		memcpy(p + 1, d->id, ULE_ID_MAX);
 		memcpy(p + 21, d->uak, ULE_UAK_LEN);
-		memcpy(p + 37, d->pmid, 3);
-		p[40] = (uint8_t)(d->number >> 8);
-		p[41] = (uint8_t)d->number;
+		p[37] = (uint8_t)(d->number >> 8);
+		p[38] = (uint8_t)d->number;
 	}
 	snprintf(dir, sizeof(dir), "%s", path);
 	slash = strrchr(dir, '/');
@@ -151,10 +149,9 @@ int ule_table_save(const struct ule_table *t, const char *path)
 	return 0;
 }
 
-int ule_pmid_is_default(const uint8_t pmid[3], const uint8_t *id, size_t len)
+void ule_dev_pmid(const struct ule_dev *d, uint8_t pmid[3])
 {
-	/* contents: the type, the length in bits, then the IPUI */
-	if (len < 4u || pmid[1] != id[len - 2u] || pmid[2] != id[len - 1u])
-		return 0;
-	return (pmid[0] & 0x0Fu) == 0x0Eu ? 1 : 2;
+	pmid[0] = 0;
+	pmid[1] = (uint8_t)(d->number >> 8);
+	pmid[2] = (uint8_t)d->number;
 }

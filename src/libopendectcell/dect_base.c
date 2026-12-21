@@ -600,7 +600,7 @@ void dect_base_link_open(struct dect_base *b, struct dect_base_link *bl,
 	bl->persist_force = 0;
 	bl->enrol_routed = 0;
 	bl->enrol_switched = 0;
-	bl->tag_known = 0;
+	bl->ule_release = 0;
 	bl->handle = handle;
 	dect_link_init(&bl->link, handle, cfg);
 	if (b->cfg.verbose || b->cfg.log_raw)
@@ -726,7 +726,7 @@ void dect_base_side_open(struct dect_base *b, struct dect_base_link *bl,
 	bl->persist_force = 0;
 	bl->enrol_routed = 0;
 	bl->enrol_switched = 0;
-	bl->tag_known = 0;
+	bl->ule_release = 0;
 	bl->handle = handle;
 	dect_link_init(&bl->link, handle, cfg);
 	if (b->cfg.verbose || b->cfg.log_raw)
@@ -748,13 +748,7 @@ int dect_base_link_segment(struct dect_base *b, struct dect_base_link *bl,
 			   struct dect_link_ind *ind)
 {
 	uint8_t rand_f[8], rs[16];
-	struct dect_cs_seg seg;
 
-	if (m->param_len >= DECT_CS_MIN_PARAM &&
-	    !dect_cs_decode_segment(m, &seg) && seg.handle == bl->handle) {
-		memcpy(bl->tag, seg.tag, sizeof(bl->tag));
-		bl->tag_known = seg.tag[0] || seg.tag[1] || seg.tag[2];
-	}
 	dect_base_random(b, rand_f, sizeof(rand_f));
 	dect_base_random(b, rs, sizeof(rs));
 	return dect_link_rx_segment(&bl->link, m, now, rand_f, rs, ind);
@@ -4907,10 +4901,12 @@ static void ule_enrolment(struct dect_base *b)
 		dect_base_log(b, "reg: a ULE device asks for access, DSAA2 key "
 			      "allocation sent");
 	} else if (mm->state == DECT_MM_REGISTERED) {
+		bl->ule_release = 1;
 		dect_base_log(b, "reg: ULE device registered (authentication "
 			      "code %d of %u)", mm->ule_ac + 1,
 			      (unsigned)mm->cfg.ule.n_ac);
 	} else if (mm->state == DECT_MM_FAILED) {
+		bl->ule_release = 1;
 		dect_base_log(b, "reg: ULE device rejected (%s)",
 			      mm->ule_ac >= 0 ? "not stored" :
 			      mm->stats.auth_req ? "authentication failed" :
@@ -5207,7 +5203,6 @@ static int ule_store(void *ctx, const uint8_t *id, size_t id_len,
 		     const uint8_t uak[DECT_MM_UAK_LEN])
 {
 	struct dect_base *b = ctx;
-	const struct dect_base_link *bl = &b->main_link;
 	struct dect_ule_rec r;
 	int ret;
 
@@ -5217,13 +5212,66 @@ static int ule_store(void *ctx, const uint8_t *id, size_t id_len,
 	memcpy(r.id, id, id_len);
 	r.id_len = (uint8_t)id_len;
 	memcpy(r.uak, uak, sizeof(r.uak));
-	memcpy(r.pmid, bl->tag, sizeof(r.pmid));
-	r.pmid_known = bl->tag_known;
 	ret = b->ops->ule_registered(b->ctx, &r);
 	if (ret)
 		dect_base_log(b, "reg: the ULE device was not stored -- "
 			      "rejecting it");
 	return ret;
+}
+
+static int ule_find(void *ctx, const uint8_t *id, size_t id_len,
+		    uint8_t tpui[3])
+{
+	struct dect_base *b = ctx;
+
+	return b->ops->ule_find(b->ctx, id, id_len, tpui);
+}
+
+/* ULE devices on a link set up afresh: the settings and who keeps them. */
+static void ule_arm(struct dect_base *b, struct dect_base_link *bl)
+{
+	if (!b->cfg.ule.enabled || !b->ops)
+		return;
+	bl->link.mm.cfg.ule = b->cfg.ule;
+	dect_mm_set_ule(&bl->link.mm, b->ops->ule_registered ? ule_store : NULL,
+			b->ops->ule_find ? ule_find : NULL, b);
+}
+
+/* After a link's segment and its pump: did a ULE device locate on it? */
+static void ule_located(struct dect_base *b, struct dect_base_link *bl)
+{
+	struct dect_mm *mm = &bl->link.mm;
+	const size_t n = mm->ule_loc_len;
+
+	if (!n)
+		return;
+	mm->ule_loc_len = 0;
+	bl->ule_release = 0;		/* it still has its TPUI to confirm */
+	dect_base_log(b, "reg: a ULE device located");
+	if (b->ops && b->ops->ule_located)
+		b->ops->ule_located(b->ctx, mm->ule_loc_id, n);
+}
+
+/*
+ * The enrolment of a ULE device ended, and the device has our last message:
+ * release the link, as the stock base does [CR 7590AX/A-0017 §4]. The device
+ * then comes back to locate.
+ */
+void dect_base_ule_tick(struct dect_base *b)
+{
+	struct dect_base_link *bl = &b->main_link;
+	const struct dect_link *l = &bl->link;
+
+	/* a timer ends an enrolment too, with no segment to report it */
+	if (bl->active && l->mm.ule)
+		ule_enrolment(b);
+	if (!bl->active || !bl->ule_release || l->mm.out_count ||
+	    l->lapc.outstanding || l->lapc.txq_count)
+		return;
+	bl->ule_release = 0;
+	chip_mail(b, 0x0202u, &bl->handle, 1);
+	dect_base_log(b, "link: released after the ULE enrolment (0x0202 on "
+		      "handle %u)", (unsigned)bl->handle);
 }
 
 void dect_base_main_open(struct dect_base *b, uint8_t handle)
@@ -5245,7 +5293,6 @@ void dect_base_main_open(struct dect_base *b, uint8_t handle)
 	mcfg.defer_unknown = (uint8_t)b->cfg.defer_unknown;
 	mcfg.locate_validity = (uint8_t)b->cfg.locate_validity;
 	mcfg.registration = dect_base_reg_policy(b);
-	mcfg.ule = b->cfg.ule;
 	if (b->cfg.ipuio_set) {
 		/* <<PORTABLE-IDENTITY>>: IPUI, 40 bits: PUT 1 (O), the number */
 		const uint32_t n = b->cfg.ipuio;
@@ -5268,8 +5315,7 @@ void dect_base_main_open(struct dect_base *b, uint8_t handle)
 	bl->cipher_timeout_seen = 0;
 	dect_base_link_open(b, bl, handle, &mcfg, held_mask(b, 0));
 	dect_mm_set_uak_lookup(&bl->link.mm, uak_lookup, b);
-	if (b->ops && b->ops->ule_registered)
-		dect_mm_set_ule_store(&bl->link.mm, ule_store, b);
+	ule_arm(b, bl);
 	bl->time_sent_for = 0;
 	dect_base_main_cc_setup(b);
 	dect_base_log(b, "reg: connection up (handle %u), C-plane armed",
@@ -5318,6 +5364,7 @@ int dect_base_side_start(struct dect_base *b, uint8_t handle)
 	hold = held_mask(b, 1);
 	dect_base_side_open(b, bl, handle, &mcfg, hold);
 	dect_mm_set_uak_lookup(&bl->link.mm, uak_lookup, b);
+	ule_arm(b, bl);
 	dect_iwu_set_line(&bl->link.cc.iwu, DECT_BASE_LINE_ID,
 			  b->cfg.line_name ? b->cfg.line_name : "Line 1");
 	for (i = 0; i < b->n_hs; i++) {
@@ -5790,6 +5837,7 @@ static void main_mail(struct dect_base *b, const struct dect_mail *m,
 		b->ops->call_up(b->ctx, now);
 	dect_base_main_cipher_tick(b, now);
 	pump(b, ml);
+	ule_located(b, ml);
 }
 
 static void side_call(struct dect_base *b, unsigned k, uint64_t now)
@@ -5867,6 +5915,7 @@ static void side_mail(struct dect_base *b, unsigned k,
 		return;
 	}
 	pump(b, sl);
+	ule_located(b, sl);
 }
 
 int dect_base_segment(struct dect_base *b, const struct dect_mail *m,
@@ -6029,6 +6078,7 @@ void dect_base_tick(struct dect_base *b, uint64_t now, int radio_on)
 			b->ops->call_down(b->ctx);
 	}
 	pump(b, &b->main_link);
+	dect_base_ule_tick(b);
 }
 
 int dect_base_name_ok(const char *nm)

@@ -211,7 +211,7 @@ static void hs_sends(struct dect_base *b, uint8_t h, const uint8_t *nwk, size_t 
 }
 
 /*
- * A ULE device enrols through the whole stack (cfg.ule, API 161): the host gets its record with the segments' tag as the PMID,
+ * A ULE device enrols through the whole stack (cfg.ule, API 161): the host gets its record with its record, then releases the link,
  * no handset record changes, and without the callback or the setting it goes the handset's way.
  */
 static struct dect_ule_rec ule_got;
@@ -227,7 +227,6 @@ static int ule_registered(void *ctx, const struct dect_ule_rec *r)
 
 static void ule_sends(struct dect_base *b, uint8_t ns, const uint8_t *nwk, size_t n)
 {
-	static const uint8_t tag[3] = { 0x0E, 0x12, 0x34 };
 	uint8_t frame[DECT_LC_LAPC_MAX], cs[DECT_LC_FRAME_MAX];
 	size_t fl = dect_lapc_build_i(frame, sizeof(frame), 0, 1, DECT_LAPC_LLN_A, 0, 0, ns, 0, nwk, n);
 	size_t cl = dect_lc_build(frame, fl, 0, cs, sizeof(cs)), off;
@@ -241,7 +240,6 @@ static void ule_sends(struct dect_base *b, uint8_t ns, const uint8_t *nwk, size_
 		m.param[0] = m.param[12] = 1;
 		m.param[1] = 0x01;
 		memcpy(&m.param[2], cs + off, 5);
-		memcpy(&m.param[9], tag, 3);
 		CHECK_EQ(dect_base_segment(b, &m, 100), 0);
 	}
 }
@@ -305,7 +303,19 @@ static void test_a_ule_device_enrols(void)
 		CHECK(strstr(log_all, "handset registered") == NULL);
 		CHECK(ule_got.id_len == sizeof(pid) && !memcmp(ule_got.id, pid, sizeof(pid)));
 		CHECK(!memcmp(ule_got.uak, uak, sizeof(uak)));
-		CHECK(ule_got.pmid_known && ule_got.pmid[0] == 0x0E && ule_got.pmid[1] == 0x12 && ule_got.pmid[2] == 0x34);
+		/* not released before the device acknowledged the accept */
+		n_sent = 0;
+		dect_base_tick(&b, 200, 0);
+		CHECK_EQ(n_sent, 0u);
+		b.main_link.link.lapc.outstanding = 0;	/* as if both messages were acknowledged */
+		b.main_link.link.lapc.txq_count = 0;
+		b.main_link.link.mm.out_count = 0;
+		dect_base_tick(&b, 300, 0);
+		CHECK_EQ(n_sent, 1u);
+		CHECK_EQ(sent[0].prim, 0x0202);
+		CHECK_EQ(sent[0].param[0], 1);
+		dect_base_tick(&b, 400, 0);
+		CHECK_EQ(n_sent, 1u);
 	}
 }
 

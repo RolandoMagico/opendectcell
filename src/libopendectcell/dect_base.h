@@ -103,13 +103,6 @@ struct dect_ule_rec {
 	uint8_t id[DECT_MM_PORTID_MAX];	/* its <<PORTABLE-IDENTITY>> contents */
 	uint8_t id_len;
 	uint8_t uak[DECT_MM_UAK_LEN];
-	/*
-	 * The tag of the link's segments (dect_cs.h), taken for the device's
-	 * PMID; assumed, not confirmed (docs/ule-layer.md U4). pmid_known 0:
-	 * the chip's segments carry none.
-	 */
-	uint8_t pmid[3];
-	uint8_t pmid_known;
 };
 
 /* What the host does for the stack (S1c, S2.1). Any may be NULL. */
@@ -215,11 +208,20 @@ struct dect_base_ops {
 	void (*registration_rejected)(void *ctx, int pin, int expected);
 	/*
 	 * A ULE device enrolled on the main link (cfg.ule, API 161): the host
-	 * stores it and enters its PMID in the chip. Called before the device
-	 * is told, so 0 means kept; anything else rejects its request. NULL:
-	 * no device is enrolled, whatever cfg.ule says.
+	 * stores it. Called before the device is told, so 0 means kept;
+	 * anything else rejects its request. NULL: no device is enrolled,
+	 * whatever cfg.ule says.
 	 */
 	int  (*ule_registered)(void *ctx, const struct dect_ule_rec *r);
+	/*
+	 * A location registration on any link (API 162): 0 and the TPUI if the
+	 * identity is a stored ULE device's, else -1. The TPUI's three octets
+	 * are also its PMID in the chip.
+	 */
+	int  (*ule_find)(void *ctx, const uint8_t *id, size_t id_len,
+			 uint8_t tpui[3]);
+	/* ... its accept is on the way: enter the PMID in the chip (API 162). */
+	void (*ule_located)(void *ctx, const uint8_t *id, size_t id_len);
 };
 
 /*
@@ -313,9 +315,7 @@ struct dect_base_link {
 	int      nlr_armed;		/* a call ended, release pending */
 	int      nlr_lia;		/* ... and it was list access: DISC first */
 	uint64_t nlr_disc_at;		/* ... DISC queued at, 0 = not yet */
-	/* the last segment's tag, for a ULE device's record (API 161) */
-	uint8_t  tag[3];
-	uint8_t  tag_known;
+	int      ule_release;		/* a ULE enrolment ended: release the link (API 162) */
 };
 
 /*
@@ -1325,6 +1325,11 @@ void dect_base_lists_tick(struct dect_base *b, uint64_t now);
  * lce.release_after_call = no keeps the link (S3u).
  */
 void dect_base_nlr_tick(struct dect_base *b, uint64_t now);
+/*
+ * A ULE enrolment on the main link ended: report it, and release the link once
+ * the device has our last message (API 162). After dect_link_tick().
+ */
+void dect_base_ule_tick(struct dect_base *b);
 
 /*
  * A call's ciphering, when and what follows (S3v). The main link:

@@ -247,6 +247,13 @@ static const struct dect_mm_ule_cfg ule_fritz = {
 	.ac = { { 0x00, 0x00, 0x00, 0x00 }, { 0xFF, 0xFF, 0x00, 0x00 } },
 	.model = { 0x0B, 0x74, 0x01 },
 	.model_len = 3,
+	/*
+	 * In LOCATE-ACCEPT [CR 7590AX/A-0017 §1]: sub-element 03 with two values
+	 * of the stock base's configuration we do not have; bit 7 of the
+	 * second byte says it has no valid version (assumed).
+	 */
+	.prop = { 0x81, 0x0B, 0x74, 0x03, 0x04, 0x00, 0x80, 0x00, 0x00 },
+	.prop_len = 9,
 };
 
 static const char *ule_path(const struct stubd *s)
@@ -254,11 +261,14 @@ static const char *ule_path(const struct stubd *s)
 	return s->audio.ule_store ? s->audio.ule_store : ULE_STORE_PATH;
 }
 
-static int ule_pmid_mail(struct stubd *s, const uint8_t pmid[3], int add)
+/* Enter the device's PMID in the chip (0x015F). */
+static int ule_pmid_mail(struct stubd *s, const struct ule_dev *d)
 {
 	struct dect_mail m;
+	uint8_t pmid[3];
 
-	ule_enc_pmid(&m, pmid, add);
+	ule_dev_pmid(d, pmid);
+	ule_enc_pmid(&m, pmid, 1);
 	return base_send(s, &m);
 }
 
@@ -278,55 +288,72 @@ void ule_setup(struct stubd *s)
 }
 
 /*
- * dect_base's ule_registered(): store the device, then enter its PMID in the
- * chip (0x015F); the accept goes out after both [CR 7590AX/A-0016 §6].
+ * dect_base's ule_registered(): store the device with a number of the chip's
+ * vendor range; the accept goes out after it.
  */
 static int base_ule_registered(void *ctx, const struct dect_ule_rec *r)
 {
 	struct stubd *s = ctx;
 	const struct ule_table old = s->ule_tab;
 	struct ule_dev d;
-	int i, was, def;
+	int i, was;
 
-	if (!r->pmid_known) {
-		printf("ule: the chip's segments carry no PMID\n");
-		return -1;
-	}
 	memset(&d, 0, sizeof(d));
 	if (r->id_len > sizeof(d.id))
 		return -1;
 	memcpy(d.id, r->id, r->id_len);
 	d.id_len = r->id_len;
 	memcpy(d.uak, r->uak, sizeof(d.uak));
-	memcpy(d.pmid, r->pmid, sizeof(d.pmid));
 	was = ule_table_find(&old, d.id, d.id_len);
-	if (was < 0 || !old.dev[was].number)
-		d.number = ule_table_number(&old, s->ule_caps.own_first,
-					    s->ule_caps.own_count);
+	d.number = was >= 0 && old.dev[was].number ? old.dev[was].number :
+		   ule_table_number(&old, s->ule_caps.own_first,
+				    s->ule_caps.own_count);
+	if (!d.number) {
+		printf("ule: no free device number (the chip's 0xF602 gave "
+		       "0x%04x +%u)\n", (unsigned)s->ule_caps.own_first,
+		       (unsigned)s->ule_caps.own_count);
+		return -1;
+	}
 	i = ule_table_put(&s->ule_tab, &d);
 	if (i < 0 || ule_table_save(&s->ule_tab, ule_path(s))) {
 		printf("ule: cannot store the device in %s\n", ule_path(s));
 		s->ule_tab = old;
 		return -1;
 	}
-	if (was >= 0 && memcmp(old.dev[was].pmid, d.pmid, sizeof(d.pmid)))
-		(void)ule_pmid_mail(s, old.dev[was].pmid, 0);
-	if (ule_pmid_mail(s, d.pmid, 1)) {
-		printf("ule: could not send the device's PMID\n");
-		s->ule_tab = old;
-		(void)ule_table_save(&s->ule_tab, ule_path(s));
-		return -1;
-	}
-	def = ule_pmid_is_default(d.pmid, d.id, d.id_len);
-	printf("ule: device %d %s, number 0x%04x; its PMID %s\n", i + 1,
-	       was < 0 ? "stored" : "stored again",
-	       (unsigned)s->ule_tab.dev[i].number,
-	       def == 1 ? "is the default TPUI of its IPUI" :
-	       def == 2 ? "has the IPUI's low 16 bits, another first digit" :
-	       "is not derived from its IPUI");
+	printf("ule: device %d %s, number 0x%04x\n", i + 1,
+	       was < 0 ? "stored" : "stored again", (unsigned)d.number);
 	fflush(stdout);
 	s->ule_enrolled = 1;
 	return 0;
+}
+
+/* dect_base's ule_find(): the TPUI for a device that locates. */
+static int base_ule_find(void *ctx, const uint8_t *id, size_t id_len,
+			 uint8_t tpui[3])
+{
+	const struct stubd *s = ctx;
+	const int i = ule_table_find(&s->ule_tab, id, id_len);
+
+	if (i < 0 || !s->ule_tab.dev[i].number)
+		return -1;
+	ule_dev_pmid(&s->ule_tab.dev[i], tpui);
+	return 0;
+}
+
+/* dect_base's ule_located(): now the chip gets its PMID [CR 7590AX/A-0017]. */
+static void base_ule_located(void *ctx, const uint8_t *id, size_t id_len)
+{
+	struct stubd *s = ctx;
+	const int i = ule_table_find(&s->ule_tab, id, id_len);
+
+	if (i < 0)
+		return;
+	if (ule_pmid_mail(s, &s->ule_tab.dev[i]))
+		printf("ule: could not send device %d's PMID\n", i + 1);
+	else
+		printf("ule: device %d located, its PMID entered in the "
+		       "chip\n", i + 1);
+	fflush(stdout);
 }
 
 /* -a ulereg, every loop pass. */
@@ -340,7 +367,7 @@ void ule_tick(struct stubd *s, uint64_t now)
 	if (!s->ule_restored) {
 		s->ule_restored = 1;
 		for (i = 0; i < s->ule_tab.n; i++)
-			(void)ule_pmid_mail(s, s->ule_tab.dev[i].pmid, 1);
+			(void)ule_pmid_mail(s, &s->ule_tab.dev[i]);
 		if (s->ule_tab.n)
 			printf("ule: %u stored PMID%s entered in the chip\n",
 			       s->ule_tab.n, s->ule_tab.n == 1 ? "" : "s");
@@ -364,6 +391,7 @@ const struct dect_base_ops base_ops = {
 	.swapped = base_swapped, .cap_learned = base_cap_learned,
 	.call_down = base_call_down,
 	.ule_registered = base_ule_registered,
+	.ule_find = base_ule_find, .ule_located = base_ule_located,
 };
 
 /* Load the stored subscription, if any. Returns 1 when a record was adopted. */

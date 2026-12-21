@@ -1179,3 +1179,10 @@ that does not set the key sees no change on the air. Tests: `dial-refused.trace`
 with a DSAA2 key allocation from the host's fixed codes, and the device's record goes to the host, not into a handset slot. Off by default (`cfg.ule` all
 zero): a host that sets nothing sees the same bytes on the air, for every handset and every device, only larger structs. To check on another box: `make
 check` (the golden traces) and one handset registration. Tests: `test_dsaa2.c`, `test_mm.c`, `test_base.c`. Not yet confirmed on the radio.
+
+**162.** dect_mm.h, dect_base.h, dect_proto.h, 2026-12-21, from the clean room's correction [CR 7590AX/A-0017]: **a ULE device locates.** `dect_mm_set_ule()`
+replaces `dect_mm_set_ule_store()` and adds the host's `find`; `struct dect_mm_ule_cfg` gains `prop` and `prop_len`; `struct dect_mm` gains `ule_find`, `ule_loc_id`,
+`ule_loc_len` (and `ule_ctx` for `ule_store_ctx`); `struct dect_mm_stats` gains `ule_located`; new callbacks `ops->ule_find` and `ops->ule_located`; new `dect_base_ule_tick()`, which `dect_base_tick()` calls; `struct dect_ule_rec`
+loses `pmid` and `pmid_known`, `struct dect_base_link` `tag` and `tag_known` for `ule_release`. A stored device's {LOCATE-REQUEST}, on the main or a side link, is
+answered with the host's TPUI, which is also its PMID; after an enrolment the base releases the link (0x0202). Off by default as in 161: with `cfg.ule` all zero nothing
+of it runs. Tests: `test_mm.c`, `test_base.c`, the daemon's `register-ule` trace. Not yet confirmed on the radio.

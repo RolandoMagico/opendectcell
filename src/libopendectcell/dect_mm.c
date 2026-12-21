@@ -902,6 +902,47 @@ static void learn_self_description(struct dect_mm *mm, const uint8_t *ies,
 }
 
 /*
+ * {LOCATE-ACCEPT} for a ULE device [CR 7590AX/A-0017 §1]: its TPUI, which
+ * becomes its PMID, our location area, the host's proprietary element, and a
+ * codec list only to a device that sent one. The TPUI assignment then runs
+ * as a handset's does.
+ */
+static void send_ule_locate_accept(struct dect_mm *mm, const uint8_t *id,
+				   size_t id_len, const uint8_t t[3],
+				   int codecs)
+{
+	const uint8_t tpui[5] = { TPUI_ID_TYPE, TPUI_ID_LEN, t[0], t[1], t[2] };
+	const uint8_t area[1] = { (uint8_t)(0x40u | ari_len(mm->cfg.rfpi)) };
+	size_t plen = mm->cfg.ule.prop_len;
+	unsigned idx;
+	uint8_t *b = txq_slot(mm, &idx);
+	size_t off;
+
+	if (!b)
+		return;
+	off = hdr(mm, b, DECT_TI_RESPONDER, DECT_MM_LOCATE_ACCEPT);
+	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off,
+			      DECT_IE_PORTABLE_IDENTITY, tpui, sizeof(tpui));
+	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_LOCATION_AREA,
+			      area, sizeof(area));
+	if (plen && plen <= sizeof(mm->cfg.ule.prop))
+		off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off,
+				      DECT_IE_ESCAPE_TO_PROPRIETARY,
+				      mm->cfg.ule.prop, plen);
+	if (codecs)
+		off = put_codec_list(mm, b, off);
+	txq_commit(mm, idx, off);
+	mm->stats.ule_located++;
+	memcpy(mm->ule_loc_id, id, id_len);
+	mm->ule_loc_len = id_len;
+	mm->tpui_confirmed = 0;
+	mm->tpui_timed_out = 0;
+	mm->tpui_rejected = 0;
+	mm->ident_pending = 1;
+	mm->ident_deadline_ms = 0;
+}
+
+/*
  * Accept a location registration only from a handset we hold.
  *
  * A GAP FP serves subscribed handsets. The chip admits anything locked to
@@ -917,6 +958,7 @@ static void on_locate_request(struct dect_mm *mm, const uint8_t *ies,
 {
 	const uint8_t *la, *pid;
 	size_t la_len, pid_len;
+	uint8_t tpui[3];
 
 	mm->stats.locate_req++;
 
@@ -930,6 +972,16 @@ static void on_locate_request(struct dect_mm *mm, const uint8_t *ies,
 	 */
 	if (!pid) {
 		send_locate_reject(mm, DECT_MM_REJECT_IE_ERROR);
+		return;
+	}
+	/* A ULE device: no handset record, no key asked, its own TPUI. */
+	if (mm->cfg.ule.enabled && mm->ule_find && pid_len &&
+	    pid_len <= sizeof(mm->ule_loc_id) &&
+	    !mm->ule_find(mm->ule_ctx, pid, pid_len, tpui)) {
+		send_ule_locate_accept(mm, pid, pid_len, tpui,
+				       dect_nwk_find_ie(ies, ies_len,
+							DECT_IE_CODEC_LIST,
+							&la_len) != NULL);
 		return;
 	}
 	/* Only handsets we hold a subscription for; none held, none known. */
@@ -1105,11 +1157,12 @@ int dect_mm_cipher_dck(const struct dect_mm *mm, uint8_t dck[DECT_MM_DCK_LEN])
 	return 1;
 }
 
-void dect_mm_set_ule_store(struct dect_mm *mm, dect_mm_ule_store fn,
-			   void *ctx)
+void dect_mm_set_ule(struct dect_mm *mm, dect_mm_ule_store store,
+		     dect_mm_ule_find find, void *ctx)
 {
-	mm->ule_store = fn;
-	mm->ule_store_ctx = ctx;
+	mm->ule_store = store;
+	mm->ule_find = find;
+	mm->ule_ctx = ctx;
 }
 
 /*
@@ -1314,7 +1367,7 @@ static void on_ule_auth_request(struct dect_mm *mm, const uint8_t *ies,
 				      rs2, DECT_DSAA2_RS_LEN);
 		txq_commit(mm, idx, off);
 	}
-	if (b && !mm->ule_store(mm->ule_store_ctx, mm->pend_id,
+	if (b && !mm->ule_store(mm->ule_ctx, mm->pend_id,
 				mm->pend_id_len, uak))
 		send_ule_accept(mm);
 	else
