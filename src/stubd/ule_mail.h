@@ -1,0 +1,119 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * The STUB's ULE primitives and the payload records of the vendor-format
+ * devices: encode and decode only. No I/O, no daemon state; tested by
+ * tests/test_ule.c. The facts are in docs/ule-stub-mails.md
+ * [CR 7590AX/A-0013, A-0014], all analysed, none yet seen on the wire;
+ * the design is docs/ule-layer.md.
+ *
+ * Byte order: 16-bit STUB parameters are little-endian, except the device
+ * number in 0x0300 (big-endian); fields inside the payload records are
+ * big-endian. A PMID is kept as its three parameter bytes, in mail order.
+ */
+#ifndef OPENDECTCELL_ULE_MAIL_H
+#define OPENDECTCELL_ULE_MAIL_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "dect_mail.h"
+
+#define ULE_PRIM_RX_DATA	0x0152u	/* C->H: short data from a device */
+#define ULE_PRIM_LU10_TX	0x0159u	/* H->C: LU10 PDU */
+#define ULE_PRIM_LU10_RX	0x015Au	/* C->H: LU10 PDU */
+#define ULE_PRIM_TX_DATA	0x015Cu	/* H->C: short data to a device */
+#define ULE_PRIM_TX_CONF	0x015Du	/* C->H: confirms a 0x015C */
+#define ULE_PRIM_DROP		0x015Eu	/* H->C: before removing a device */
+#define ULE_PRIM_PMID		0x015Fu	/* H->C: enter or remove a PMID */
+#define ULE_PRIM_PAGE		0x0300u	/* H->C: paging, P0 0x0A = ULE */
+
+#define ULE_PAYLOAD_LEN		40u	/* short data, both ways */
+#define ULE_PAYLOAD_TX_MAX	38u	/* what a host fills when sending */
+#define ULE_REC_DATA_MAX	34u	/* longest record data */
+#define ULE_LU10_PDU_LEN	64u
+#define ULE_TX_FLAG_PAGE	0x04u	/* 0x015C P52 bit 2: also page */
+
+/* The ULE figures of a 23-byte 0xF602. */
+struct ule_caps {
+	uint8_t  dect_state;	/* P2 */
+	uint8_t  secure;	/* P12 bit 5 */
+	uint16_t queue;		/* P13-P14: the STUB's data queue, entries */
+	uint16_t own_first;	/* P15-P16: vendor-format TPUI range */
+	uint16_t own_count;	/* P17-P18 */
+	uint16_t etsi_first;	/* P19-P20: ETSI ULE TPUI range */
+	uint16_t etsi_count;	/* P21-P22 */
+};
+
+/* 0x0152: short data from a device. payload points into the mail. */
+struct ule_rx {
+	uint8_t        flags;	/* P1 */
+	const uint8_t *payload;	/* P2-P41 */
+	uint16_t       id;	/* P42-P43 */
+	uint8_t        pmid[3];	/* P44-P46 */
+};
+
+/* 0x015D: the STUB's answer to a 0x015C. */
+struct ule_conf {
+	uint8_t  status;	/* P1; bit 3 error/discarded (assumed) */
+	uint16_t job;		/* P2-P3 */
+	uint8_t  pmid[3];	/* P4-P6 */
+};
+
+/* 0x015A: an LU10 PDU from a device. pdu points into the mail. */
+struct ule_lu10 {
+	uint8_t        link;
+	uint8_t        counter;
+	const uint8_t *pdu;
+	size_t         pdu_len;
+};
+
+/* One record of a vendor-format payload. data points into the payload. */
+struct ule_rec {
+	uint8_t        len;
+	uint16_t       type;
+	uint8_t        extra;
+	const uint8_t *data;
+};
+
+/* 0 on success, -1 if m is not that primitive or too short. */
+int ule_caps_decode(const struct dect_mail *m, struct ule_caps *c);
+int ule_rx_decode(const struct dect_mail *m, struct ule_rx *r);
+int ule_conf_decode(const struct dect_mail *m, struct ule_conf *c);
+int ule_lu10_decode(const struct dect_mail *m, struct ule_lu10 *l);
+
+/*
+ * The next record of payload p (n bytes) from *off, which it advances.
+ * 1: a record in r; 0: the end (type 0, a length over 34, or not enough
+ * bytes left).
+ */
+int ule_rec_next(const uint8_t *p, size_t n, size_t *off, struct ule_rec *r);
+
+/*
+ * Append a record at *off of p (cap bytes, at most ULE_PAYLOAD_TX_MAX
+ * used). 0 on success, -1 if it does not fit or len is over 34.
+ */
+int ule_rec_put(uint8_t *p, size_t cap, size_t *off, uint16_t type,
+		uint8_t extra, const uint8_t *data, uint8_t len);
+
+/* The vendor's name for a record type, or NULL if not known. */
+const char *ule_type_name(uint16_t type);
+
+/* Host -> chip mails, from task 0x22 to the STUB's task 0x02. */
+void ule_enc_pmid(struct dect_mail *m, const uint8_t pmid[3], int add);
+/* -1 if len is over ULE_PAYLOAD_LEN; the rest of the payload is zero */
+int ule_enc_data(struct dect_mail *m, uint16_t job, const uint8_t *payload,
+		 size_t len, const uint8_t pmid[3], uint16_t devno,
+		 uint8_t flags);
+void ule_enc_drop(struct dect_mail *m, const uint8_t pmid[3],
+		  uint16_t devno);
+void ule_enc_page(struct dect_mail *m, uint16_t devno);
+
+/*
+ * One log line for a ULE mail (0xF602 too), without a newline. show_ids 0
+ * hides PMIDs. 0 if m is no ULE mail, else the length written (truncated
+ * to cap - 1).
+ */
+size_t ule_describe(const struct dect_mail *m, int show_ids, char *buf,
+		    size_t cap);
+
+#endif
