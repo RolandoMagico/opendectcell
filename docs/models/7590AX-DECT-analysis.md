@@ -151,6 +151,7 @@ other boxes, so the profile names `/dev/mtd0` at `0xb1000`.
 - Whether the chip ever sends on `/dev/ttyLTQ1` after the upload (nothing in 10 s).
 - The build stamp of this 08.25 build (a run with `-T 0 -R 1` right after the upload).
 - A GAP handset registering.
-- ULE: the STUB's primitives are analysed ([ule-stub-mails.md](../ule-stub-mails.md), [CR 7590AX/A-0013]). Still
-  open: the three devices' payload format, the mark of a ULE device in the registration and the key's place.
+- ULE: the STUB's primitives are analysed ([ule-stub-mails.md](../ule-stub-mails.md), [CR 7590AX/A-0013]). Payload
+  records of the three devices, the AUTH-TYPE mark and `0x0208` follow [CR 7590AX/A-0014]; several fields are
+  assumed until a device registered here confirms them.
   Network layer, ULE DLC and CCM are host work, which openDECTcell does not have yet.

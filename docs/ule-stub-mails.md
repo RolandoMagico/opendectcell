@@ -20,7 +20,8 @@ unless marked otherwise.
 
 Above that, the vendor's host runs a device manager. It tells HAN-FUN devices
 (ULE Alliance) apart from devices with a vendor format, which use a TPUI range
-of their own. Which of the two the FRITZ!Smart devices use is still open.
+of their own. The FRITZ!Smart devices use the vendor format (manufacturer
+code `0x0B74`, section 7).
 
 So ULE needs only a few new STUB primitives; the rest is host software after
 public standards (TS 102 939-1/-2, HAN-FUN).
@@ -71,7 +72,7 @@ channel.
   2. stores a subscription record;
   3. sends `0x015F` with P3 = `1`.
 
-  Which element of the registration marks a ULE device is open.
+  What marks a ULE device is the authentication type (section 8).
 - **Start-up:** for each stored ULE record, `0x015F` with P3 = `1`. The records
   live in the host; none was found in chip RAM. Their order relative to
   `0x015B` is open.
@@ -111,8 +112,120 @@ openDECTcell need not copy this layout; it shows what a host must keep.
   on the build that offers them.
 - **Vendor-format devices** fall under AGENTS.md §1a: a device profile, not
   the general library.
-- **Still open** (clean room, next answer):
-  - the payload format of the three FRITZ!Smart devices;
-  - which registration element marks a ULE device;
-  - where the key sits in the record;
-  - the meaning of `0x015C` P3-P6 and of the long paging value.
+- **Still open:** see section 10.
+
+## 7. Payload of the vendor-format devices
+
+Facts in sections 7 to 10 are from [CR 7590AX/A-0014], *analysed*. Unlike the
+STUB parameters, multi-byte fields inside the payload are **big-endian**.
+
+The 40 bytes of `0x0152` and `0x015C` hold a sequence of records, the same
+in both directions:
+
+| Byte | Content |
+|---|---|
+| 0 | data length L (at most 34) |
+| 1-2 | data type (16 bits) |
+| 3 | extra byte (`0` when sending so far; meaning open) |
+| 4 … 3+L | data `D0 … D(L-1)` |
+
+The next record follows directly. The sequence ends at type `0`, at a length
+over 34, or at the end of the 40 bytes. A host fills at most 38 bytes. ETSI
+devices (device numbers in the ETSI range) carry HAN-FUN instead.
+
+The vendor's device manager knows these devices by manufacturer code
+`0x0B74`. Data types relevant to the three devices (the full list is in
+A-0014):
+
+| Type | Meaning |
+|---|---|
+| `0x02`, `0x06`, `0x07`, `0x0A`, `0x0D` | device state, firmware version, interface version, product name, device name |
+| `0x20` | temperature reading |
+| `0x23` | meter readings |
+| `0x40` | 230 V switch |
+| `0x90`, `0x92` | radiator controller: state, temperatures |
+| `0x95` | push-button state |
+| `0x97`, `0x99`, `0x9A` | push-button display |
+
+Per device. The mapping is *assumed* from the types; it is to be confirmed by
+observation (section 9).
+
+**FRITZ!Smart Energy 200**
+- Switch it: type `0x40`, L 2, `D0` `0x02`, `D1` `1` on / `0` off (bytes
+  `02 00 40 00 02 0s`).
+- It reports its state the same way.
+- Type `0x23` holds five 32-bit values: power, current, voltage and two more
+  (energy, *assumed*). The units are open.
+
+**FRITZ!Smart Thermo 301**
+- Type `0x20`: `D0-D3` the reading (unit open; the host adds a set offset).
+- Set-points: type `0x92`, L 12.
+  - `D0` `0x02`; `D1-D2` two temperature bytes; `D3` one more byte.
+  - `D4` the offset, sign inverted (`0x80` none); `D5-D6` `80 80`.
+  - `D7-D10` a time (32 bits, local, `0` none).
+  - Which byte is which temperature, and the unit: open.
+- State: type `0x90` (layout open).
+
+**FRITZ!Smart Control 350**
+- Type `0x95`:
+  - `D1-D2` the key or event;
+  - `D3` bit 7 a switch flag;
+  - `D4` the battery;
+  - `D5`/`D6` a time (`D5` × 1000 + `D6` × 10 ms).
+- Display: types `0x97`, `0x99`, `0x9A` (layout open).
+
+Under AGENTS.md §1a this format belongs in a device profile, not in the
+general library.
+
+## 8. ULE device or handset
+
+The host reads the **AUTH-TYPE** element (EN 300 175-5) in the
+authentication and stores its first content byte (the algorithm) as the
+device-type byte:
+- **`2` (DSAA2)** gives the 64-byte record with the CCM counters (ETSI ULE);
+  any other value gives the 48-byte one.
+- With DSAA2 the host checks the key type in the second byte (upper nibble
+  `1` or `4`) and takes RAND, RES and RS (16 bytes) from the message's
+  elements.
+
+Which part of the registration selects the vendor or the ETSI number range
+is open. So is whether the three devices use DSAA or DSAA2.
+
+## 9. Keys and `0x0208`
+
+- **The authentication key** (16 bytes per device) is not in the subscription
+  record. The host keeps it in a store of its own, next to the IPUI (5 bytes)
+  and one byte of extra data.
+- **After a successful authentication** the host holds the 16-byte derived key
+  (DSAA2). It sends the result to the STUB with **`0x0208`**: the same mail as
+  for a handset's cipher key ([stub-api.md §2.1](stub-api.md)), with these
+  fields:
+
+  | Bytes | Content |
+  |---|---|
+  | P0 | `1` |
+  | P1-P8 | cipher key |
+  | P9-P12 | derivation result |
+  | P13-P20 | RAND |
+  | **P21-P23** | **the device's PMID**; a handset's carry `00 00 00` |
+  | P24-P25 | `FF FF` |
+  | P26-P27 | from the base configuration |
+  | P28-P30 (optional) | `0x40`, then two bytes from AUTH-TYPE, when its first content byte has bit 6 set |
+
+  What each field means to the STUB is *assumed* (the MAC cipher key).
+
+## 10. Confirming it, and what is open
+
+**Confirming the assumed fields** needs one device registered at the own base
+(radio on, the maintainer's agreement). Each `0x0152` is split into records
+and logged. Then:
+- switching the plug and changing its load maps `0x40` and `0x23`;
+- turning the radiator controller maps `0x20` and `0x92`;
+- presses on the push-button map `0x95`.
+
+**Open:**
+- the units of the readings;
+- the byte layout of `0x92`, `0x90` and the 350's display types;
+- the range choice at registration, and DSAA or DSAA2 per device;
+- the time limits for sleeping devices;
+- the meaning of `0x015C` P3-P6 and of the long paging value.
