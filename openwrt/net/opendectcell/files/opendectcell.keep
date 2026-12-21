@@ -1,3 +1,4 @@
 /etc/opendectcell/firmware/
 /etc/opendectcell/profiles/
+/etc/opendectcell/ule/
 /etc/opendectcell-sub.*

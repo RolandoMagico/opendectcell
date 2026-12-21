@@ -15,7 +15,7 @@ static const char *const audio_word_keys[] = {
 	"seqstep", "play", "playpcm", "playraw", "led",
 	"statefile", "profiles", "ctl", "linename", "remote", "sockgroup",
 	"clip", "memdump", "latemail", "timesync", "codeclist", "infoie",
-	"lane2", "lane3", "cnip", "rfpicheck",
+	"lane2", "lane3", "cnip", "rfpicheck", "ulestore",
 };
 
 static int audio_word_key(const char *key, size_t klen)
@@ -195,6 +195,8 @@ int parse_audio(struct audio_cfg *a, const char *spec)
 			a->bridge_only = 0;
 		else if (!eq && klen == 3 && !memcmp(key, "ule", 3))
 			a->ule = 1;
+		else if (!eq && klen == 6 && !memcmp(key, "ulereg", 6))
+			a->ule = a->ule_reg = 1;
 		else if (!eq && klen == 3 && !memcmp(key, "nlr", 3))
 			a->nlr = 1;
 		else if (!eq && klen == 5 && !memcmp(key, "nonlr", 5))
@@ -417,6 +419,12 @@ int parse_audio(struct audio_cfg *a, const char *spec)
 			if (!path)
 				return -1;
 			a->led_path = path;
+		} else if (eq && klen == 8 && !memcmp(key, "ulestore", 8)) {
+			char *path = audio_value(eq, spec);
+
+			if (!path)
+				return -1;
+			a->ule_store = path;
 		} else if (!eq && klen == 5 && !memcmp(key, "noled", 5)) {
 			a->no_led = 1;
 		} else if (!eq && klen == 8 && !memcmp(key, "noremode", 8)) {
@@ -610,6 +618,9 @@ void usage(void)
 		"           here, without a far end (bench runs)\n"
 		"           ule          log the chip's ULE figures and ULE mails,\n"
 		"           decoded (docs/ule-layer.md); sends nothing\n"
+		"           ulereg       ule, and enrol FRITZ!Smart devices while\n"
+		"           registration is open; enter the stored ones at the start\n"
+		"           ulestore=PATH  their file (" ULE_STORE_PATH ")\n"
 		"           nooverlap    CONNECT a handset's call at once instead of\n"
 		"           SETUP-ACK, digits, then CONNECT dialwait=MS (3000)\n"
 		"           after the last digit\n"

@@ -20,6 +20,9 @@
  *                   in RUN/sub.N, passed as -s
  *   store N         before start: an empty store RUN/sub.N, passed as -s,
  *                   for a handset to enrol into
+ *   ule PMID ID     before start: a stored ULE device, three octets of PMID
+ *                   then its <<PORTABLE-IDENTITY>> contents, in
+ *                   RUN/ule-devices (for ulestore=), with a made-up UAK
  *   args ...        before start: more daemon arguments
  *   clock unsync    before start: the kernel's clock is not synchronised
  *                   (default: it is, whatever the machine's own says)
@@ -28,6 +31,7 @@
  *                   now the current handle
  *   on H            the following actions are on handle H
  *   pp HEX          the handset on the current handle sends this NWK message
+ *   tag HEX         the three tag octets of the segments from now on (zero)
  *   down            the chip: the current handle's connection is gone (0x0201)
  *   chip PRIM HEX   any other mail from the chip, PRIM in hex
  *   tick MS         MS milliseconds pass, the daemon's loop every 10 ms
@@ -183,6 +187,8 @@ static void t_chip_mail(uint16_t prim, const uint8_t *param, size_t n)
 	handle_reg_mail(ts, &m, stubd_test_ms);
 }
 
+static uint8_t seg_tag[3];	/* the "tag" action */
+
 /* One Lc frame from the handset, as 0x0203 segments on handle h. */
 static void pp_frame(unsigned h, const uint8_t *lapc, size_t n)
 {
@@ -196,6 +202,7 @@ static void pp_frame(unsigned h, const uint8_t *lapc, size_t n)
 		p[0] = (uint8_t)h;
 		p[1] = 0x01;
 		memcpy(&p[2], cs + off, 5);
+		memcpy(&p[9], seg_tag, sizeof(seg_tag));
 		p[12] = (uint8_t)h;
 		t_chip_mail(0x0203u, p, sizeof(p));
 	}
@@ -386,6 +393,7 @@ int stubd_test_run(struct stubd *s)
 		client_len = 0;
 	}
 	memset(pps, 0, sizeof(pps));
+	memset(seg_tag, 0, sizeof(seg_tag));
 	/* the chip's contact answer carries its RFPI: made up, the PARK the
 	 * traces' handsets name (a0 a5 00 01 23 45 60) */
 	t_chip_mail(DECT_PRIM_CONTACT_ACK1,
@@ -439,6 +447,9 @@ int stubd_test_run(struct stubd *s)
 			settle_now();
 		} else if (!strncmp(line, "on ", 3)) {
 			cur_handle = (unsigned)atoi(arg);
+			acted = 0;
+		} else if (!strncmp(line, "tag ", 4)) {
+			CHECK_EQ(hex_parse(arg, seg_tag, sizeof(seg_tag)), 3u);
 			acted = 0;
 		} else if (!strcmp(line, "down")) {
 			uint8_t h = (uint8_t)cur_handle;
@@ -582,6 +593,20 @@ static void run_trace(const char *file)
 				 (unsigned)strtoul(line + 6, NULL, 10));
 			argv[argc++] = "-s";
 			argv[argc++] = subs[n_sub++];
+		} else if (!strncmp(line, "ule ", 4)) {
+			static struct ule_table t;
+			struct ule_dev d;
+			uint8_t v[3u + ULE_ID_MAX];
+			size_t len = hex_parse(line + 4, v, sizeof(v));
+
+			CHECK(len > 3u);
+			memset(&d, 0, sizeof(d));
+			memcpy(d.pmid, v, 3);
+			d.id_len = (uint8_t)(len - 3u);
+			memcpy(d.id, v + 3, len - 3u);
+			CHECK(ule_table_load(&t, DECT_RUN_DIR "/ule-devices") >= 0);
+			CHECK(ule_table_put(&t, &d) >= 0);
+			CHECK_EQ(ule_table_save(&t, DECT_RUN_DIR "/ule-devices"), 0);
 		} else if (!strncmp(line, "args ", 5)) {
 			char *tok;
 

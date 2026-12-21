@@ -1,0 +1,16 @@
+# The start with two stored ULE devices (docs/ule-layer.md, U4): the chip gets
+# each PMID with 0x015f, once, after the start-up mails. Made-up identities.
+store 1
+ule 0e 33 44 80 a8 03 11 22 33 44
+ule 0e 55 66 80 a8 03 11 22 55 66
+args -a ulereg,ulestore=build/stubd-test-run/ule-devices
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 0e 33 44 01
+mail 015f 0e 55 66 01
+tick 1000

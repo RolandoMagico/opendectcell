@@ -216,6 +216,7 @@ static void handle_reg_mail(struct stubd *s, const struct dect_mail *m, uint64_t
 	if (s->audio.ule) {
 		char line[512];
 
+		(void)ule_caps_decode(m, &s->ule_caps);
 		/* docs/ule-layer.md, U1: listen only */
 		if (ule_describe(m, s->show_params, line, sizeof(line))) {
 			printf("%s\n", line);
@@ -625,6 +626,8 @@ static void loop_tick(struct stubd *s, uint64_t now)
 		s->sub_restored = 1;
 		printf("sub: stored subscription reloaded into the chip\n");
 	}
+	if (s->audio.ule_reg)
+		ule_tick(s, now);
 	/*
 	 * Side links keep their own timers and queues whether or not
 	 * the main link is up: an internal call's caller can be on a
@@ -1223,6 +1226,8 @@ int main(int argc, char **argv)
 	s.base.call_lists = &stubd_calls;
 	memcpy(s.base.cfg.info_ie, s.audio.info_ie, s.audio.info_ie_len);
 	s.base.cfg.info_ie_len = s.audio.info_ie_len;
+	if (s.audio.ule_reg)
+		ule_setup(&s);
 
 	s.stub_build = stub_build_read(s.stub_name, sizeof(s.stub_name));
 	printf("chip: STUB second stage %s\n",

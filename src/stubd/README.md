@@ -29,6 +29,7 @@ themselves are in [../libopendectcell/](../libopendectcell/).
 | `stubd_opts.c` | Options: the `-a` key list, `usage()`, profile loading, and the helper modes (`--ctl`, `--bridge-echo`, `--check-profile`) |
 | `stubd_internal.h` | What the files share: the structs (`struct stubd` and the rest), the constants, and the functions and variables that more than one file uses. What one file alone uses is `static` in it |
 | `ule_mail.c`, `ule_mail.h` | The STUB's ULE primitives and the FRITZ!Smart payload records: encode, decode, a log line. No I/O; tested by `tests/test_ule.c` ([../../docs/ule-layer.md](../../docs/ule-layer.md)) |
+| `ule_store.c`, `ule_store.h` | The ULE devices this base holds and their file, `/etc/opendectcell/ule/devices` (`-a ulereg`); tested by `tests/test_ule.c` |
 | `ssc_align.c`, `ssc_align.h` | Bit and byte realignment for the 7412 / 7362 SL transports ("SSC": no frame sync, so the lanes start at an arbitrary bit). No I/O; tested by `tests/test_ssc_align.c` |
 
 Headers it needs come from `../libopendectcell/` (stack, mail framing, session,
@@ -201,10 +202,10 @@ own (`stubd_test_ms`, `stubd_test_wall`). The history is in
 
 | Test | What it does |
 |---|---|
-| `tests/test_stubd.c` with `tests/stubd-traces/*.trace` | Golden traces of the whole daemon above the transport: a script plays the chip and the handsets, and every mail the daemon sends is compared with the expectations in the trace. Traces: `register`, `register-ipuio`, `locate`, `locate-second`, `locate-unsync`, `call-in`, `call-out`, `call-waiting`, `side-ring`, `internal-call`, `dial-local`, `dial-refused`, `deregister`, `promote`, `list-access`, `list-access-unauthenticated`, `notices`, `time-round`. Format of the script: the comment at the top of `tests/test_stubd.c`. `GOLDEN_UPDATE=1 build/test_stubd` rewrites the expectations (review the diff). The daemon's log goes to `build/test_stubd.log` |
+| `tests/test_stubd.c` with `tests/stubd-traces/*.trace` | Golden traces of the whole daemon above the transport: a script plays the chip and the handsets, and every mail the daemon sends is compared with the expectations in the trace. Traces: `register`, `register-ipuio`, `register-ule`, `restore-ule`, `locate`, `locate-second`, `locate-unsync`, `call-in`, `call-out`, `call-waiting`, `side-ring`, `internal-call`, `dial-local`, `dial-refused`, `deregister`, `promote`, `list-access`, `list-access-unauthenticated`, `notices`, `time-round`. Format of the script: the comment at the top of `tests/test_stubd.c`. `GOLDEN_UPDATE=1 build/test_stubd` rewrites the expectations (review the diff). The daemon's log goes to `build/test_stubd.log` |
 | `tests/test_stubd_cell.c` | Cell mode media: `dect-cell` played on a socket pair, the chip by scripted mails; MEDIA_OPEN and MEDIA_CLOSE, lane detection, speech both ways through the audio socket, snapshot, release |
 | `tests/test_ssc_align.c` | `ssc_align.c` |
-| `tests/test_ule.c` | `ule_mail.c` |
+| `tests/test_ule.c` | `ule_mail.c`, `ule_store.c` |
 | `tests/test_base.c`, `tests/test_trace.c` and the per-layer tests | The library underneath (`dect_base`, `dect_link`, layers) |
 
 Run them with `make check`; `make build/test_stubd` builds one. The sources

@@ -44,7 +44,7 @@ check(cell_dir in keep('opendectcell-cell.keep'), 'opendectcell-cell.keep lists 
 
 # openDECTcell keeps the firmware, the profiles and the handset stores
 base = keep('opendectcell.keep')
-for p in ('/etc/opendectcell/firmware/', '/etc/opendectcell/profiles/', '/etc/opendectcell-sub.*'):
+for p in ('/etc/opendectcell/firmware/', '/etc/opendectcell/profiles/', '/etc/opendectcell/ule/', '/etc/opendectcell-sub.*'):
     check(p in base, 'opendectcell.keep lists ' + p)
 check('keep.d/opendectcell\n' in mk or 'keep.d/opendectcell$' in mk or '/lib/upgrade/keep.d/opendectcell\n' in mk
       or re.search(r'opendectcell\.keep \$\(1\)/lib/upgrade/keep\.d/opendectcell\b', mk) is not None,

@@ -233,6 +233,126 @@ static void base_switched(void *ctx, const char *why);
 
 static void base_cap_learned(void *ctx, unsigned i);
 
+/*
+ * The FRITZ!Smart devices' registration values [CR 7590AX/A-0016 §1, §5]:
+ * the manufacturer code, the two fixed authentication codes (a flag of
+ * unknown place in the request chooses the second, so both are tried) and
+ * the contents of element 0x78 in the accept. They belong in the device
+ * profile of docs/ule-layer.md, U5.
+ */
+static const struct dect_mm_ule_cfg ule_fritz = {
+	.enabled = 1,
+	.emc = { 0x0B, 0x74 },
+	.n_ac = 2,
+	.ac = { { 0x00, 0x00, 0x00, 0x00 }, { 0xFF, 0xFF, 0x00, 0x00 } },
+	.model = { 0x0B, 0x74, 0x01 },
+	.model_len = 3,
+};
+
+static const char *ule_path(const struct stubd *s)
+{
+	return s->audio.ule_store ? s->audio.ule_store : ULE_STORE_PATH;
+}
+
+static int ule_pmid_mail(struct stubd *s, const uint8_t pmid[3], int add)
+{
+	struct dect_mail m;
+
+	ule_enc_pmid(&m, pmid, add);
+	return base_send(s, &m);
+}
+
+/* -a ulereg, at the start: the stored devices, and enrolment on. */
+void ule_setup(struct stubd *s)
+{
+	const int n = ule_table_load(&s->ule_tab, ule_path(s));
+
+	if (n < 0) {
+		/* never write over a file we could not read */
+		printf("ule: cannot read %s, no device enrolment\n",
+		       ule_path(s));
+		return;
+	}
+	s->base.cfg.ule = ule_fritz;
+	printf("ule: %d device%s stored\n", n, n == 1 ? "" : "s");
+}
+
+/*
+ * dect_base's ule_registered(): store the device, then enter its PMID in the
+ * chip (0x015F); the accept goes out after both [CR 7590AX/A-0016 §6].
+ */
+static int base_ule_registered(void *ctx, const struct dect_ule_rec *r)
+{
+	struct stubd *s = ctx;
+	const struct ule_table old = s->ule_tab;
+	struct ule_dev d;
+	int i, was, def;
+
+	if (!r->pmid_known) {
+		printf("ule: the chip's segments carry no PMID\n");
+		return -1;
+	}
+	memset(&d, 0, sizeof(d));
+	if (r->id_len > sizeof(d.id))
+		return -1;
+	memcpy(d.id, r->id, r->id_len);
+	d.id_len = r->id_len;
+	memcpy(d.uak, r->uak, sizeof(d.uak));
+	memcpy(d.pmid, r->pmid, sizeof(d.pmid));
+	was = ule_table_find(&old, d.id, d.id_len);
+	if (was < 0 || !old.dev[was].number)
+		d.number = ule_table_number(&old, s->ule_caps.own_first,
+					    s->ule_caps.own_count);
+	i = ule_table_put(&s->ule_tab, &d);
+	if (i < 0 || ule_table_save(&s->ule_tab, ule_path(s))) {
+		printf("ule: cannot store the device in %s\n", ule_path(s));
+		s->ule_tab = old;
+		return -1;
+	}
+	if (was >= 0 && memcmp(old.dev[was].pmid, d.pmid, sizeof(d.pmid)))
+		(void)ule_pmid_mail(s, old.dev[was].pmid, 0);
+	if (ule_pmid_mail(s, d.pmid, 1)) {
+		printf("ule: could not send the device's PMID\n");
+		s->ule_tab = old;
+		(void)ule_table_save(&s->ule_tab, ule_path(s));
+		return -1;
+	}
+	def = ule_pmid_is_default(d.pmid, d.id, d.id_len);
+	printf("ule: device %d %s, number 0x%04x; its PMID %s\n", i + 1,
+	       was < 0 ? "stored" : "stored again",
+	       (unsigned)s->ule_tab.dev[i].number,
+	       def == 1 ? "is the default TPUI of its IPUI" :
+	       def == 2 ? "has the IPUI's low 16 bits, another first digit" :
+	       "is not derived from its IPUI");
+	fflush(stdout);
+	s->ule_enrolled = 1;
+	return 0;
+}
+
+/* -a ulereg, every loop pass. */
+void ule_tick(struct stubd *s, uint64_t now)
+{
+	unsigned i;
+
+	if (s->sess.state != DECT_SESS_UP || s->xmail_idx < s->n_xmail)
+		return;
+	/* the chip keeps no PMID over a restart [CR 7590AX/A-0013 §3] */
+	if (!s->ule_restored) {
+		s->ule_restored = 1;
+		for (i = 0; i < s->ule_tab.n; i++)
+			(void)ule_pmid_mail(s, s->ule_tab.dev[i].pmid, 1);
+		if (s->ule_tab.n)
+			printf("ule: %u stored PMID%s entered in the chip\n",
+			       s->ule_tab.n, s->ule_tab.n == 1 ? "" : "s");
+	}
+	/* one window, one device, as for a handset; once its link is gone */
+	if (s->ule_enrolled && !s->base.main_link.active) {
+		s->ule_enrolled = 0;
+		if (s->base.reg_open)
+			reg_window(s, 0, 0, now, "ULE device enrolled");
+	}
+}
+
 const struct dect_base_ops base_ops = {
 	.save = base_save, .send = base_send, .random = base_random,
 	.log = base_log, .install = base_install, .event = base_event,
@@ -243,6 +363,7 @@ const struct dect_base_ops base_ops = {
 	.call_up = base_call_up, .side_call = base_side_call,
 	.swapped = base_swapped, .cap_learned = base_cap_learned,
 	.call_down = base_call_down,
+	.ule_registered = base_ule_registered,
 };
 
 /* Load the stored subscription, if any. Returns 1 when a record was adopted. */

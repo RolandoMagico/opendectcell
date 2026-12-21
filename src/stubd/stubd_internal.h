@@ -54,6 +54,7 @@
 
 #include "ssc_align.h"
 #include "ule_mail.h"
+#include "ule_store.h"
 
 #include "dect_mail.h"
 
@@ -551,6 +552,11 @@ struct stubd {
 	uint32_t    fetch_retrans_seen;
 	/* Ringing the handset: base.ring (dect_base.h, S3f). */
 	int sub_restored;	/* stored subscription already pushed to the chip */
+	/* ULE devices (-a ulereg), stubd_host.c */
+	struct ule_table ule_tab;
+	struct ule_caps  ule_caps;	/* the chip's last figures, 0xF602 */
+	int ule_restored;		/* the stored PMIDs went to the chip */
+	int ule_enrolled;		/* a device enrolled: close the window */
 	/*
 	 * Chip subscription slot, 1..DECT_MM_MAX_SLOT, 0 = not chosen yet.
 	 *
@@ -871,6 +877,13 @@ struct stubd {
 		 * Sends nothing.
 		 */
 		int      ule;
+		/*
+		 * ulereg: enrol FRITZ!Smart devices while the registration
+		 * window is open, and enter the stored ones in the chip at
+		 * the start (docs/ule-layer.md, U4). Includes ule.
+		 */
+		int      ule_reg;
+		const char *ule_store;	/* ulestore=PATH, NULL = the default */
 		/*
 		 * nocallstatus: no <<CALL-INFORMATION>> call status in our
 		 * answers to a handset's call. By default CONNECT carries
@@ -1411,6 +1424,8 @@ void ab_close(struct stubd *s);
 void ab_tick(struct stubd *s, uint64_t now);
 
 /* ---- defined in stubd_host.c ---- */
+void ule_setup(struct stubd *s);
+void ule_tick(struct stubd *s, uint64_t now);
 extern const struct dect_base_ops base_ops;
 uint8_t stubd_sub_slot(const struct stubd *s);
 void hs_load(struct stubd *s, unsigned i);

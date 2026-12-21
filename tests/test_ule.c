@@ -1,8 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The ULE primitives and payload records (src/stubd/ule_mail.[ch]). */
+#include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "check.h"
+#include "../src/stubd/ule_store.h"
 #include "../src/stubd/ule_mail.h"
 
 static const uint8_t pmid[3] = { 0x0a, 0xbc, 0xde };
@@ -196,8 +200,76 @@ static void test_encode(void)
 	CHECK(!memcmp(m.param, "\x0a\x01\x02", 3));	/* big-endian */
 }
 
+static void test_store(void)
+{
+	static const char path[] = BUILD_DIR "/ule-test/devices";
+	static struct ule_table t, u;
+	struct ule_dev d = { .id = { 0x80, 0xA8, 1, 2, 3, 0x12, 0x34 },
+			     .id_len = 7, .pmid = { 0x0E, 0x12, 0x34 } };
+	struct stat st;
+	unsigned i;
+	FILE *f;
+
+	(void)unlink(path);
+	CHECK_EQ(ule_table_load(&t, path), 0);		/* no file: none */
+	CHECK_EQ(ule_table_number(&t, 0, 390), 0);
+	d.number = ule_table_number(&t, 0x10, 2);
+	CHECK_EQ(d.number, 0x10);
+	memset(d.uak, 0xA5, sizeof(d.uak));
+	CHECK_EQ(ule_table_put(&t, &d), 0);
+	CHECK_EQ(ule_pmid_is_default(d.pmid, d.id, d.id_len), 1);
+
+	d.id[6] = 0x35;
+	d.number = ule_table_number(&t, 0x10, 2);
+	CHECK_EQ(d.number, 0x11);
+	CHECK_EQ(ule_table_put(&t, &d), 1);
+	CHECK_EQ(ule_table_number(&t, 0x10, 2), 0);	/* the range is full */
+	CHECK_EQ(ule_pmid_is_default(d.pmid, d.id, d.id_len), 0);
+	d.pmid[0] = 0;
+	d.pmid[2] = 0x35;
+	CHECK_EQ(ule_pmid_is_default(d.pmid, d.id, d.id_len), 2);
+
+	/* the same device again: replaced, its number kept */
+	d.number = 0;
+	d.uak[0] = 1;
+	CHECK_EQ(ule_table_put(&t, &d), 1);
+	CHECK_EQ(t.n, 2u);
+	CHECK_EQ(t.dev[1].number, 0x11);
+	CHECK_EQ(t.dev[1].uak[0], 1);
+
+	CHECK_EQ(ule_table_save(&t, path), 0);
+	CHECK_EQ(stat(path, &st), 0);
+	CHECK_EQ(st.st_mode & 0777, 0600);
+	CHECK_EQ(ule_table_load(&u, path), 2);
+	CHECK(!memcmp(&t, &u, sizeof(t)));
+
+	/* full, and an identity that does not fit */
+	for (i = 2; i < ULE_DEV_MAX; i++) {
+		d.id[5] = (uint8_t)(0x80 + i);
+		CHECK_EQ(ule_table_put(&t, &d), (int)i);
+	}
+	d.id[5] = 0;
+	CHECK_EQ(ule_table_put(&t, &d), -1);
+	d.id_len = 0;
+	CHECK_EQ(ule_table_put(&t, &d), -1);
+	CHECK_EQ(ule_table_save(&t, path), 0);
+	CHECK_EQ(ule_table_load(&u, path), (int)ULE_DEV_MAX);
+
+	/* a damaged file is reported, not taken as empty */
+	f = fopen(path, "ab");
+	CHECK(f != NULL);
+	if (f) {
+		fputc(0, f);
+		fclose(f);
+	}
+	CHECK_EQ(ule_table_load(&u, path), -1);
+	CHECK_EQ(u.n, 0u);
+	(void)unlink(path);
+}
+
 int main(void)
 {
+	test_store();
 	test_caps();
 	test_records();
 	test_rx();
