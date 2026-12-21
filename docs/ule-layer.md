@@ -115,8 +115,9 @@ U4 therefore needs, in the library's mobility management:
 - an ACCESS-RIGHTS-ACCEPT without terminal capabilities, with element `0x78`
   `0B 74 01`.
 
-Then the layer does its part: `0x015F` before the ACCEPT, the ULE record with
-its 16-byte UAK, and the restore after each start.
+Then the layer does its part: the ULE record with its 16-byte UAK, the TPUI
+at the location registration, `0x015F` after it, and the restore after each
+start.
 
 ## U4 design
 
@@ -143,9 +144,10 @@ access without key allocation to a device that proposes a UAK
 
 **The exchange** is the one in ule-stub-mails.md §12, with reject causes
 `0x12`, `0x13`, `0x60` and `0x10`. After each AUTHENTICATION-REJECT comes
-ACCESS-RIGHTS-REJECT, as the library does for handsets (what the stock base
-does: Q-0014). Both authentication codes of A-0016 §1 are tried against the
-device's RES, because the flag that chooses between them is not known.
+ACCESS-RIGHTS-REJECT with cause `0x10`, as the stock base does
+[CR 7590AX/A-0017 §5]. Both authentication codes are tried against the
+device's RES. The device's vendor data says which applies (ule-stub-mails.md
+§15), but trying both needs no vendor format in the library.
 
 **The code is fixed and public, so it protects nothing.** Whoever is in range
 while the window is open can enrol a device of this kind, or listen to an
@@ -153,16 +155,31 @@ enrolment and compute its UAK. It is the same with the stock base. What limits
 it is the window: closed by default, opened by the user.
 
 **A ULE device is no handset.** It takes no handset record, no chip slot
-(`0x020A`), no TPUI and no identity on the link. `dect_base` hands its record
-(identity, UAK, PMID) to the host through `ops->ule_registered()`. The host
-stores it and sends `0x015F` with P3 = 1; only then does ACCESS-RIGHTS-ACCEPT
-go out. If the host cannot store it, the device gets ACCESS-RIGHTS-REJECT.
+(`0x020A`), and no identity on the link. `dect_base` hands its record
+(identity, UAK) to the host through `ops->ule_registered()` before
+ACCESS-RIGHTS-ACCEPT goes out. If the host cannot store it, the device gets
+ACCESS-RIGHTS-REJECT.
 
-**The PMID (assumed).** No answer says where the host has it from. We take
-the three tag octets P9-P11 of the link's `0x0203` segments, known as
-"PMID-like" (stub-api.md §2.1). The daemon also logs whether they equal the
-default individual TPUI of the device's IPUI (`E` and its low 16 bits,
-EN 300 175-6), so one bench run tells. Asked as Q-0014.
+**The link is released** with `0x0202` once the outcome, accept or reject, is
+acknowledged, as the stock base clears it [CR 7590AX/A-0017 §4]. That
+`0x0202` is the mail for it is what we know from handsets [CR A-0127].
+
+**The PMID is ours** [CR 7590AX/A-0017 §1]. Each device has a number from the
+vendor range of `0xF602`; its TPUI and PMID are `00` and that number. When the
+device locates, on the main link or a side link, `dect_mm` asks the host
+(`ops->ule_find()`) and answers LOCATE-ACCEPT with that TPUI. After the
+answer is on its way `ops->ule_located()` lets the host send `0x015F`. The
+library does not authenticate a device at its location registration: whoever
+names a stored IPUI only learns a number and makes us repeat an entry the
+chip already has.
+
+**The vendor element in LOCATE-ACCEPT** carries two values of the stock base's
+configuration that we do not have. We send `81 0B 74 03 04 00 80 00 00`, the
+form of a base without a valid version (*assumed* to be harmless).
+
+(The first version of U4 took the PMID from the tag of the link's segments
+and sent `0x015F` before the accept. A-0017 showed both wrong; it never ran on
+a box.)
 
 **The store** is `/etc/opendectcell/ule/devices`, mode 0600, written to a
 temporary file and renamed. It is not `/etc/opendectcell-sub.*`: the init

@@ -241,7 +241,7 @@ checked here.
 (16 bytes).
 - For a device with manufacturer code `0x0B74`: **AC = `00 00 00 00`**,
   fixed, the same for every device. A flag in the device's vendor data
-  makes it `FF FF 00 00`.
+  makes it `FF FF 00 00` (§15).
 - For all others (handsets included): AC = `FF FF` ‖ two bytes of the
   base's system PIN.
 - The device's button only opens the window; it is not part of the code.
@@ -280,9 +280,9 @@ without key allocation.
    - **UAK = E_K(E_K(RS′))**, stored whole (16 bytes);
    - RES′ = the first 4 bytes of E_UAK(RAND_P ‖ RAND_F′);
    - the message carries RAND (RAND_F′), RES (RES′) and RS (RS′).
-5. The host stores the record, sends `0x015F` (PMID, `1`) to the STUB, then
-   **ACCESS-RIGHTS-ACCEPT**, then clears the link. It does not wait for the
-   STUB.
+5. The host stores the record, sends **ACCESS-RIGHTS-ACCEPT**, then clears
+   the link at once. No `0x015F` here: that comes after LOCATE-ACCEPT (§15;
+   A-0017 §0 corrects A-0016 §6).
 
 Further points:
 - **Byte order:** no byte is reversed; RAND, RS and RES enter and leave AES
@@ -317,6 +317,48 @@ twice [CR 7590AX/A-0015], so the base is *assumed* to need DSAA2.
 Still open:
 - how the host picks the number range;
 - when `0x0208` comes for a DSAA2 device;
-- the two flags that change the AC;
 - an AES test vector;
 - whether Thermo 301 and Control 350 send `0x0B74`.
+
+## 15. After the registration: location registration and the PMID
+
+From [CR 7590AX/A-0017], *analysed* except where noted.
+
+**The PMID is the TPUI the base assigns.** It comes neither from a STUB mail
+of the link nor from the device's IPUI. The order (*assumed*, not observed):
+1. After ACCESS-RIGHTS-ACCEPT the base clears the link itself, at once.
+2. The device comes back with **LOCATE-REQUEST** (`0x54`).
+3. The base answers **LOCATE-ACCEPT** (`0x55`) and stores the TPUI in it as
+   the device's PMID.
+4. Then it sends `0x015F` with that PMID and `1`. That this holds for every
+   ULE record is open.
+
+LOCATE-ACCEPT for a `0x0B74` device:
+
+| Element | Content |
+|---|---|
+| PORTABLE-IDENTITY (`0x05`) | `A0 94`, then `00` and the device number (2 bytes, big-endian); a handset gets `00 11 <number>` |
+| LOCATION-AREA (`0x07`) | `64` |
+| ESCAPE-TO-PROPRIETARY (`0x7B`) | `81 0B 74`, then sub-element `03` with 4 bytes: 2 + 2 bytes of the base's configuration (*assumed*: its version). Bit 7 of the second byte is set while the base has no valid version |
+| CODEC-LIST | only if the device sent one |
+
+**Byte order of the PMID:** in `0x015F` P0 carries the top four bits (0 for an
+assigned TPUI), P1 the middle byte, P2 the low byte, as in LOCATE-ACCEPT.
+`0x015C` P47-P49 is the same; `0x0152` P44-P46 is *assumed* the same.
+
+**The device's vendor data** (after `81 0B 74` in ESCAPE-TO-PROPRIETARY of
+ACCESS-RIGHTS-REQUEST) is a list of `[id][length][data]`. Sub-element `05`, at
+least 4 bytes, is a little-endian 32-bit value; **bit 0 of its first byte
+selects AC = `FF FF 00 00`**. Sub-elements `01` (2 bytes), `03` (4) and
+`06` (2): meaning open.
+
+**A refused key allocation** (any AUTHENTICATION-REJECT, or 10 s without an
+answer) ends in ACCESS-RIGHTS-REJECT with cause `0x10`, and the link is
+cleared.
+
+**Another path, not used here:** the STUB can report a PMID itself with
+`0x020B` (P1-P3 PMID, P4-P19 a key, P20 one byte). The DSAA2 registration does
+not use it.
+
+Still open: which STUB mail the link release is (`0x0202` *assumed*), and the
+two kinds of release request the host makes.
