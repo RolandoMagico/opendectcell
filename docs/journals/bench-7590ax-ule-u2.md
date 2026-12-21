@@ -20,8 +20,9 @@ The base sends nothing ULE-specific (step U1).
 - The service off and the radio parked, as left by the service card
   ([bench-7590ax-service.md](bench-7590ax-service.md)).
 - The **FRITZ!Smart Energy 200** first: mains-powered and never asleep. It
-  must not be registered with another base in reach, or that base must be
-  off.
+  enters registration mode only while it is not registered: remove it from
+  the stock FRITZ!Box (or reset it to factory settings) beforehand, and keep
+  that box out of reach or its DECT off during the card.
 
 ## U2.1: start with the ULE log
 
@@ -66,8 +67,8 @@ If a store file appeared, the base took the device as a handset. Remove it:
 rm -f /etc/opendectcell-sub.<slot>
 ```
 
-Then reset the Energy 200 to factory settings, so it seeks its old base
-again.
+Afterwards reset the Energy 200 to factory settings and register it with the
+stock FRITZ!Box again, if it is to serve there.
 
 ```
 uci set opendectcell.main.enabled=0; uci commit opendectcell
