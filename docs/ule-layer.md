@@ -169,6 +169,11 @@ temporary file and renamed. It is not `/etc/opendectcell-sub.*`: the init
 script passes every file of that name to the daemon as a handset. After each
 start the daemon sends `0x015F` for every stored device.
 
+**State (2026-12-21):** built and tested off the box (`test_dsaa2`, `test_mm`,
+`test_base`, `test_ule`, the golden traces `register-ule` and `restore-ule`);
+not run on the radio. The card is
+[bench-7590ax-ule-u4.md](journals/bench-7590ax-ule-u4.md).
+
 ## Not planned
 
 - HAN-FUN (ETSI devices): none of the user's devices need it.
