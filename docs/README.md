@@ -78,6 +78,7 @@ chip. They are the basis for the code.
 | [models/7520-DECT-analysis.md](models/7520-DECT-analysis.md) | FRITZ!Box 7520: DECT hardware and components |
 | [models/7412-DECT-analysis.md](models/7412-DECT-analysis.md) | FRITZ!Box 7412: DECT hardware and components |
 | [models/7362SL-DECT-analysis.md](models/7362SL-DECT-analysis.md) | FRITZ!Box 7362 SL: DECT hardware and components |
+| [models/7590AX-DECT-analysis.md](models/7590AX-DECT-analysis.md) | FRITZ!Box 7590 AX v2: chip control, firmware, TDM pins (clean-room facts) |
 
 ## Reference: the DECT standards
 
