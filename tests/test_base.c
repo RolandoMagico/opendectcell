@@ -5,6 +5,7 @@
  */
 #include "check.h"
 #include "../src/libopendectcell/dect_base.h"
+#include "../src/libopendectcell/dect_dsaa2.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -209,6 +210,105 @@ static void hs_sends(struct dect_base *b, uint8_t h, const uint8_t *nwk, size_t 
 	}
 }
 
+/*
+ * A ULE device enrols through the whole stack (cfg.ule, API 161): the host gets its record with the segments' tag as the PMID,
+ * no handset record changes, and without the callback or the setting it goes the handset's way.
+ */
+static struct dect_ule_rec ule_got;
+static unsigned ule_calls;
+
+static int ule_registered(void *ctx, const struct dect_ule_rec *r)
+{
+	(void)ctx;
+	ule_got = *r;
+	ule_calls++;
+	return 0;
+}
+
+static void ule_sends(struct dect_base *b, uint8_t ns, const uint8_t *nwk, size_t n)
+{
+	static const uint8_t tag[3] = { 0x0E, 0x12, 0x34 };
+	uint8_t frame[DECT_LC_LAPC_MAX], cs[DECT_LC_FRAME_MAX];
+	size_t fl = dect_lapc_build_i(frame, sizeof(frame), 0, 1, DECT_LAPC_LLN_A, 0, 0, ns, 0, nwk, n);
+	size_t cl = dect_lc_build(frame, fl, 0, cs, sizeof(cs)), off;
+	struct dect_mail m;
+
+	CHECK(fl > 0 && cl > 0);
+	for (off = 0; off + 5u <= cl; off += 5u) {
+		memset(&m, 0, sizeof(m));
+		m.prim = 0x0203u;
+		m.param_len = 13;
+		m.param[0] = m.param[12] = 1;
+		m.param[1] = 0x01;
+		memcpy(&m.param[2], cs + off, 5);
+		memcpy(&m.param[9], tag, 3);
+		CHECK_EQ(dect_base_segment(b, &m, 100), 0);
+	}
+}
+
+static void test_a_ule_device_enrols(void)
+{
+	static struct dect_base b;
+	static const uint8_t pid[7] = { 0x80, 0xA8, 1, 2, 3, 0x12, 0x34 };
+	static const uint8_t at[2] = { 0x02, 0x48 };
+	static const uint8_t prop[3] = { 0x81, 0x12, 0x34 };
+	struct dect_base_ops o = ops;
+	uint8_t req[64], ans[64], k[16] = { 0 }, ks[16], rnd8[16], uak[16], res[4];
+	uint8_t rand_p[8] = { 8, 7, 6, 5, 4, 3, 2, 1 };
+	size_t nr, na;
+	unsigned c;
+
+	memset(rnd8, 0x5C, sizeof(rnd8));	/* rnd() */
+	dect_dsaa2_ks(k, rnd8, ks);
+	dect_dsaa2_res(ks, rnd8, rand_p, res);
+	memcpy(uak, ks, sizeof(uak));		/* the test's RS' is the same RS */
+
+	nr = dect_nwk_build_hdr(req, sizeof(req), DECT_PD_MM, DECT_TI_ORIGINATOR, 0, DECT_MM_ACCESS_RIGHTS_REQUEST);
+	nr = dect_nwk_put_ie(req, sizeof(req), nr, DECT_IE_PORTABLE_IDENTITY, pid, sizeof(pid));
+	nr = dect_nwk_put_ie(req, sizeof(req), nr, DECT_IE_AUTH_TYPE, at, sizeof(at));
+	nr = dect_nwk_put_ie(req, sizeof(req), nr, DECT_IE_ESCAPE_TO_PROPRIETARY, prop, sizeof(prop));
+	na = dect_nwk_build_hdr(ans, sizeof(ans), DECT_PD_MM, DECT_TI_RESPONDER, 0, DECT_MM_AUTHENTICATION_REQUEST);
+	na = dect_nwk_put_ie(ans, sizeof(ans), na, DECT_IE_AUTH_TYPE, at, sizeof(at));
+	na = dect_nwk_put_ie(ans, sizeof(ans), na, DECT_IE_RAND, rand_p, sizeof(rand_p));
+	na = dect_nwk_put_ie(ans, sizeof(ans), na, DECT_IE_RES, res, sizeof(res));
+
+	for (c = 0; c < 3; c++) {	/* 0: on; 1: not configured; 2: no callback */
+		dect_base_init(&b);
+		o.ule_registered = c == 2 ? NULL : ule_registered;
+		b.ops = &o;
+		b.cfg.pin = "1234";
+		b.n_hs = 1;
+		b.hs[0].slot = 1;
+		b.absent[0] = 1;
+		if (c != 1) {
+			b.cfg.ule.enabled = 1;
+			b.cfg.ule.emc[0] = 0x12;
+			b.cfg.ule.emc[1] = 0x34;
+			b.cfg.ule.n_ac = 1;
+		}
+		dect_base_reg_window(&b, 1, 60, 50, "test");
+		dect_base_conn_up(&b, 1, 50);
+		ule_calls = 0;
+		log_all[0] = 0;
+		installs = 0;
+		ule_sends(&b, 0, req, nr);
+		CHECK_EQ(b.main_link.link.mm.state, DECT_MM_WAIT_AUTH);
+		ule_sends(&b, 1, ans, na);
+		CHECK_EQ(ule_calls, c == 0 ? 1u : 0u);
+		CHECK_EQ(b.main_link.link.mm.state, c == 0 ? DECT_MM_REGISTERED : DECT_MM_FAILED);
+		CHECK_EQ(b.rec.port_id_len, 0u);
+		CHECK_EQ(b.rec.uak_valid, 0);
+		CHECK_EQ(installs, 0u);
+		if (c)
+			continue;
+		CHECK(strstr(log_all, "ULE device registered") != NULL);
+		CHECK(strstr(log_all, "handset registered") == NULL);
+		CHECK(ule_got.id_len == sizeof(pid) && !memcmp(ule_got.id, pid, sizeof(pid)));
+		CHECK(!memcmp(ule_got.uak, uak, sizeof(uak)));
+		CHECK(ule_got.pmid_known && ule_got.pmid[0] == 0x0E && ule_got.pmid[1] == 0x12 && ule_got.pmid[2] == 0x34);
+	}
+}
+
 /* -v shows what a handset sends on a side link too, as on the main link (issue #17), and nothing without -v. */
 static void test_verbose_logs_a_side_link(void)
 {
@@ -266,6 +366,7 @@ int main(void)
 	char nm_buf[64];
 
 	test_an_unproved_handset_is_not_seen();
+	test_a_ule_device_enrols();
 	test_verbose_logs_a_side_link();
 	test_progress_in_band_follows_the_profile();
 	dect_base_init(&b);

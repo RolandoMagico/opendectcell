@@ -98,6 +98,20 @@ struct dect_hs_rec {
 
 struct dect_base_link;
 
+/* An enrolled ULE device, for ops->ule_registered() (API 161). */
+struct dect_ule_rec {
+	uint8_t id[DECT_MM_PORTID_MAX];	/* its <<PORTABLE-IDENTITY>> contents */
+	uint8_t id_len;
+	uint8_t uak[DECT_MM_UAK_LEN];
+	/*
+	 * The tag of the link's segments (dect_cs.h), taken for the device's
+	 * PMID; assumed, not confirmed (docs/ule-layer.md U4). pmid_known 0:
+	 * the chip's segments carry none.
+	 */
+	uint8_t pmid[3];
+	uint8_t pmid_known;
+};
+
 /* What the host does for the stack (S1c, S2.1). Any may be NULL. */
 struct dect_base_ops {
 	/* Store record i, which changed (r is it, the working copy). */
@@ -199,6 +213,13 @@ struct dect_base_ops {
 	 * rejected attempt; the `reg: registration rejected` log line stays.
 	 */
 	void (*registration_rejected)(void *ctx, int pin, int expected);
+	/*
+	 * A ULE device enrolled on the main link (cfg.ule, API 161): the host
+	 * stores it and enters its PMID in the chip. Called before the device
+	 * is told, so 0 means kept; anything else rejects its request. NULL:
+	 * no device is enrolled, whatever cfg.ule says.
+	 */
+	int  (*ule_registered)(void *ctx, const struct dect_ule_rec *r);
 };
 
 /*
@@ -292,6 +313,9 @@ struct dect_base_link {
 	int      nlr_armed;		/* a call ended, release pending */
 	int      nlr_lia;		/* ... and it was list access: DISC first */
 	uint64_t nlr_disc_at;		/* ... DISC queued at, 0 = not yet */
+	/* the last segment's tag, for a ULE device's record (API 161) */
+	uint8_t  tag[3];
+	uint8_t  tag_known;
 };
 
 /*
@@ -446,6 +470,8 @@ struct dect_base_cfg {
 	/* infoie=: IEs in a {CC-INFO} on ALERTING, a lab option (S3r) */
 	uint8_t  info_ie[64];
 	size_t   info_ie_len;
+	/* ULE devices to enrol besides the handsets, all zero: none (API 161) */
+	struct dect_mm_ule_cfg ule;
 };
 
 /* What a handset said of itself in <<TERMINAL-CAPABILITY>> (S3k). */

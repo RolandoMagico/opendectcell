@@ -600,6 +600,7 @@ void dect_base_link_open(struct dect_base *b, struct dect_base_link *bl,
 	bl->persist_force = 0;
 	bl->enrol_routed = 0;
 	bl->enrol_switched = 0;
+	bl->tag_known = 0;
 	bl->handle = handle;
 	dect_link_init(&bl->link, handle, cfg);
 	if (b->cfg.verbose || b->cfg.log_raw)
@@ -725,6 +726,7 @@ void dect_base_side_open(struct dect_base *b, struct dect_base_link *bl,
 	bl->persist_force = 0;
 	bl->enrol_routed = 0;
 	bl->enrol_switched = 0;
+	bl->tag_known = 0;
 	bl->handle = handle;
 	dect_link_init(&bl->link, handle, cfg);
 	if (b->cfg.verbose || b->cfg.log_raw)
@@ -746,7 +748,13 @@ int dect_base_link_segment(struct dect_base *b, struct dect_base_link *bl,
 			   struct dect_link_ind *ind)
 {
 	uint8_t rand_f[8], rs[16];
+	struct dect_cs_seg seg;
 
+	if (m->param_len >= DECT_CS_MIN_PARAM &&
+	    !dect_cs_decode_segment(m, &seg) && seg.handle == bl->handle) {
+		memcpy(bl->tag, seg.tag, sizeof(bl->tag));
+		bl->tag_known = seg.tag[0] || seg.tag[1] || seg.tag[2];
+	}
 	dect_base_random(b, rand_f, sizeof(rand_f));
 	dect_base_random(b, rs, sizeof(rs));
 	return dect_link_rx_segment(&bl->link, m, now, rand_f, rs, ind);
@@ -4883,11 +4891,44 @@ static void enrol_route(struct dect_base *b)
 		      slot);
 }
 
+/*
+ * A ULE device's enrolment (mm->ule): it takes no handset record, so there is
+ * nothing to route and no name to spread, only the outcome to report.
+ */
+static void ule_enrolment(struct dect_base *b)
+{
+	struct dect_base_link *bl = &b->main_link;
+	const struct dect_mm *mm = &bl->link.mm;
+
+	if (mm->state == bl->reported_state)
+		return;
+	bl->reported_state = mm->state;
+	if (mm->state == DECT_MM_WAIT_AUTH) {
+		dect_base_log(b, "reg: a ULE device asks for access, DSAA2 key "
+			      "allocation sent");
+	} else if (mm->state == DECT_MM_REGISTERED) {
+		dect_base_log(b, "reg: ULE device registered (authentication "
+			      "code %d of %u)", mm->ule_ac + 1,
+			      (unsigned)mm->cfg.ule.n_ac);
+	} else if (mm->state == DECT_MM_FAILED) {
+		dect_base_log(b, "reg: ULE device rejected (%s)",
+			      mm->ule_ac >= 0 ? "not stored" :
+			      mm->stats.auth_req ? "authentication failed" :
+			      "no answer, or it refused the key allocation");
+		if (b->ops && b->ops->registration_rejected)
+			b->ops->registration_rejected(b->ctx, 0, 0);
+	}
+}
+
 void dect_base_main_enrolment(struct dect_base *b)
 {
 	struct dect_base_link *bl = &b->main_link;
 	const struct dect_mm *mm = &bl->link.mm;
 
+	if (mm->ule) {
+		ule_enrolment(b);
+		return;
+	}
 	if (mm->state != DECT_MM_WAIT_AUTH) {
 		bl->enrol_routed = 0;
 	} else if (!bl->enrol_routed) {
@@ -5161,6 +5202,30 @@ void dect_base_main_cc_setup(struct dect_base *b)
 	dect_cc_set_next_ti(&l->cc, 0);
 }
 
+/* MM's store for a ULE device that proved its code: the host's (API 161). */
+static int ule_store(void *ctx, const uint8_t *id, size_t id_len,
+		     const uint8_t uak[DECT_MM_UAK_LEN])
+{
+	struct dect_base *b = ctx;
+	const struct dect_base_link *bl = &b->main_link;
+	struct dect_ule_rec r;
+	int ret;
+
+	if (!id_len || id_len > sizeof(r.id))
+		return -1;
+	memset(&r, 0, sizeof(r));
+	memcpy(r.id, id, id_len);
+	r.id_len = (uint8_t)id_len;
+	memcpy(r.uak, uak, sizeof(r.uak));
+	memcpy(r.pmid, bl->tag, sizeof(r.pmid));
+	r.pmid_known = bl->tag_known;
+	ret = b->ops->ule_registered(b->ctx, &r);
+	if (ret)
+		dect_base_log(b, "reg: the ULE device was not stored -- "
+			      "rejecting it");
+	return ret;
+}
+
 void dect_base_main_open(struct dect_base *b, uint8_t handle)
 {
 	struct dect_base_link *bl = &b->main_link;
@@ -5180,6 +5245,7 @@ void dect_base_main_open(struct dect_base *b, uint8_t handle)
 	mcfg.defer_unknown = (uint8_t)b->cfg.defer_unknown;
 	mcfg.locate_validity = (uint8_t)b->cfg.locate_validity;
 	mcfg.registration = dect_base_reg_policy(b);
+	mcfg.ule = b->cfg.ule;
 	if (b->cfg.ipuio_set) {
 		/* <<PORTABLE-IDENTITY>>: IPUI, 40 bits: PUT 1 (O), the number */
 		const uint32_t n = b->cfg.ipuio;
@@ -5202,6 +5268,8 @@ void dect_base_main_open(struct dect_base *b, uint8_t handle)
 	bl->cipher_timeout_seen = 0;
 	dect_base_link_open(b, bl, handle, &mcfg, held_mask(b, 0));
 	dect_mm_set_uak_lookup(&bl->link.mm, uak_lookup, b);
+	if (b->ops && b->ops->ule_registered)
+		dect_mm_set_ule_store(&bl->link.mm, ule_store, b);
 	bl->time_sent_for = 0;
 	dect_base_main_cc_setup(b);
 	dect_base_log(b, "reg: connection up (handle %u), C-plane armed",

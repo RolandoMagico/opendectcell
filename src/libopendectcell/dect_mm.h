@@ -33,6 +33,8 @@
 #define DECT_MM_REJECT_IE_ERROR		0x60u	/* "information element error" */
 #define DECT_MM_REJECT_IPUI_NOT_ACCEPTED 0x06u
 #define DECT_MM_REJECT_AUTH_FAILED	0x10u	/* "authentication failed" */
+#define DECT_MM_REJECT_AUTH_ALG		0x12u	/* algorithm not supported */
+#define DECT_MM_REJECT_AUTH_KEY		0x13u	/* key (type, number) not supported */
 
 /*
  * Who may obtain access rights ({ACCESS-RIGHTS-REQUEST}) on a link. A base
@@ -104,6 +106,34 @@ enum dect_mm_cipher_state {
 };
 
 #define DECT_MM_TXQ	3u		/* pending outbound NWK messages */
+
+/*
+ * Enrolment of one manufacturer's ULE devices (API 161, docs/ule-layer.md
+ * U4). They have no keypad: the authentication code is fixed per
+ * manufacturer, and the algorithm is DSAA2. The library holds none of the
+ * values, the host sets them. All zero: off.
+ */
+#define DECT_MM_ULE_AC_MAX	2u
+#define DECT_MM_ULE_MODEL_MAX	8u
+
+struct dect_mm_ule_cfg {
+	uint8_t enabled;
+	uint8_t emc[2];		/* the manufacturer code a device names */
+	/* authentication codes; the one the device proves counts */
+	uint8_t n_ac;
+	uint8_t ac[DECT_MM_ULE_AC_MAX][4];
+	/* <<MODEL-IDENTIFIER>> contents in the accept, length 0: none */
+	uint8_t model[DECT_MM_ULE_MODEL_MAX];
+	uint8_t model_len;
+};
+
+/*
+ * A ULE device has proved its code: keep its identity (<<PORTABLE-IDENTITY>>
+ * contents) and its UAK, and make the chip know it, before the accept goes
+ * out. 0: kept; anything else: the device's request is rejected.
+ */
+typedef int (*dect_mm_ule_store)(void *ctx, const uint8_t *id, size_t id_len,
+				 const uint8_t uak[DECT_MM_UAK_LEN]);
 
 struct dect_mm_cfg {
 	/*
@@ -199,6 +229,8 @@ struct dect_mm_cfg {
 	 * The bits of the RFPI after the PARK are zero in it.
 	 */
 	uint8_t park_pli;
+	/* ULE devices, besides the handsets (API 161); all zero: none */
+	struct dect_mm_ule_cfg ule;
 };
 
 struct dect_mm_stats {
@@ -232,6 +264,7 @@ struct dect_mm_stats {
 	uint32_t locate_deferred;  /* unknown identities held for the owner */
 	uint32_t locate_retrans;   /* the PT repeated a held request */
 	uint32_t bad_ti;	   /* MM messages ignored: TV other than 0 */
+	uint32_t ule_accepted;	   /* ULE devices enrolled (API 161) */
 };
 
 /*
@@ -389,6 +422,16 @@ struct dect_mm {
 	uint64_t pt_auth_deadline_ms;		/* <MM_auth.1>, 0 = armed */
 	dect_mm_uak_lookup uak_lookup;
 	void    *uak_lookup_ctx;
+	/*
+	 * The last {ACCESS-RIGHTS-REQUEST} took the ULE path (cfg.ule). Such
+	 * an enrolment ends in `state` like a handset's, but sets neither
+	 * subscribed, uak, port_id nor authenticated: a device is no handset
+	 * this link serves.
+	 */
+	uint8_t  ule;
+	int      ule_ac;		/* index of the code it proved, -1 */
+	dect_mm_ule_store ule_store;
+	void    *ule_store_ctx;
 
 	/*
 	 * Call-time ciphering: the FP authenticates the PP with the stored UAK to
@@ -545,6 +588,13 @@ void dect_mm_set_uak(struct dect_mm *mm, const uint8_t uak[DECT_MM_UAK_LEN]);
  */
 void dect_mm_set_uak_lookup(struct dect_mm *mm, dect_mm_uak_lookup fn,
 			    void *ctx);
+
+/*
+ * Who keeps an enrolled ULE device (cfg.ule). Set after dect_mm_init();
+ * without it no device is enrolled.
+ */
+void dect_mm_set_ule_store(struct dect_mm *mm, dect_mm_ule_store fn,
+			   void *ctx);
 
 /*
  * Terminate the access rights of the handset on this link (EN 300 444

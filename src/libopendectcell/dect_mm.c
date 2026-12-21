@@ -17,6 +17,7 @@
 #include "dect_mm.h"
 #include "dect_nwk.h"
 #include "dect_dsaa.h"
+#include "dect_dsaa2.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -35,7 +36,10 @@
  * This matches AVM's shorter "non-mode-2" 26-byte KEY-ALLOCATE variant
  * (8-byte RS) [CR A-0011 Q1]. If the C4 refuses DSAA1, DSAA2 must be added.
  */
-#define ALLOC_TYPE_ALG		0x01u	/* DSAA1 (0x02 = DSAA2, not yet implemented) */
+#define ALLOC_TYPE_ALG		0x01u	/* DSAA1 */
+#define AUTH_ALG_DSAA2		0x02u	/* ULE devices only */
+#define AUTH_KEY_AC8		0x48u	/* authentication code, number 8 */
+#define PROP_DISCR_EMC		0x81u	/* a manufacturer code follows */
 #define ALLOC_TYPE_FLAGS	0x88u
 #define KEY_ALLOC_RS_LEN	8u	/* DSAA1 RS = 64 bits (0E 08) */
 #define FIXED_ID_TYPE_PARK	0x20u
@@ -84,6 +88,7 @@ void dect_mm_init(struct dect_mm *mm, const struct dect_mm_cfg *cfg)
 	mm->adopted = -1;
 	mm->detach_tag = -1;
 	mm->reg_pin = -1;
+	mm->ule_ac = -1;
 }
 
 /* memset the compiler may not drop: the keys are dead after it */
@@ -231,10 +236,14 @@ static size_t hdr(const struct dect_mm *mm, uint8_t *buf, uint8_t ti_flag,
 				  ti_flag, mm->ti_value, msg_type);
 }
 
-/* FP -> PP KEY-ALLOCATE: ALLOCATION-TYPE (DSAA), RAND (RAND_F), RS. */
+/*
+ * FP -> PP KEY-ALLOCATE: ALLOCATION-TYPE, RAND (RAND_F), RS. DSAA with 8
+ * octets of RS; for a ULE device DSAA2 with 16.
+ */
 static void send_key_allocate(struct dect_mm *mm)
 {
-	uint8_t alloc[2] = { ALLOC_TYPE_ALG, ALLOC_TYPE_FLAGS };
+	uint8_t alloc[2] = { mm->ule ? AUTH_ALG_DSAA2 : ALLOC_TYPE_ALG,
+			     ALLOC_TYPE_FLAGS };
 	unsigned idx;
 	uint8_t *b = txq_slot(mm, &idx);
 	size_t off;
@@ -247,7 +256,8 @@ static void send_key_allocate(struct dect_mm *mm)
 	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RAND,
 			      mm->rand_f, sizeof(mm->rand_f));
 	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RS,
-			      mm->rs, KEY_ALLOC_RS_LEN);
+			      mm->rs, mm->ule ? sizeof(mm->rs) :
+			      KEY_ALLOC_RS_LEN);
 	txq_commit(mm, idx, off);
 	mm->state = DECT_MM_WAIT_AUTH;
 	mm->key_deadline_ms = 0;		/* <MM_key.1> starts on the tick */
@@ -680,9 +690,9 @@ static void send_access_reject(struct dect_mm *mm)
  * of the PT has failed, the FT shall respond by sending an
  * {AUTHENTICATION-REJECT}" (EN 300 175-5 §13.6, EN 300 444 §8.32.2.4).
  */
-static void send_auth_reject(struct dect_mm *mm)
+static void send_auth_reject(struct dect_mm *mm, uint8_t why)
 {
-	uint8_t reason[1] = { DECT_MM_REJECT_AUTH_FAILED };
+	uint8_t reason[1] = { why };
 	unsigned idx;
 	uint8_t *b = txq_slot(mm, &idx);
 	size_t off;
@@ -1095,6 +1105,41 @@ int dect_mm_cipher_dck(const struct dect_mm *mm, uint8_t dck[DECT_MM_DCK_LEN])
 	return 1;
 }
 
+void dect_mm_set_ule_store(struct dect_mm *mm, dect_mm_ule_store fn,
+			   void *ctx)
+{
+	mm->ule_store = fn;
+	mm->ule_store_ctx = ctx;
+}
+
+/*
+ * Is this {ACCESS-RIGHTS-REQUEST} from a ULE device the host enrols? It
+ * proposes DSAA2 with an authentication code and names the manufacturer
+ * [CR 7590AX/A-0016 §5]. A handset of the same manufacturer proposes DSAA and
+ * stays on the handset's path.
+ */
+static int ule_request(const struct dect_mm *mm, const uint8_t *ies,
+		       size_t ies_len)
+{
+	static const uint8_t where[2] = { DECT_IE_ESCAPE_TO_PROPRIETARY,
+					  DECT_IE_IWU_TO_IWU };
+	unsigned i;
+
+	if (!mm->cfg.ule.enabled || !mm->cfg.ule.n_ac || !mm->ule_store ||
+	    mm->peer_auth_len < 2u || mm->peer_auth[0] != AUTH_ALG_DSAA2 ||
+	    (mm->peer_auth[1] >> 4) != 0x4u)
+		return 0;
+	for (i = 0; i < 2u; i++) {
+		size_t n;
+		const uint8_t *p = dect_nwk_find_ie(ies, ies_len, where[i], &n);
+
+		if (p && n >= 3u && p[0] == PROP_DISCR_EMC &&
+		    !memcmp(p + 1, mm->cfg.ule.emc, 2))
+			return 1;
+	}
+	return 0;
+}
+
 static void on_access_rights_request(struct dect_mm *mm, const uint8_t *ies,
 				     size_t ies_len)
 {
@@ -1121,13 +1166,20 @@ static void on_access_rights_request(struct dect_mm *mm, const uint8_t *ies,
 		return;
 	}
 	/*
+	 * A ULE device takes no handset record, so "same" does not concern it,
+	 * and it knows no PIN. The window does.
+	 */
+	mm->ule_ac = -1;
+	mm->ule = mm->cfg.registration != DECT_MM_REG_CLOSED &&
+		  ule_request(mm, ies, ies_len);
+	/*
 	 * No usable PIN, no registration: an owner that forgot to set one
 	 * must not open the base to anybody.
 	 */
-	if (mm->cfg.registration == DECT_MM_REG_CLOSED || !pin_usable(mm) ||
+	if (!mm->ule && (mm->cfg.registration == DECT_MM_REG_CLOSED || !pin_usable(mm) ||
 	    (mm->cfg.registration == DECT_MM_REG_SAME &&
 	     (!mm->port_id_len || pid_len != mm->port_id_len ||
-	      memcmp(pid, mm->port_id, pid_len)))) {
+	      memcmp(pid, mm->port_id, pid_len))))) {
 		send_access_reject_reason(mm, DECT_MM_REJECT_IPUI_NOT_ACCEPTED);
 		return;
 	}
@@ -1151,6 +1203,124 @@ static void key_allocation_failed(struct dect_mm *mm)
 	mm->key_deadline_ms = 0;
 	mm->pend_id_len = 0;
 	send_access_reject_reason(mm, DECT_MM_REJECT_AUTH_FAILED);
+}
+
+/* A ULE key allocation refused: like a wrong PIN, both transactions end. */
+static void ule_refuse(struct dect_mm *mm, uint8_t why)
+{
+	mm->stats.auth_fail++;
+	send_auth_reject(mm, why);
+	send_access_reject(mm);
+}
+
+/*
+ * FP -> PP ACCESS-RIGHTS-ACCEPT for a ULE device [CR 7590AX/A-0016 §5]: its
+ * identity as it asked, our PARK, the host's <<MODEL-IDENTIFIER>>, and a
+ * codec list only to a device that sent one. No TPUI.
+ */
+static void send_ule_accept(struct dect_mm *mm)
+{
+	uint8_t fixed_id[2 + DECT_MM_RFPI_LEN];
+	size_t flen = dect_mm_fixed_identity(mm, fixed_id, sizeof(fixed_id));
+	size_t mlen = mm->cfg.ule.model_len;
+	unsigned idx;
+	uint8_t *b = txq_slot(mm, &idx);
+	size_t off;
+
+	if (!b || !flen)
+		return;
+	off = hdr(mm, b, DECT_TI_RESPONDER, DECT_MM_ACCESS_RIGHTS_ACCEPT);
+	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off,
+			      DECT_IE_PORTABLE_IDENTITY, mm->pend_id,
+			      mm->pend_id_len);
+	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_FIXED_IDENTITY,
+			      fixed_id, flen);
+	if (mlen && mlen <= sizeof(mm->cfg.ule.model))
+		off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off,
+				      DECT_IE_MODEL_IDENTIFIER,
+				      mm->cfg.ule.model, mlen);
+	if (mm->peer_codecs_len)
+		off = put_codec_list(mm, b, off);
+	txq_commit(mm, idx, off);
+	mm->state = DECT_MM_REGISTERED;
+	mm->stats.accepted++;
+	mm->stats.ule_accepted++;
+}
+
+/*
+ * The device's answer to our DSAA2 {KEY-ALLOCATE} [CR 7590AX/A-0016 §2]:
+ * check its RES, allocate the UAK from a fresh RS (rs2) and answer its
+ * challenge with a fresh RAND_F (rand_f2). The host keeps the device before
+ * the accept is queued.
+ */
+static void on_ule_auth_request(struct dect_mm *mm, const uint8_t *ies,
+				size_t ies_len, const uint8_t rand_f2[8],
+				const uint8_t rs2[16])
+{
+	const uint8_t *at, *rand_p, *res;
+	size_t at_len, rand_len, res_len, off;
+	uint8_t k[DECT_DSAA2_KEY_LEN], ks[DECT_DSAA2_KEY_LEN];
+	uint8_t uak[DECT_DSAA2_KEY_LEN], r[DECT_DSAA2_RES_LEN];
+	unsigned i, idx;
+	uint8_t *b;
+
+	mm->stats.auth_req++;
+	at = dect_nwk_find_ie(ies, ies_len, DECT_IE_AUTH_TYPE, &at_len);
+	rand_p = dect_nwk_find_ie(ies, ies_len, DECT_IE_RAND, &rand_len);
+	res = dect_nwk_find_ie(ies, ies_len, DECT_IE_RES, &res_len);
+	if (!at || at_len < 2u || !rand_p || rand_len != DECT_DSAA2_RAND_LEN ||
+	    !res || res_len != DECT_DSAA2_RES_LEN) {
+		ule_refuse(mm, DECT_MM_REJECT_IE_ERROR);
+		return;
+	}
+	if (at[0] != AUTH_ALG_DSAA2) {
+		ule_refuse(mm, DECT_MM_REJECT_AUTH_ALG);
+		return;
+	}
+	if (at[1] != AUTH_KEY_AC8) {
+		ule_refuse(mm, DECT_MM_REJECT_AUTH_KEY);
+		return;
+	}
+	for (i = 0; i < mm->cfg.ule.n_ac && i < DECT_MM_ULE_AC_MAX; i++) {
+		unsigned j;
+
+		for (j = 0; j < sizeof(k); j++)
+			k[j] = mm->cfg.ule.ac[i][j % AC_LEN];
+		dect_dsaa2_ks(k, mm->rs, ks);
+		dect_dsaa2_res(ks, mm->rand_f, rand_p, r);
+		if (!memcmp(r, res, sizeof(r))) {
+			mm->ule_ac = (int)i;
+			break;
+		}
+	}
+	/* no fresh randoms from the caller: no key */
+	if (mm->ule_ac < 0 || !rand_f2 || !rs2) {
+		ule_refuse(mm, DECT_MM_REJECT_AUTH_FAILED);
+		return;
+	}
+	mm->stats.auth_ok++;
+	dect_dsaa2_ks(k, rs2, uak);
+	dect_dsaa2_res(uak, rand_p, rand_f2, r);
+
+	b = txq_slot(mm, &idx);
+	if (b) {
+		off = hdr(mm, b, DECT_TI_ORIGINATOR,
+			  DECT_MM_AUTHENTICATION_REPLY);
+		off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RAND,
+				      rand_f2, DECT_DSAA2_RAND_LEN);
+		off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RES, r,
+				      sizeof(r));
+		off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RS,
+				      rs2, DECT_DSAA2_RS_LEN);
+		txq_commit(mm, idx, off);
+	}
+	if (b && !mm->ule_store(mm->ule_store_ctx, mm->pend_id,
+				mm->pend_id_len, uak))
+		send_ule_accept(mm);
+	else
+		send_access_reject(mm);
+	secure_zero(uak, sizeof(uak));
+	secure_zero(ks, sizeof(ks));
 }
 
 /*
@@ -1203,7 +1373,7 @@ static void on_auth_request(struct dect_mm *mm, const uint8_t *ies, size_t ies_l
 		 * standard requires, then close the access-rights request
 		 * the handset still has open (EN 300 444 §8.30.2.1).
 		 */
-		send_auth_reject(mm);
+		send_auth_reject(mm, DECT_MM_REJECT_AUTH_FAILED);
 		send_access_reject(mm);
 		return;
 	}
@@ -1282,7 +1452,10 @@ void dect_mm_rx(struct dect_mm *mm, const uint8_t *msg, size_t len,
 		 * to be taken as the key-allocation answer.
 		 */
 		if (mm->state == DECT_MM_WAIT_AUTH &&
-		    h.ti_flag == DECT_TI_RESPONDER)
+		    h.ti_flag == DECT_TI_RESPONDER && mm->ule)
+			on_ule_auth_request(mm, ies, ies_len, rand_f, rs);
+		else if (mm->state == DECT_MM_WAIT_AUTH &&
+			 h.ti_flag == DECT_TI_RESPONDER)
 			on_auth_request(mm, ies, ies_len);
 		else if (h.ti_flag == DECT_TI_ORIGINATOR)
 			on_ft_authentication(mm, ies, ies_len, rs);

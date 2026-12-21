@@ -1170,3 +1170,12 @@ dialled while no bridge client is connected ends in {CC-RELEASE} with <<RELEASE-
 are placed first, as before. Off by default: the base then connects such a call itself, as it always did, which bench runs use. dect-stubd has it as `-a bridgeonly`, and
 the service sets it. Also, without a change to the API: `verbose` logs the segments and NWK messages received on a side link, prefixed "side:" (issue #17). Layout change; a host
 that does not set the key sees no change on the air. Tests: `dial-refused.trace`, `test_base.c`.
+
+**161.** dect_dsaa2.h (new), dect_mm.h, dect_base.h, dect_proto.h, 2026-12-21, from the FRITZ!Box 7590 AX v2 port (docs/ule-layer.md, U4):
+**ULE devices can enrol.** New `dect_aes128()`, `dect_dsaa2_ks()`, `dect_dsaa2_res()`; `struct dect_mm_ule_cfg` in `struct dect_mm_cfg` and
+`struct dect_base_cfg` (`ule`); `dect_mm_set_ule_store()`; `struct dect_ule_rec` and the callback `ops->ule_registered`; `struct dect_mm` gains
+`ule`, `ule_ac`, `ule_store`, `ule_store_ctx`; `struct dect_mm_stats` gains `ule_accepted`; `struct dect_base_link` gains `tag` and `tag_known`. With
+`cfg.ule` filled and the callback set, a request that proposes DSAA2 with an authentication code and names the configured manufacturer code is answered
+with a DSAA2 key allocation from the host's fixed codes, and the device's record goes to the host, not into a handset slot. Off by default (`cfg.ule` all
+zero): a host that sets nothing sees the same bytes on the air, for every handset and every device, only larger structs. To check on another box: `make
+check` (the golden traces) and one handset registration. Tests: `test_dsaa2.c`, `test_mm.c`, `test_base.c`. Not yet confirmed on the radio.
