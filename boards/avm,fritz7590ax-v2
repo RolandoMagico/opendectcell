@@ -63,3 +63,8 @@ factory_offset=0xb1000
 rfpi_fallback=maca
 
 max_calls=3
+
+# The 08.25 STUB offers ULE [CR 7590AX/A-0013]: the daemon logs the chip's
+# ULE figures and ULE mails (docs/ule-layer.md, step U1). Nothing is sent
+# for them yet.
+ule=1
