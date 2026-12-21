@@ -113,6 +113,27 @@ only in a run with the slot given, `-T 0 -R 1`, docs/journals/bench-7362sl-g2.md
 `dect-stubd` treats this build as one whose chip RAM addresses it does not
 know (its name is not the 7520's 08.25), so it reads no chip memory.
 
+**The service** (observed 2026-12-21 [CR 7590AX/A-0012]; card
+[bench-7590ax-service.md](../journals/bench-7590ax-service.md), steps S1-S3
+and S6, radio on with the maintainer's agreement):
+- `/etc/init.d/opendectcell` loads both modules, uploads the chip and starts
+  `dect-stubd -g`. The daemon finds the control slot (tx 0, rx 1), sends all
+  five bring-up mails and keeps running.
+- At the stop it parks the radio (`parked` = `sent`, the mails on the wire;
+  this build has no read-back).
+- A second start reuses the booted chip.
+- At boot the service starts by itself, with the module loaded about 49 s
+  after power-on.
+- About 7 minutes of operation: 2.9 million frames, 0 lost, longest gap
+  243 µs, 0 sequence, checksum or framing errors. The box rebooted cleanly,
+  and DSL was unaffected.
+- When the service opened the transport right after the upload, the driver
+  read `STAT 0x1f` (no clock yet) at the enable; the bus ran all the same.
+  Assumed: the chip starts its PCM clock a moment after the upload.
+
+Not yet run: a handset registering (S4), and a ULE device (S5; `dect-stubd`
+has no ULE).
+
 ## 5. Factory DECT data
 
 The vendor's loader patches the urlader's configuration entry of type 1
@@ -129,5 +150,5 @@ other boxes, so the profile names `/dev/mtd0` at `0xb1000`.
 - The partition number of `urlader` is observed on one box; finding it by name in `/proc/mtd` would be sturdier (as for the other models).
 - Whether the chip ever sends on `/dev/ttyLTQ1` after the upload (nothing in 10 s).
 - The build stamp of this 08.25 build (a run with `-T 0 -R 1` right after the upload).
-- The service itself (`/etc/init.d/opendectcell`), and then the base with the radio on (registration, ULE).
+- A GAP handset registering, then ULE (needs the STUB's ULE messages, which are not known).
 - Which STUB mails the 08.25 build offers for ULE (needs captures from the stock box with the user's ULE devices).

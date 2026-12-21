@@ -129,3 +129,20 @@ service is off and parked.
 
 All outputs above, the handset model and its display for S4, the ULE device
 and what it showed for S5, and any oops or crash record.
+
+## Results (*observed on hardware*, 2026-12-21 [CR 7590AX/A-0012])
+
+| Step | Result |
+|---|---|
+| S1 | **passed**: upload OK (5 TLV patched), control slot tx 0 rx 1, all 5 bring-up mails sent, daemon running, 0 lost |
+| S2 | **passed**: radio parked (`parked` = `sent`), no warning; 261,936 frames, 0 lost, 0 mail errors |
+| S3 | **passed**: no new upload, session up, parked again |
+| S4, S5 | not run |
+| S6 | **passed**: clean reboot with the service running, start at boot (module ~49 s after power-on), ~7 min with 2,908,234 frames and 0 lost, parked at the end |
+
+Other lines, all harmless:
+- The spare stores were announced (`sub: ... is new`, no file written).
+- baresip would run as root: the image has no user `opendectcell`. It did
+  not start, since there is no SIP line.
+- The driver read `STAT 0x1f` at the enable right after the upload, but the
+  bus ran.
