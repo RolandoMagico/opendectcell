@@ -66,6 +66,7 @@ Defaults are the init script's built-in 7520/7530 values where it has one.
 | `pcm_dev` | PCM device `dect-stubd` opens (`-d`). Empty: `/dev/dect0`. `none`: no transport yet, the service does not start | 7412, 7362 SL, 7590 AX v2 | init script |
 | `pcm_slots` | 16-bit slots per frame (`-c`). Empty: the driver's default | 7412, 7362 SL | init script |
 | `quiet_console` | `1`: kernel console level set to 1 before the base starts, for transports that lose frames to console lines | 7362 SL | init script |
+| `ule` | `1`: the daemon runs with `-a ule` and logs the chip's ULE mails ([ule-layer.md](../docs/ule-layer.md)); sends nothing | 7590 AX v2 | init script |
 | `strap` | `0`: the uploader leaves the boot strap alone (`dect-fwload --no-strap`). Default `1` (UCI option `strap` overrides) | all | init script |
 | `led_path` | Brightness file of the DECT LED, driven by `dect-stubd` (`led=` option). Default the 7520's `green:fon` | all | init script |
 | `reset_chip`, `reset_line` | GPIO chip label and line of the chip's reset, as the kernel module claims it; the service uses them to hold the chip in reset on stop when no park record exists. Defaults `1000000.pinctrl`, `40` | 7412, 7362 SL, 7590 AX v2 | init script |

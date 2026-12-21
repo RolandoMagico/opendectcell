@@ -831,6 +831,15 @@ start_service() {
 	*,timeupdate=*) ;;
 	*) options="${options:+$options,}timeupdate=$((${tu:-0} * 60))" ;;
 	esac
+	# Boards whose chip offers ULE (ule=1 in the board profile, the 7590
+	# AX v2): the daemon logs the chip's ULE mails (docs/ule-layer.md). It
+	# sends nothing for them; other boards pass nothing new.
+	if [ "${ule:-0}" = 1 ]; then
+		case ",$options," in
+		*,ule,*) ;;
+		*) options="${options:+$options,}ule" ;;
+		esac
+	fi
 	# The DECT LED path is a board-profile detail (e.g. green:fon on the
 	# 7520, green:dect on the 7412). The user can turn the LED off with
 	# 'noled' or point it elsewhere with 'led=PATH' in options.
