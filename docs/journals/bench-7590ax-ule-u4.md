@@ -7,14 +7,17 @@ agreement for this card.
 The card answers:
 - whether the device accepts our DSAA2, so whether the computation and the
   fixed code are right;
-- whether the PMID we take from the link is the device's (assumed, Q-0014);
+- whether it then comes back to locate, as A-0017 expects (*assumed* there),
+  and takes the TPUI that becomes its PMID;
 - whether the device then sends data (`0x0152`), and still does after a
   restart of the service.
 
 ## Before
 
-- An image with opendectcell from `f20cbe3` or later. Check:
-  `dect-stubd --help 2>&1 | grep ulereg`.
+- An image with opendectcell from `3ac2231` or later. **Not** the image built
+  with `a7db4a8`: it enters a wrong PMID and refuses the location
+  registration. `strings /usr/sbin/dect-stubd | grep "ULE device located"` must
+  print a line.
 - The service off, the radio parked.
 - The Energy 200 removed from its stock FRITZ!Box (or reset to factory
   settings), that box out of reach or its DECT off.
@@ -48,10 +51,12 @@ Put the Energy 200 into registration mode and watch its LED.
 
 Expected in the log, in this order:
 - `reg: a ULE device asks for access, DSAA2 key allocation sent`
-- `ule: device 1 stored, number 0x0010; its PMID …` (**note how this line
-  ends**)
+- `ule: device 1 stored, number 0x0010`
 - `reg: ULE device registered (authentication code 1 of 2)`
+- `link: released after the ULE enrolment (0x0202 …)`
 - `reg: registration closed (ULE device enrolled)`, once the link is down
+- a new link, then `reg: a ULE device located`
+- `ule: device 1 located, its PMID entered in the chip`
 
 If it fails, the line says where:
 - `reg: it proposed …` instead of the first line: the request did not name
@@ -60,7 +65,11 @@ If it fails, the line says where:
   match, or an element was missing or wrong;
 - `ULE device rejected (no answer, or it refused the key allocation)`;
 - registered in the log, but the device's LED says no: our reply or the
-  ACCEPT is not what it expects.
+  ACCEPT is not what it expects;
+- registered, but no `located` line within 2 minutes: the device does not
+  locate by itself, or not after this ACCEPT. Unplug it, plug it in again and
+  wait 2 minutes; note whether the line comes then;
+- located again and again: it does not take our LOCATE-ACCEPT.
 
 One more try is enough; do not repeat beyond that.
 
@@ -73,8 +82,8 @@ logread | sed -n '/U4.2 start/,$p' | grep -e opendectcell -e dect-stubd -e bench
 grep "ule: rx data" /tmp/u4.log | head
 ```
 
-Any `ule: rx data` line is a pass. None: the PMID is probably not the right
-one, or the chip needs the call key (`0x0208`).
+Any `ule: rx data` line is a pass. None, with `located` in the log: the chip
+may need the call key (`0x0208`), or the device waits for something else.
 
 ## U4.4: restart
 
