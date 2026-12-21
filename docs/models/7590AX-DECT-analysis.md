@@ -23,12 +23,29 @@ source or firmware is reproduced. Firmware is named by SHA-256 only.
 | Function | Line | Notes | Source |
 |---|---|---|---|
 | Firmware UART | `/dev/ttyLTQ1` (the SoC's second ASC, `asc1`, 0x16700000) | Enabled as `serial1` from the OpenWrt branch `dect-ule`; the console stays on `/dev/ttyLTQ0`. No pinmux setting of its own. Whether it receives from the chip: not yet observed | GPL source [CR 7590AX/A-0001] |
-| Reset | `gpiochip0` line 0 (pin 0), output | Declared active high by the vendor, polarity not stated. Low = reset is **assumed** (as on the 7412 and 7362 SL), to be observed | GPL source / assumed [CR 7590AX/A-0002] |
+| Reset | `gpiochip0` line 0 (pin 0), output | **Low = reset** (the vendor's loader drives it low, analysed [CR 7590AX/A-0005]); the upload works with the module's polarity (observed [CR 7590AX/A-0007]) | GPL source / analysed [CR 7590AX/A-0002, A-0005] |
 | Boot strap ("rd") | `gpiochip1` line 3 (pin 35), output, GPIO function (mux 0), pull-up | A pin of its own, **not** a UART pin: nothing to hand back after the strap | GPL source [CR 7590AX/A-0002] |
 | FPGA load lines | `gpiochip0` 15, 17, 18; `gpiochip1` 4, 10 | Belong to the v1's FPGA; the v2 has none. Not used | GPL source / assumed [CR 7590AX/A-0002] |
 
 The openDECTcell kernel module (`kernel/opendectcell_lantiq.c`) takes reset and
 strap from this table; userspace sees neither.
+
+The vendor's loader, for mode `0x111` (analysed [CR 7590AX/A-0005]): no clock
+line is switched before the reset (the v2 has none). Strap high; in the slow
+start mode strap low; reset low for 10 ms; the UART set to the first-stage
+rate; reset released, 15 ms; strap high again, before the first stage is
+sent. Mode bit 1 clear: slow mode first (first stage at 9600 Bd), the fast one
+(115200 Bd) after more than 5 failures; with mode bits 1 and 2 both set
+19200 Bd. Second stage after a 50 ms pause at the rate the first-level name
+selects (230400 Bd here), 8N1. Mode bit 3 set: the strap is not touched.
+Afterwards the vendor's driver reads nothing more from this UART; the control
+channel runs over PCM.
+
+**Stage 1 passed** (observed 2026-12-21, OpenWrt r39648 [CR 7590AX/A-0007]):
+`dect-fwload --mode 0x111` loaded both stages on the first attempt (first
+stage at 9600 Bd, second at 230400 Bd, about 4.3 s), without `clkout1`. The
+chip then sent nothing on the UART in 10 s, but clocked the PCM bus: DCL
+toggles, FSC pulses, DI carries data, DO stays low.
 
 ## 3. Mode word and firmware
 
@@ -61,17 +78,30 @@ The chip sits directly on the GRX550's TDM block, without an FPGA
 |---|---|
 | TDM block | base `0x16500000`; PMU "module 0" bit 25; clock gate `GATE_TDM_CLK` (16 in `include/dt-bindings/clock/intel,grx500-clk.h`) |
 | Interrupts | GIC shared 52 (level, high) and 51 (rising edge); index 0 "frame", index 1 "pcm" assumed in DT order 52, 51 |
-| Pins (all pull-up) | FSC pin 28, DO pin 29 (output), DI pin 30, DCL pin 31, each mux 3; `clkout1` on pin 7, mux 1 (frequency unknown) |
+| Pins (all pull-up) | FSC pin 28, DO pin 29 (output), DI pin 30, DCL pin 31, each mux 3; `clkout1` on pin 7, mux 1 (frequency unknown; not needed for loading or for the chip's bus clock [CR 7590AX/A-0007]) |
 | Register model | The vendor's PCM-link driver drives the block as on the VR9 boxes (analysed); register compatibility with the VR9 assumed, not checked |
 
-So `kmod-lantiq-tdm-pcm` (the 7362 SL's VR9 TDM transport) is the likely
-starting point. Until then the board profile has `pcm_dev=none`: the service
-does not start, and stage 1 is a bench test by hand.
+In mode `0x111` the chip is the clock master (FSC and DCL), the host a slave
+(analysed [CR 7590AX/A-0005]). `kmod-lantiq-tdm-pcm` (the 7362 SL's VR9 TDM
+transport) binds to this block through a device tree node since its branch
+`fritz7590ax-v2` (its `docs/hardware-grx550.md`). Until it has carried frames
+on the box the board profile keeps `pcm_dev=none`: the service does not
+start.
 
-## 5. Open questions
+## 5. Factory DECT data
 
-- Reset polarity and the chip's behaviour during the upload (observe once `/dev/dect0` exists).
-- Whether driving the strap low is right on this box (the 7412's "rd" line must not be driven); if the ROM does not answer, try `strap=0`.
-- Whether `/dev/ttyLTQ1` receives from the chip.
-- Location and format of the factory DECT data (RFPI, calibration) in the boot loader area. Until then the profile names none.
+The vendor's loader patches the urlader's configuration entry of type 1
+(at most 64 bytes) into the second stage; without one it loads unpatched
+(analysed [CR 7590AX/A-0005, A-0006]). On one box it sits in `urlader`
+(`/dev/mtd0`, 1 MiB) twice, at `0xb1000` and `0xf1000`, identical: header
+`02 01 00 11` (the TLV length 17 big-endian), then tags 1 (RFPI, 5 bytes),
+2 (2 bytes), 3 and 4 (1 byte each), then `ff` (observed 2026-12-21
+[CR 7590AX/A-0006]). That is the header and layout `dect-fwload` reads on the
+other boxes, so the profile names `/dev/mtd0` at `0xb1000`.
+
+## 6. Open questions
+
+- The partition number of `urlader` is observed on one box; finding it by name in `/proc/mtd` would be sturdier (as for the other models).
+- Whether the chip ever sends on `/dev/ttyLTQ1` after the upload (nothing in 10 s).
+- Frame geometry and bit clock in mode `0x111`; the TDM block's clock gate on OpenWrt.
 - Which STUB mails the 08.25 build offers for ULE (needs captures from the stock box with the user's ULE devices).
