@@ -33,12 +33,14 @@ uart=/dev/ttyLTQ1
 uart_is_console=0
 
 # The boot strap ("rd") is a GPIO-only pin with a pull-up (gpiochip1 line 3,
-# pin 35), driven by the openDECTcell module [CR 7590AX/A-0002]. Not yet
-# tried on the box: if the ROM does not answer, try UCI option strap '0'.
+# pin 35), driven by the openDECTcell module [CR 7590AX/A-0002]: low while
+# the reset is released, as the vendor's slow start mode does
+# [CR 7590AX/A-0005]. Loads on the first attempt so (observed
+# [CR 7590AX/A-0007]).
 strap=1
 
 # The chip's reset line, as the openDECTcell module claims it (gpiochip0
-# line 0; low = reset assumed, not yet observed [CR 7590AX/A-0002]).
+# line 0; low = reset [CR 7590AX/A-0002, A-0005]).
 reset_chip=gpiochip0
 reset_line=0
 
@@ -46,11 +48,12 @@ reset_line=0
 # not exist on this box.
 led_path=
 
-# Factory DECT data (RFPI, calibration): location not known yet. Empty: no
-# --factory-mtd, dect-fwload keeps the firmware's own values.
+# Factory DECT data (RFPI, calibration): the urlader's entry of type 1,
+# header 02 01 and the TLV length, on mtd0 at 0xb1000 (an identical copy at
+# 0xf1000), observed on one box [CR 7590AX/A-0006].
 factory_cfg=
-factory_mtd=
-factory_offset=
+factory_mtd=/dev/mtd0
+factory_offset=0xb1000
 rfpi_fallback=maca
 
 max_calls=3

@@ -69,7 +69,7 @@ Defaults are the init script's built-in 7520/7530 values where it has one.
 | `strap` | `0`: the uploader leaves the boot strap alone (`dect-fwload --no-strap`). Default `1` (UCI option `strap` overrides) | all | init script |
 | `led_path` | Brightness file of the DECT LED, driven by `dect-stubd` (`led=` option). Default the 7520's `green:fon` | all | init script |
 | `reset_chip`, `reset_line` | GPIO chip label and line of the chip's reset, as the kernel module claims it; the service uses them to hold the chip in reset on stop when no park record exists. Defaults `1000000.pinctrl`, `40` | 7412, 7362 SL, 7590 AX v2 | init script |
-| `factory_mtd`, `factory_offset` | Where the factory DECT block (RFPI, calibration) sits: device and offset. Defaults `/dev/mtd5`, `0x3d000`; set empty (7590 AX v2, location unknown): no factory block is read | all | init script (`dect-fwload --factory-mtd/--factory-offset`; UCI overrides), LuCI |
+| `factory_mtd`, `factory_offset` | Where the factory DECT block (RFPI, calibration) sits: device and offset. Defaults `/dev/mtd5`, `0x3d000`; set empty: no factory block is read | all | init script (`dect-fwload --factory-mtd/--factory-offset`; UCI overrides), LuCI |
 | `factory_cfg` | Older way of naming the factory block; empty, superseded by the two above | 7412, 7362 SL | nothing |
 | `rfpi_fallback` | Source of the RFPI if the factory block holds the placeholder | 7412, 7362 SL | nothing yet |
 | `max_calls` | Parallel calls the STUB supports in this mode | all | nothing: `dect-stubd` decides itself |
