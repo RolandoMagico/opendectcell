@@ -53,6 +53,7 @@
 #include "ssc_pcm.h"
 
 #include "ssc_align.h"
+#include "ule_mail.h"
 
 #include "dect_mail.h"
 
@@ -864,6 +865,12 @@ struct stubd {
 		 * user hears as silence (issue #14); the service sets it.
 		 */
 		int      bridge_only;
+		/*
+		 * ule: log the STUB's ULE figures (0xF602) and every ULE
+		 * mail from the chip, decoded (docs/ule-layer.md, U1).
+		 * Sends nothing.
+		 */
+		int      ule;
 		/*
 		 * nocallstatus: no <<CALL-INFORMATION>> call status in our
 		 * answers to a handset's call. By default CONNECT carries

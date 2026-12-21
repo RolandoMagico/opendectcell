@@ -213,6 +213,15 @@ uint32_t sub_uak_base = SUB_UAK_BASE_0825;
 /* Route a received mail into the registration stack (when -g). */
 static void handle_reg_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 {
+	if (s->audio.ule) {
+		char line[512];
+
+		/* docs/ule-layer.md, U1: listen only */
+		if (ule_describe(m, s->show_params, line, sizeof(line))) {
+			printf("%s\n", line);
+			fflush(stdout);
+		}
+	}
 	switch (m->prim) {
 	/* the connection mails are the library's (dect_base.h, S6a) */
 	case 0x0209:

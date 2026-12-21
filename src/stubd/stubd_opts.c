@@ -193,6 +193,8 @@ int parse_audio(struct audio_cfg *a, const char *spec)
 			a->bridge_only = 1;
 		else if (!eq && klen == 12 && !memcmp(key, "nobridgeonly", 12))
 			a->bridge_only = 0;
+		else if (!eq && klen == 3 && !memcmp(key, "ule", 3))
+			a->ule = 1;
 		else if (!eq && klen == 3 && !memcmp(key, "nlr", 3))
 			a->nlr = 1;
 		else if (!eq && klen == 5 && !memcmp(key, "nonlr", 5))
@@ -606,6 +608,8 @@ void usage(void)
 		"           bridgeonly   refuse a number dialled while no bridge (SIP)\n"
 		"           is connected; default, or nobridgeonly: connect the call\n"
 		"           here, without a far end (bench runs)\n"
+		"           ule          log the chip's ULE figures and ULE mails,\n"
+		"           decoded (docs/ule-layer.md); sends nothing\n"
 		"           nooverlap    CONNECT a handset's call at once instead of\n"
 		"           SETUP-ACK, digits, then CONNECT dialwait=MS (3000)\n"
 		"           after the last digit\n"
