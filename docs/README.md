@@ -68,6 +68,7 @@ chip. They are the basis for the code.
 | Document | What it covers |
 |---|---|
 | [stub-api.md](stub-api.md) | Catalogue of the messages ("mails") between the router and the chip firmware |
+| [ule-stub-mails.md](ule-stub-mails.md) | What the chip firmware offers for ULE devices and what the host must do itself (analysed, 7590 AX 08.25) |
 | [stub-pcm-control-channel.md](stub-pcm-control-channel.md) | How those mails travel on the PCM bus: framing, checksums, audio paths |
 | [stub-loader-protocol.md](stub-loader-protocol.md) | Uploading the chip firmware over the UART |
 | [stub-image-format.md](stub-image-format.md) | The firmware upload image: format and patching |

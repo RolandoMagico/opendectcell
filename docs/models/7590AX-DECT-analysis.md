@@ -150,5 +150,7 @@ other boxes, so the profile names `/dev/mtd0` at `0xb1000`.
 - The partition number of `urlader` is observed on one box; finding it by name in `/proc/mtd` would be sturdier (as for the other models).
 - Whether the chip ever sends on `/dev/ttyLTQ1` after the upload (nothing in 10 s).
 - The build stamp of this 08.25 build (a run with `-T 0 -R 1` right after the upload).
-- A GAP handset registering, then ULE (needs the STUB's ULE messages, which are not known).
-- Which STUB mails the 08.25 build offers for ULE (needs captures from the stock box with the user's ULE devices).
+- A GAP handset registering.
+- ULE: the STUB's primitives are analysed ([ule-stub-mails.md](../ule-stub-mails.md), [CR 7590AX/A-0013]). Still
+  open: the three devices' payload format, the mark of a ULE device in the registration and the key's place.
+  Network layer, ULE DLC and CCM are host work, which openDECTcell does not have yet.
