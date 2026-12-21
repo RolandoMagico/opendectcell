@@ -94,8 +94,24 @@ gate is open after boot; the block detects clock code 1 (the 7362 SL's
 1.024 MHz) and reads **8000 frames/s, loss-free over 30 s**; at rest channel 0
 is `ffff`, channel 4 varies around the A-law zero, channel 5 is a constant
 `4108`. Sixteen slots give no frame (assumed: a 128-bit frame). The board
-profile therefore names `lantiq_tdm_pcm`, `/dev/tdm-pcm0` and 6 slots; the
-control channel (contact, build stamp) is the next test.
+profile therefore names `lantiq_tdm_pcm`, `/dev/tdm-pcm0` and 6 slots.
+
+**Control channel** (observed 2026-12-21 [CR 7590AX/A-0011]; `dect-stubd -d
+/dev/tdm-pcm0 -c 6 -v` with only the two park mails, radio off): control slot
+found as **tx 0, rx 1**, which the daemon turns into control lane 0 both ways
+(receive delayed by 5 lanes) -- the same as on the 7362 SL with the same
+transport, where the chip answers one lane after the one it reads. Contact
+answered with `0xF601` and `0xF602`, both park mails sent, then the periodic
+`0xFFF1` (25 bytes, `0x23` to `0x22`) and `0xF618` pair after 3.6 s, as on the
+7520's 08.25 build; 0 sequence, checksum or framing errors, 0 frames lost.
+The CGU `0xC8` write was not needed.
+
+The build stamp `0xFFF2` was not logged. Assumed: it came, but before the
+contact answer, and the control-slot search, which reads a slot's mails until
+it meets the answer, passed over it without printing (on the 7362 SL it showed
+only in a run with the slot given, `-T 0 -R 1`, docs/journals/bench-7362sl-g2.md).
+`dect-stubd` treats this build as one whose chip RAM addresses it does not
+know (its name is not the 7520's 08.25), so it reads no chip memory.
 
 ## 5. Factory DECT data
 
@@ -112,5 +128,6 @@ other boxes, so the profile names `/dev/mtd0` at `0xb1000`.
 
 - The partition number of `urlader` is observed on one box; finding it by name in `/proc/mtd` would be sturdier (as for the other models).
 - Whether the chip ever sends on `/dev/ttyLTQ1` after the upload (nothing in 10 s).
-- The control channel: contact and build stamp (`dect-stubd`), and whether transmit needs the vendor's CGU `0xC8` write.
+- The build stamp of this 08.25 build (a run with `-T 0 -R 1` right after the upload).
+- The service itself (`/etc/init.d/opendectcell`), and then the base with the radio on (registration, ULE).
 - Which STUB mails the 08.25 build offers for ULE (needs captures from the stock box with the user's ULE devices).
