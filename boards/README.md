@@ -20,7 +20,7 @@ Do not confuse these with the **handset** profiles in
 | [avm,fritzbox-7530](avm,fritzbox-7530) | FRITZ!Box 7520 and 7530 (IPQ4019) | `ipq40xx` |
 | [avm,fritz7412](avm,fritz7412) | FRITZ!Box 7412 (Lantiq VR9, SSC) | `lantiq/xrx200` |
 | [avm,fritz7362sl](avm,fritz7362sl) | FRITZ!Box 7362 SL (Lantiq VR9, TDM, USIF UART) | `lantiq/xrx200` |
-| [avm,fritz7590ax-v2](avm,fritz7590ax-v2) | FRITZ!Box 7590 AX v2 (GRX550, no FPGA): chip loading only, no PCM transport yet (`pcm_dev=none`) | `intel-mips/xrx500` |
+| [avm,fritz7590ax-v2](avm,fritz7590ax-v2) | FRITZ!Box 7590 AX v2 (GRX550, no FPGA, TDM through `kmod-lantiq-tdm-pcm`); control channel not yet tested | `intel-mips/xrx500` |
 
 **Naming rule:** the file name is the box's OpenWrt `board_name`, the content
 of `/tmp/sysinfo/board_name` on a running box (the 7520 reports the 7530's
@@ -53,7 +53,7 @@ Defaults are the init script's built-in 7520/7530 values where it has one.
 | Key | Meaning | In profile | Read by |
 |---|---|---|---|
 | `name` | Display name | all | nothing yet |
-| `transport` | Transport kind (`ipq40xx-tdm`, `lantiq-ssc`, `lantiq-tdm`; `none`: no transport yet, 7590 AX v2) | all | nothing yet |
+| `transport` | Transport kind (`ipq40xx-tdm`, `lantiq-ssc`, `lantiq-tdm`) | all | nothing yet |
 | `fw_family` | STUB family (`441`) | 7412, 7362 SL, 7590 AX v2 | nothing yet |
 | `fw_firstlevel` | File name of the first-level loader in the firmware folder | all | init script (upload; UCI `first`), `firmware.sh`, LuCI (placeholder) |
 | `fw_secondlevel` | File name of the STUB. `dect-stubd` picks chip RAM addresses by this name, so a different build needs a name of its own | all | init script (UCI `second`; recorded in `/var/run/opendectcell/stub.second`), `firmware.sh`, LuCI |
@@ -63,7 +63,7 @@ Defaults are the init script's built-in 7520/7530 values where it has one.
 | `uart_is_console` | The UART is also the serial console | all | nothing: the init and uci-defaults scripts release any getty on `uart` anyway |
 | `uart_kmod` | Module loaded before `uart` is checked, where the UART is not the console's (7362 SL: `lantiq_usif_uart`) | 7362 SL | init script |
 | `pcm_kmod` | Transport module loaded before the chip boots, where another module than `opendectcell` carries the bus | 7412, 7362 SL | init script |
-| `pcm_dev` | PCM device `dect-stubd` opens (`-d`). Empty: `/dev/dect0`. `none`: no transport yet, the service does not start | 7412, 7362 SL, 7590 AX v2 (`none`) | init script |
+| `pcm_dev` | PCM device `dect-stubd` opens (`-d`). Empty: `/dev/dect0`. `none`: no transport yet, the service does not start | 7412, 7362 SL, 7590 AX v2 | init script |
 | `pcm_slots` | 16-bit slots per frame (`-c`). Empty: the driver's default | 7412, 7362 SL | init script |
 | `quiet_console` | `1`: kernel console level set to 1 before the base starts, for transports that lose frames to console lines | 7362 SL | init script |
 | `strap` | `0`: the uploader leaves the boot strap alone (`dect-fwload --no-strap`). Default `1` (UCI option `strap` overrides) | all | init script |

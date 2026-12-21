@@ -3,12 +3,13 @@
 # Read by /etc/init.d/opendectcell; UCI options in /etc/config/opendectcell override.
 # Keys: see boards/README.md and docs/hardware-abstraction.md section 4.
 #
-# Stage 1 only: the chip can be reset, strapped and loaded; there is no PCM
-# transport yet, so the service does not start (pcm_dev=none) and the upload
-# is a bench test by hand (docs/models/7590AX-DECT-analysis.md).
+# The chip loads over /dev/ttyLTQ1 and its PCM bus runs through
+# kmod-lantiq-tdm-pcm on the GRX550's TDM block (its branch fritz7590ax-v2,
+# a device tree node in the image). The control channel and the base on it
+# are not yet tested here (docs/models/7590AX-DECT-analysis.md).
 
 name="FRITZ!Box 7590 AX v2"
-transport=none
+transport=lantiq-tdm
 
 fw_family=441
 # The 7590 AX's 08.25 builds [CR 7590AX/A-0003]. The image names them like
@@ -23,9 +24,14 @@ fw_secondlevel_sha256=c0344f67ec62888188a467c466682a3e4375d72bc2b80a1a242ded9c86
 # Mode word of the v2 (no FPGA) from FRITZ!OS 8.00 [CR 7590AX/A-0003].
 dect_mode=0x111
 
-# No PCM transport yet: the chip sits on the GRX550's TDM block
-# [CR 7590AX/A-0004]; a driver for it comes later.
-pcm_dev=none
+# The PCM bus: the GRX550's TDM block through kmod-lantiq-tdm-pcm, loaded
+# before the chip boots. Six 16-bit channels, as the vendor runs them
+# [CR 7590AX/A-0008]; 8000 frames/s loss-free with them (observed
+# [CR 7590AX/A-0010]). dect-stubd finds the control channel itself (the
+# vendor's is channel 0).
+pcm_kmod=lantiq_tdm_pcm
+pcm_dev=/dev/tdm-pcm0
+pcm_slots=6
 
 # The DECT UART is the SoC's second ASC (serial1), not the console
 # (/dev/ttyLTQ0) [CR 7590AX/A-0001].
