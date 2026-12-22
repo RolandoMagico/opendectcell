@@ -11,15 +11,18 @@
 #include <unistd.h>
 
 /*
- * The file: "DUL3", then per device 41 bytes: id_len, id[20], uak[16],
- * number (big-endian), algorithm, kind. "DUL2" had no kind, "DUL1" no
- * algorithm either: all DSAA2.
+ * The file: "DUL4", then per device 42 bytes: id_len, id[20], uak[16],
+ * number (big-endian), algorithm, kind, lock. "DUL3" has no lock, and is still
+ * written if there is no thermostat; "DUL2" had no kind, "DUL1" no algorithm
+ * either: all DSAA2.
  */
-#define MAGIC		"DUL3"
+#define MAGIC		"DUL4"
+#define MAGIC_3		"DUL3"
 #define MAGIC_2		"DUL2"
 #define MAGIC_1		"DUL1"
 #define MAGIC_LEN	4u
-#define REC_LEN		41u
+#define REC_LEN		42u
+#define REC_LEN_3	41u
 #define REC_LEN_2	40u
 #define REC_LEN_1	39u
 #define FILE_MAX	(MAGIC_LEN + ULE_DEV_MAX * REC_LEN)
@@ -111,6 +114,7 @@ int ule_table_load(struct ule_table *t, const char *path)
 	if (len < MAGIC_LEN || len > FILE_MAX)
 		return -1;
 	rec = !memcmp(buf, MAGIC, MAGIC_LEN) ? REC_LEN :
+	      !memcmp(buf, MAGIC_3, MAGIC_LEN) ? REC_LEN_3 :
 	      !memcmp(buf, MAGIC_2, MAGIC_LEN) ? REC_LEN_2 :
 	      !memcmp(buf, MAGIC_1, MAGIC_LEN) ? REC_LEN_1 : 0u;
 	if (!rec || (len - MAGIC_LEN) % rec ||
@@ -122,10 +126,11 @@ int ule_table_load(struct ule_table *t, const char *path)
 
 		const uint8_t alg = rec > REC_LEN_1 ? p[39] : ULE_ALG_DSAA2;
 		const uint8_t kind = rec > REC_LEN_2 ? p[40] : ULE_KIND_NONE;
+		const uint8_t lock = rec > REC_LEN_3 ? p[41] : ULE_LOCK_UNKNOWN;
 
 		if (!p[0] || p[0] > ULE_ID_MAX ||
 		    (alg != ULE_ALG_DSAA && alg != ULE_ALG_DSAA2) ||
-		    kind > ULE_KIND_THERMO) {
+		    kind > ULE_KIND_THERMO || lock > ULE_LOCK_ON) {
 			memset(t, 0, sizeof(*t));
 			return -1;
 		}
@@ -135,6 +140,7 @@ int ule_table_load(struct ule_table *t, const char *path)
 		d->number = (uint16_t)(p[37] << 8 | p[38]);
 		d->alg = alg;
 		d->kind = kind;
+		d->lock = lock;
 		t->n++;
 	}
 	return (int)t->n;
@@ -144,15 +150,18 @@ int ule_table_save(const struct ule_table *t, const char *path)
 {
 	uint8_t buf[FILE_MAX];
 	char tmp[256], dir[256], *slash;
-	size_t len = MAGIC_LEN;
+	size_t len = MAGIC_LEN, rec = REC_LEN_3;
 	unsigned i;
 	int fd, ok;
 
 	if ((size_t)snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= sizeof(tmp))
 		return -1;
 	memset(buf, 0, sizeof(buf));
-	memcpy(buf, MAGIC, MAGIC_LEN);
-	for (i = 0; i < t->n && i < ULE_DEV_MAX; i++, len += REC_LEN) {
+	for (i = 0; i < t->n && i < ULE_DEV_MAX; i++)
+		if (t->dev[i].kind == ULE_KIND_THERMO)
+			rec = REC_LEN;
+	memcpy(buf, rec == REC_LEN ? MAGIC : MAGIC_3, MAGIC_LEN);
+	for (i = 0; i < t->n && i < ULE_DEV_MAX; i++, len += rec) {
 		const struct ule_dev *d = &t->dev[i];
 		uint8_t *p = buf + len;
 
@@ -162,8 +171,9 @@ int ule_table_save(const struct ule_table *t, const char *path)
 		p[37] = (uint8_t)(d->number >> 8);
 		p[38] = (uint8_t)d->number;
 		p[39] = d->alg;
-		/* an older dect-stubd would refuse the whole file */
-		p[40] = d->kind == ULE_KIND_THERMO ? ULE_KIND_NONE : d->kind;
+		p[40] = d->kind;
+		if (rec == REC_LEN)
+			p[41] = d->lock;
 	}
 	snprintf(dir, sizeof(dir), "%s", path);
 	slash = strrchr(dir, '/');

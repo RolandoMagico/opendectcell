@@ -160,6 +160,12 @@ int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r)
 	return 0;
 }
 
+int ule_fritz_is_radiator(const struct ule_rec *r)
+{
+	return r->type == ULE_FRITZ_VERSION && r->len >= 7u &&
+	       (be32(r->data + 3) & ULE_FRITZ_FN_RADIATOR);
+}
+
 uint32_t ule_fritz_local_s(const struct dect_time *now)
 {
 	const int32_t min = minutes(now->year, now->month, now->day,

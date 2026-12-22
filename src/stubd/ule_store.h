@@ -18,7 +18,10 @@
 #define ULE_KIND_NONE	0u
 #define ULE_KIND_PLUG	1u
 #define ULE_KIND_CONTACT 2u
-#define ULE_KIND_THERMO	3u	/* read from a file, but not yet written to one */
+#define ULE_KIND_THERMO	3u
+#define ULE_LOCK_UNKNOWN 0u
+#define ULE_LOCK_OFF	1u
+#define ULE_LOCK_ON	2u
 #define ULE_STORE_PATH	"/etc/opendectcell/ule/devices"
 
 struct ule_dev {
@@ -28,6 +31,7 @@ struct ule_dev {
 	uint16_t number;		/* its device number, 0: none */
 	uint8_t  alg;			/* 2 DSAA2: encrypted data; 1 DSAA: plain */
 	uint8_t  kind;			/* ULE_KIND_*, from what it has reported */
+	uint8_t  lock;			/* ULE_LOCK_*, a thermostat's keys */
 };
 
 struct ule_table {

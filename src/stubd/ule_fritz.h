@@ -37,6 +37,7 @@
 #define ULE_FRITZ_SLEEP		0x0004u	/* D0-D1: its sleep time, minutes */
 #define ULE_FRITZ_VERSION	0x0007u
 #define ULE_FRITZ_VERSION_LEN	15u
+#define ULE_FRITZ_FN_RADIATOR	0x40u	/* D3-D6, function bits */
 #define ULE_FRITZ_RSTATE	0x0090u
 #define ULE_FRITZ_RSTATE_LEN	10u
 #define ULE_FRITZ_RTEMP		0x0092u	/* temperatures, unit 0.5 degrees C */
@@ -111,6 +112,9 @@ struct ule_fritz_thermo {
 
 /* 1 if r is a radiator controller's record, taken into t; else 0. */
 int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r);
+
+/* 1 if r is an interface version that names a radiator controller. */
+int ule_fritz_is_radiator(const struct ule_rec *r);
 
 /* Local time as the device counts it: seconds since 1970. 0: no valid date. */
 uint32_t ule_fritz_local_s(const struct dect_time *now);

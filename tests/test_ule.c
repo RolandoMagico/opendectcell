@@ -253,6 +253,17 @@ static void test_thermo(void)
 	r.type = ULE_FRITZ_TEMP;
 	r.len = 4;
 	CHECK_EQ(ule_fritz_thermo(&t, &r), 0);
+	/* as the Thermo 301 said it [CR 7590AX/A-0034 §6] */
+	memcpy(v, "\x00\x01\x0a\x00\x00\x01\x40\0\0\0\0\0\0\0\0", 15);
+	q.type = ULE_FRITZ_VERSION;
+	q.len = 15;
+	q.data = v;
+	CHECK_EQ(ule_fritz_is_radiator(&q), 1);
+	q.len = 6;
+	CHECK_EQ(ule_fritz_is_radiator(&q), 0);
+	q.len = 15;
+	v[6] = 0x80;
+	CHECK_EQ(ule_fritz_is_radiator(&q), 0);
 
 	/* what the device itself wrote for this minute and second
 	 * [CR 7590AX/A-0034 §7] */
@@ -458,6 +469,17 @@ static void test_store(void)
 	CHECK_EQ(ule_table_put(&t, &d), 1);
 	CHECK_EQ(t.dev[1].kind, ULE_KIND_PLUG);
 	/* removed: the one behind moves up, its number stays */
+	/* a thermostat's lock: the fourth format */
+	t.dev[0].kind = ULE_KIND_THERMO;
+	t.dev[0].lock = ULE_LOCK_ON;
+	CHECK_EQ(ule_table_save(&t, path), 0);
+	CHECK_EQ(ule_table_load(&u, path), 2);
+	CHECK_EQ(u.dev[0].kind, ULE_KIND_THERMO);
+	CHECK_EQ(u.dev[0].lock, ULE_LOCK_ON);
+	CHECK_EQ(u.dev[1].kind, ULE_KIND_PLUG);
+	CHECK_EQ(u.dev[1].lock, ULE_LOCK_UNKNOWN);
+	CHECK(!memcmp(u.dev[1].uak, t.dev[1].uak, ULE_UAK_LEN));
+
 	ule_table_del(&t, 2);
 	CHECK_EQ(t.n, 2u);
 	ule_table_del(&t, 0);
