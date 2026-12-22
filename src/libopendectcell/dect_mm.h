@@ -110,9 +110,12 @@ enum dect_mm_cipher_state {
 /*
  * Enrolment of one manufacturer's ULE devices (API 161, docs/ule-layer.md
  * U4). They have no keypad: the authentication code is fixed per
- * manufacturer, and the algorithm is DSAA2. The library holds none of the
- * values, the host sets them. All zero: off.
+ * manufacturer. The algorithm is the one the device proposes, DSAA2 or DSAA
+ * (API 165). The library holds none of the values, the host sets them. All
+ * zero: off.
  */
+#define DECT_MM_ULE_DSAA	1u	/* as in <<AUTH-TYPE>> */
+#define DECT_MM_ULE_DSAA2	2u
 #define DECT_MM_ULE_AC_MAX	2u
 #define DECT_MM_ULE_MODEL_MAX	8u
 #define DECT_MM_ULE_PROP_MAX	16u
@@ -129,19 +132,27 @@ struct dect_mm_ule_cfg {
 	/* <<ESCAPE-TO-PROPRIETARY>> contents in {LOCATE-ACCEPT}, 0: none (API 162) */
 	uint8_t prop[DECT_MM_ULE_PROP_MAX];
 	uint8_t prop_len;
+	/*
+	 * Handsets propose DSAA too. With DSAA a request is a ULE device's only
+	 * if its <<ESCAPE-TO-PROPRIETARY>>, a list of [id][length][data] after
+	 * the manufacturer code, holds this id with at least 4 octets. 0: no
+	 * DSAA device is enrolled (API 165).
+	 */
+	uint8_t mark;
 };
 
 /*
  * A ULE device has proved its code: keep its identity (<<PORTABLE-IDENTITY>>
- * contents) and its UAK, before the accept goes out. 0: kept; anything else:
+ * contents), its UAK and its algorithm, before the accept goes out. 0: kept; anything else:
  * the device's request is rejected.
  */
 typedef int (*dect_mm_ule_store)(void *ctx, const uint8_t *id, size_t id_len,
-				 const uint8_t uak[DECT_MM_UAK_LEN]);
-/* Is this identity a stored ULE device's? 0, its TPUI and UAK, or -1. */
+				 const uint8_t uak[DECT_MM_UAK_LEN],
+				 uint8_t alg);
+/* Is this identity a stored ULE device's? 0, its TPUI, UAK, alg, or -1. */
 typedef int (*dect_mm_ule_find)(void *ctx, const uint8_t *id, size_t id_len,
 				uint8_t tpui[3],
-				uint8_t uak[DECT_MM_UAK_LEN]);
+				uint8_t uak[DECT_MM_UAK_LEN], uint8_t *alg);
 
 struct dect_mm_cfg {
 	/*
@@ -453,7 +464,9 @@ struct dect_mm {
 	uint8_t  ule_tpui[3];
 	uint8_t  ule_codecs;		/* it sent a codec list */
 	uint8_t  ule_rand_p[8];		/* from its answer */
-	uint8_t  ule_key[16];		/* the key derived with it: its data's */
+	uint8_t  ule_alg;		/* DECT_MM_ULE_DSAA or _DSAA2 (API 165) */
+	/* the key derived with it: DSAA2 its data's; DSAA the 8-octet DCK, then 0 */
+	uint8_t  ule_key[16];
 	uint8_t  ule_rx;	/* the last MM message type of a ULE device, for the log (API 163) */
 
 	/*

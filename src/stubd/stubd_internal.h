@@ -889,10 +889,11 @@ struct stubd {
 		const char *ule_store;	/* ulestore=PATH, NULL = the default */
 		/*
 		 * uledump=PATH (bench): every key and every packet of the ULE
-		 * devices as hex lines, to check the encryption off the box.
+		 * devices and every MM message as hex lines, to check the encryption off the box.
 		 * Holds keys: mode 0600, never to be handed on.
 		 */
 		const char *ule_dump;
+		int      ule_key;	/* ulekey (bench): 0x0208 when a device locates */
 		/*
 		 * nocallstatus: no <<CALL-INFORMATION>> call status in our
 		 * answers to a handset's call. By default CONNECT carries
@@ -1435,6 +1436,7 @@ void ab_tick(struct stubd *s, uint64_t now);
 /* ---- defined in stubd_host.c ---- */
 void ule_setup(struct stubd *s);
 void ule_tick(struct stubd *s, uint64_t now);
+void ule_dump_nwk(struct stubd *s, int side, int out, const uint8_t *msg, size_t len);
 void ule_rx_mail(struct stubd *s, const struct dect_mail *m);
 extern const struct dect_base_ops base_ops;
 uint8_t stubd_sub_slot(const struct stubd *s);

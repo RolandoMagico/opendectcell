@@ -254,6 +254,7 @@ static const struct dect_mm_ule_cfg ule_fritz = {
 	 */
 	.prop = { 0x81, 0x0B, 0x74, 0x03, 0x04, 0x00, 0x80, 0x00, 0x00 },
 	.prop_len = 9,
+	.mark = 0x05,		/* [CR 7590AX/A-0021 §C] */
 };
 
 static const char *ule_path(const struct stubd *s)
@@ -304,6 +305,7 @@ static int base_ule_registered(void *ctx, const struct dect_ule_rec *r)
 	memcpy(d.id, r->id, r->id_len);
 	d.id_len = r->id_len;
 	memcpy(d.uak, r->uak, sizeof(d.uak));
+	d.alg = r->alg;
 	was = ule_table_find(&old, d.id, d.id_len);
 	d.number = was >= 0 && old.dev[was].number ? old.dev[was].number :
 		   ule_table_number(&old, s->ule_caps.own_first,
@@ -330,7 +332,8 @@ static int base_ule_registered(void *ctx, const struct dect_ule_rec *r)
 
 /* dect_base's ule_find(): the TPUI for a device that locates. */
 static int base_ule_find(void *ctx, const uint8_t *id, size_t id_len,
-			 uint8_t tpui[3], uint8_t uak[DECT_MM_UAK_LEN])
+			 uint8_t tpui[3], uint8_t uak[DECT_MM_UAK_LEN],
+			 uint8_t *alg)
 {
 	const struct stubd *s = ctx;
 	const int i = ule_table_find(&s->ule_tab, id, id_len);
@@ -339,6 +342,7 @@ static int base_ule_find(void *ctx, const uint8_t *id, size_t id_len,
 		return -1;
 	ule_dev_pmid(&s->ule_tab.dev[i], tpui);
 	memcpy(uak, s->ule_tab.dev[i].uak, DECT_MM_UAK_LEN);
+	*alg = s->ule_tab.dev[i].alg;
 	return 0;
 }
 
@@ -378,6 +382,54 @@ static FILE *ule_dump_open(struct stubd *s)
 	return NULL;
 }
 
+/*
+ * -a uledump: the MM messages, a device's enrolment and location
+ * registration, both ways. No calls, so no numbers.
+ */
+void ule_dump_nwk(struct stubd *s, int side, int out, const uint8_t *msg,
+		  size_t len)
+{
+	FILE *f;
+
+	if (!s->audio.ule_dump || !len || (msg[0] & 0x0Fu) != DECT_PD_MM)
+		return;
+	f = ule_dump_open(s);
+	if (!f)
+		return;
+	fprintf(f, "nwk %s %s", side ? "side" : "main", out ? "out" : "in");
+	ule_dump_hex(f, msg, len);
+	fputc('\n', f);
+	fclose(f);
+}
+
+/* dect_base's nwk(): what comes in; what goes out is log_nwk_out()'s. */
+static void base_nwk(void *ctx, int side, const uint8_t *msg, size_t len)
+{
+	ule_dump_nwk(ctx, side, 0, msg, len);
+}
+
+/*
+ * A DSAA device's data: the 40 bytes are the records, without a packet header
+ * [CR 7590AX/A-0021 §C]. Assumed so far: whole in the log if they are not.
+ */
+static void ule_rx_plain(unsigned dev, const uint8_t *p)
+{
+	char line[1024];
+	struct ule_rec r;
+	size_t off = 0, i;
+
+	if (ule_rec_next(p, ULE_PAYLOAD_LEN, &off, &r)) {
+		(void)ule_describe_records(p, ULE_PAYLOAD_LEN, line,
+					   sizeof(line));
+		printf("ule: device %u says, unencrypted:%s\n", dev, line);
+		return;
+	}
+	printf("ule: device %u sent no readable records:", dev);
+	for (i = 0; i < ULE_PAYLOAD_LEN; i++)
+		printf(" %02x", p[i]);
+	printf("\n");
+}
+
 /* A 0x0152 of an enrolled device: decrypt it and log what it says. */
 void ule_rx_mail(struct stubd *s, const struct dect_mail *m)
 {
@@ -405,6 +457,11 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m)
 		ule_dump_hex(f, r.payload, ULE_PAYLOAD_LEN);
 		fputc('\n', f);
 		fclose(f);
+	}
+	if (s->ule_tab.dev[i].alg == ULE_ALG_DSAA) {
+		ule_rx_plain(i + 1u, r.payload);
+		fflush(stdout);
+		return;
 	}
 	if (r.flags & ULE_RX_CONTROL)
 		return;		/* not analysed [CR 7590AX/A-0019 §B.1] */
@@ -434,6 +491,30 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m)
 }
 
 /*
+ * -a ulekey: the first 8 bytes of the key to the chip (0x0208), as the stock
+ * host does when a device locates [CR 7590AX/A-0020 §1]. It does so before
+ * LOCATE-ACCEPT, we right after it. The two PIN bytes at the end stay 0, as
+ * in dect_base_chip_key(). A bench option: the Energy 200 does not need it.
+ */
+static void ule_chip_key(struct stubd *s, const struct dect_ule_loc *l)
+{
+	struct dect_mail m;
+
+	memset(&m, 0, sizeof(m));
+	m.src = DECT_TASK_PCM;
+	m.dst = DECT_TASK_CONTACT_DST;
+	m.prim = 0x0208u;
+	m.param[0] = l->handle;
+	memcpy(&m.param[1], l->key, 8);
+	m.param[24] = 0xFFu;
+	m.param[25] = 0xFFu;
+	m.param_len = 28;
+	printf("ule: link key to the chip (0x0208)%s\n",
+	       base_send(s, &m) ? " -- not sent" : "");
+	memset(&m, 0, sizeof(m));
+}
+
+/*
  * dect_base's ule_located(): the key of its data, and its PMID for the chip
  * [CR 7590AX/A-0017, A-0019].
  */
@@ -445,7 +526,10 @@ static void base_ule_located(void *ctx, const struct dect_ule_loc *l)
 
 	if (i < 0)
 		return;
-	ule_sec_key(&s->ule_sec[i], l->key);
+	if (l->alg == DECT_MM_ULE_DSAA2)
+		ule_sec_key(&s->ule_sec[i], l->key);
+	if (s->audio.ule_key)
+		ule_chip_key(s, l);
 	f = ule_dump_open(s);
 	if (f) {
 		fprintf(f, "auth %d %04x", i + 1,
@@ -503,6 +587,7 @@ const struct dect_base_ops base_ops = {
 	.call_down = base_call_down,
 	.ule_registered = base_ule_registered,
 	.ule_find = base_ule_find, .ule_located = base_ule_located,
+	.nwk_in = base_nwk,
 };
 
 /* Load the stored subscription, if any. Returns 1 when a record was adopted. */

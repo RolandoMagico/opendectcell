@@ -197,6 +197,8 @@ int parse_audio(struct audio_cfg *a, const char *spec)
 			a->ule = 1;
 		else if (!eq && klen == 6 && !memcmp(key, "ulereg", 6))
 			a->ule = a->ule_reg = 1;
+		else if (!eq && klen == 6 && !memcmp(key, "ulekey", 6))
+			a->ule_key = 1;
 		else if (!eq && klen == 3 && !memcmp(key, "nlr", 3))
 			a->nlr = 1;
 		else if (!eq && klen == 5 && !memcmp(key, "nonlr", 5))
@@ -627,8 +629,9 @@ void usage(void)
 		"           ulereg       ule, and enrol FRITZ!Smart devices while\n"
 		"           registration is open; enter the stored ones at the start\n"
 		"           ulestore=PATH  their file (" ULE_STORE_PATH ")\n"
-		"           uledump=PATH   bench: append the devices' KEYS and raw\n"
-		"           packets to this file (mode 0600)\n"
+		"           uledump=PATH   bench: append the devices' KEYS, raw\n"
+		"           packets and all MM messages to this file (mode 0600)\n"
+		"           ulekey       bench: 0x0208 when a device locates\n"
 		"           nooverlap    CONNECT a handset's call at once instead of\n"
 		"           SETUP-ACK, digits, then CONNECT dialwait=MS (3000)\n"
 		"           after the last digit\n"

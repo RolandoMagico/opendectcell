@@ -1,0 +1,45 @@
+# A ULE device that proposes DSAA enrols (docs/ule-layer.md, U4), as the
+# FRITZ!Smart Control 350 does [CR 7590AX/A-0021 §B]: the fixed code
+# 00 00 00 00 with DSAA, then its location registration on the same link with
+# DSAA, 0x0208 (-a ulekey) and 0x015f. Its data has no packet header and is
+# not encrypted (assumed). Identities and the randomness are made up.
+store 1
+args -a ulereg,ulestore=build/stubd-test-run/ule-devices,uledump=build/stubd-test-run/ule-dump,ulekey
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+# the chip's ULE figures: vendor-format range 0x0010 +390
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+ctl register-window seconds=120
+ev ok verb=register-window seconds=120
+mail 022b 41
+up 1
+# {ACCESS-RIGHTS-REQUEST} with sub-element 05 in <<ESCAPE-TO-PROPRIETARY>>
+pp 05 44 05 07 80 a8 03 11 22 55 66 0a 03 01 48 00 63 11 25 15 0a 00 30 03 10 81 02 00 00 00 00 00 80 c0 a0 78 03 0b 74 06 7b 0f 81 0b 74 05 04 10 00 40 00 03 04 0d 06 3a 03
+fp 05 42 0b 02 01 88 0c 08 ab d0 f5 1a 3f 64 89 ae 0e 08 d3 f8 1d 42 67 8c b1 d6
+tick 200
+# {AUTHENTICATION-REQUEST}: RAND_P all zero, as the device sent it
+pp 85 40 0a 03 01 48 00 0c 08 00 00 00 00 00 00 00 00 0d 04 48 00 7d 41
+fp 05 41 0d 04 db 28 65 b9
+fp 85 45 05 07 80 a8 03 11 22 55 66 06 07 a0 a5 00 01 23 45 60 78 03 0b 74 01
+tick 500
+# {LOCATE-REQUEST}
+pp 05 54 05 07 80 a8 03 11 22 55 66
+fp 05 40 0a 03 01 18 18 0c 08 c3 e8 0d 32 57 7c a1 c6 0e 08 eb 10 35 5a 7f a4 c9 ee
+# {AUTHENTICATION-REPLY} with <<RES>> alone
+pp 85 41 0d 04 90 a5 ed f1
+fp 85 55 05 05 a0 94 00 00 10 07 01 64 7b 09 81 0b 74 03 04 00 80 00 00
+mail 0208 01 98 e1 ed 14 71 47 e4 d4 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ff ff 00 00
+mail 015f 00 00 10 01
+# {TEMPORARY-IDENTITY-ASSIGN-ACK}
+pp 85 5d
+down
+mail 022c 01
+tick 1000
+# a record 0x0095 (button-state), made up
+chip 0152 00 01 06 00 95 00 00 01 00 00 64 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+tick 100

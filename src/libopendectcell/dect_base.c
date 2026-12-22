@@ -576,6 +576,13 @@ static void log_nwk_out(struct dect_base *b, const char *who, const uint8_t *msg
 	dect_base_log(b, "%s: nwk out --> %s", who, hex);
 }
 
+/* The host's capture, whatever the log shows. */
+static void nwk_tap(struct dect_base *b, int side, const uint8_t *msg, size_t len)
+{
+	if (len && b->ops && b->ops->nwk_in)
+		b->ops->nwk_in(b->ctx, side, msg, len);
+}
+
 static void tx_log_main(void *ctx, const uint8_t *msg, size_t len)
 {
 	log_nwk_out(ctx, "reg", msg, len);
@@ -4902,8 +4909,9 @@ static void ule_enrolment(struct dect_base *b)
 	bl->ule_release = 0;
 	bl->ule_release_at = 0;
 	if (mm->state == DECT_MM_WAIT_AUTH) {
-		dect_base_log(b, "reg: a ULE device asks for access, DSAA2 key "
-			      "allocation sent");
+		dect_base_log(b, "reg: a ULE device asks for access, %s key "
+			      "allocation sent", mm->ule == DECT_MM_ULE_DSAA2 ?
+			      "DSAA2" : "DSAA");
 	} else if (mm->state == DECT_MM_REGISTERED) {
 		bl->ule_release = 2;
 		dect_base_log(b, "reg: ULE device registered (authentication "
@@ -5204,7 +5212,8 @@ void dect_base_main_cc_setup(struct dect_base *b)
 
 /* MM's store for a ULE device that proved its code: the host's (API 161). */
 static int ule_store(void *ctx, const uint8_t *id, size_t id_len,
-		     const uint8_t uak[DECT_MM_UAK_LEN])
+		     const uint8_t uak[DECT_MM_UAK_LEN],
+		     uint8_t alg)
 {
 	struct dect_base *b = ctx;
 	struct dect_ule_rec r;
@@ -5216,6 +5225,7 @@ static int ule_store(void *ctx, const uint8_t *id, size_t id_len,
 	memcpy(r.id, id, id_len);
 	r.id_len = (uint8_t)id_len;
 	memcpy(r.uak, uak, sizeof(r.uak));
+	r.alg = alg;
 	ret = b->ops->ule_registered(b->ctx, &r);
 	if (ret)
 		dect_base_log(b, "reg: the ULE device was not stored -- "
@@ -5224,11 +5234,12 @@ static int ule_store(void *ctx, const uint8_t *id, size_t id_len,
 }
 
 static int ule_find(void *ctx, const uint8_t *id, size_t id_len,
-		    uint8_t tpui[3], uint8_t uak[DECT_MM_UAK_LEN])
+		    uint8_t tpui[3], uint8_t uak[DECT_MM_UAK_LEN],
+		    uint8_t *alg)
 {
 	struct dect_base *b = ctx;
 
-	return b->ops->ule_find(b->ctx, id, id_len, tpui, uak);
+	return b->ops->ule_find(b->ctx, id, id_len, tpui, uak, alg);
 }
 
 /* ULE devices on a link set up afresh: the settings and who keeps them. */
@@ -5252,6 +5263,8 @@ static void ule_located(struct dect_base *b, struct dect_base_link *bl)
 	memset(&l, 0, sizeof(l));
 	memcpy(l.id, mm->ule_loc_id, mm->ule_loc_len);
 	l.id_len = (uint8_t)mm->ule_loc_len;
+	l.alg = mm->ule_alg;
+	l.handle = bl->handle;
 	memcpy(l.key, mm->ule_key, sizeof(l.key));
 	memcpy(l.rs, mm->rs, sizeof(l.rs));
 	memcpy(l.rand_f, mm->rand_f, sizeof(l.rand_f));
@@ -5814,6 +5827,7 @@ static void main_mail(struct dect_base *b, const struct dect_mail *m,
 		dect_base_log(b, "ring: the handset released our call for the "
 			      "collision; RE-PRESENTING the {CC-SETUP} now "
 			      "(9.5.2.3), %u left", ml->link.cc.represent_left);
+	nwk_tap(b, 0, ind.nwk, ind.nwk_len);
 	if (b->cfg.verbose)
 		log_segment(b, "reg", &ind);
 
@@ -5884,6 +5898,7 @@ static void side_mail(struct dect_base *b, unsigned k,
 		pump(b, sl);
 		return;
 	}
+	nwk_tap(b, 1, ind.nwk, ind.nwk_len);
 	if (b->cfg.verbose)
 		log_segment(b, "side", &ind);
 	side_call(b, k, now);

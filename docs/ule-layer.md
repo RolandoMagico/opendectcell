@@ -134,12 +134,17 @@ and the contents of element `0x78`; `libopendectcell` contains none of them.
 
 **Which request takes the ULE path** (`dect_mm`). All of:
 - ULE enrolment is on and the registration window is open;
-- AUTH-TYPE proposes DSAA2 with an authentication code (`02 4x`);
+- AUTH-TYPE proposes an authentication code (`02 4x` or `01 4x`);
 - ESCAPE-TO-PROPRIETARY or IWU-TO-IWU has discriminator `0x81` and the
-  configured manufacturer code.
+  configured manufacturer code;
+- with DSAA (`01`) ESCAPE-TO-PROPRIETARY also holds the sub-element the host
+  names (`cfg.ule.mark`, `05` for these devices), as the stock base asks for
+  [CR 7590AX/A-0021 §C].
 
 Any other request goes the handset's way as before. That includes a handset
-of the same manufacturer, which proposes DSAA. The stock base also grants
+of the same manufacturer, which proposes DSAA without that sub-element
+(*assumed*; if one carries it, the stock base would take it for a ULE device
+too). The stock base also grants
 access without key allocation to a device that proposes a UAK
 [CR 7590AX/A-0016 §2]; we do not.
 
@@ -149,6 +154,12 @@ ACCESS-RIGHTS-REJECT with cause `0x10`, as the stock base does
 [CR 7590AX/A-0017 §5]. Both authentication codes are tried against the
 device's RES. The device's vendor data says which applies (ule-stub-mails.md
 §15), but trying both needs no vendor format in the library.
+
+**DSAA devices** (the Control 350) run a handset's exchange with the fixed
+code in place of the PIN. The store keeps the algorithm: it decides how the
+device authenticates later and how its data is read. Their data is taken as
+unencrypted records without a packet header, as the stock host does; if the
+40 bytes hold no record, the log shows them whole.
 
 **The code is fixed and public, so it protects nothing.** Whoever is in range
 while the window is open can enrol a device of this kind, or listen to an
@@ -197,13 +208,16 @@ right MIC is logged as its records.
   device has to locate before its data can be read; the Energy 200 did so by
   itself within seconds.
 - After wrong MICs we only log. The stock host resets the device with `0x015E`,
-  P3 = `0x20` [CR 7590AX/A-0020 §6]. That waits until the decryption is
-  confirmed on real data; before, a mistake of ours would reset the device
-  at every message.
+  P3 = `0x20` [CR 7590AX/A-0020 §6]. No wrong MIC has been seen on the Energy
+  200, so there was no occasion for it yet; to be built with U5.
 - Sending is not built yet (U5).
 
+**`-a ulekey`** is a bench option: when a device locates, it sends `0x0208` with
+the first 8 bytes of the key. Only for the case that a DSAA device's data does
+not come without it.
+
 **`-a uledump=PATH`** is a bench aid: it appends the keys, what they were
-derived from, and every raw packet to a file (mode 0600), so that a wrong
+derived from, every raw packet, and every MM message both ways to a file (mode 0600), so that a wrong
 MIC can be examined without another run on the radio. The file holds keys: it
 is deleted after the test and not handed on.
 
@@ -220,13 +234,14 @@ temporary file and renamed. It is not `/etc/opendectcell-sub.*`: the init
 script passes every file of that name to the daemon as a handset. After each
 start the daemon sends `0x015F` for every stored device.
 
-**State (2026-12-22):** the Energy 200 registers, locates, sends data, and
-comes back after a restart, on the radio
-([bench-7590ax-ule-u4.md](journals/bench-7590ax-ule-u4.md), second run
-[CR 7590AX/A-0019 §A]). The authentication at the location registration and
-the decryption are tested off the box only (`test_dsaa2`, `test_mm`,
-`test_ule`, the golden trace `register-ule`). Their card is
-[bench-7590ax-ule-data.md](journals/bench-7590ax-ule-data.md).
+**State (2026-12-22):** on the radio, the Energy 200 registers, locates, proves
+its key, and its data is decrypted, every MIC right
+([bench-7590ax-ule-u4.md](journals/bench-7590ax-ule-u4.md),
+[bench-7590ax-ule-data.md](journals/bench-7590ax-ule-data.md)
+[CR 7590AX/A-0019, A-0021]). The Control 350 was refused, because it proposes
+DSAA. Its path is tested off the box only (`test_mm`, `test_ule`, the golden
+trace `register-ule-dsaa`); the card is
+[bench-7590ax-ule-control350.md](journals/bench-7590ax-ule-control350.md).
 
 ## Not planned
 

@@ -234,9 +234,10 @@ void send_conn_status_req(struct stubd *s, uint64_t now)
  */
 void log_nwk_out(void *ctx, const uint8_t *msg, size_t len)
 {
-	const struct stubd *s = ctx;
+	struct stubd *s = ctx;
 	size_t i;
 
+	ule_dump_nwk(s, 0, 1, msg, len);
 	if (!s->verbose)
 		return;
 	printf("reg: nwk out --> ");
@@ -448,9 +449,10 @@ struct side_link *side_find(struct stubd *s, uint8_t handle)
 
 void log_nwk_out_side(void *ctx, const uint8_t *msg, size_t len)
 {
-	const struct stubd *s = ctx;
+	struct stubd *s = ctx;
 	size_t i;
 
+	ule_dump_nwk(s, 1, 1, msg, len);
 	if (!s->verbose)
 		return;
 	printf("side: nwk out --> ");

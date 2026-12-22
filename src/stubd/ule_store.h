@@ -13,6 +13,8 @@
 #define ULE_DEV_MAX	32u
 #define ULE_ID_MAX	20u	/* DECT_MM_PORTID_MAX */
 #define ULE_UAK_LEN	16u
+#define ULE_ALG_DSAA	1u
+#define ULE_ALG_DSAA2	2u
 #define ULE_STORE_PATH	"/etc/opendectcell/ule/devices"
 
 struct ule_dev {
@@ -20,6 +22,7 @@ struct ule_dev {
 	uint8_t  id_len;
 	uint8_t  uak[ULE_UAK_LEN];
 	uint16_t number;		/* its device number, 0: none */
+	uint8_t  alg;			/* 2 DSAA2: encrypted data; 1 DSAA: plain */
 };
 
 struct ule_table {

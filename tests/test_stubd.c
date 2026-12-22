@@ -595,6 +595,7 @@ static void run_trace(const char *file)
 			memset(&d, 0, sizeof(d));
 			d.number = (uint16_t)(v[0] << 8 | v[1]);
 			d.id_len = (uint8_t)(len - 2u);
+			d.alg = ULE_ALG_DSAA2;
 			memcpy(d.id, v + 2, len - 2u);
 			CHECK(ule_table_load(&t, DECT_RUN_DIR "/ule-devices") >= 0);
 			CHECK(ule_table_put(&t, &d) >= 0);

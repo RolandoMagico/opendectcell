@@ -37,7 +37,7 @@
  * (8-byte RS) [CR A-0011 Q1]. If the C4 refuses DSAA1, DSAA2 must be added.
  */
 #define ALLOC_TYPE_ALG		0x01u	/* DSAA1 */
-#define AUTH_ALG_DSAA2		0x02u	/* ULE devices only */
+#define AUTH_ALG_DSAA2		DECT_MM_ULE_DSAA2	/* ULE devices only */
 #define AUTH_KEY_AC8		0x48u	/* authentication code, number 8 */
 #define PROP_DISCR_EMC		0x81u	/* a manufacturer code follows */
 #define ALLOC_TYPE_FLAGS	0x88u
@@ -239,11 +239,11 @@ static size_t hdr(const struct dect_mm *mm, uint8_t *buf, uint8_t ti_flag,
 
 /*
  * FP -> PP KEY-ALLOCATE: ALLOCATION-TYPE, RAND (RAND_F), RS. DSAA with 8
- * octets of RS; for a ULE device DSAA2 with 16.
+ * octets of RS; for a ULE device that proposed it DSAA2 with 16.
  */
 static void send_key_allocate(struct dect_mm *mm)
 {
-	uint8_t alloc[2] = { mm->ule ? AUTH_ALG_DSAA2 : ALLOC_TYPE_ALG,
+	uint8_t alloc[2] = { mm->ule ? mm->ule : ALLOC_TYPE_ALG,
 			     ALLOC_TYPE_FLAGS };
 	unsigned idx;
 	uint8_t *b = txq_slot(mm, &idx);
@@ -257,7 +257,7 @@ static void send_key_allocate(struct dect_mm *mm)
 	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RAND,
 			      mm->rand_f, sizeof(mm->rand_f));
 	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RS,
-			      mm->rs, mm->ule ? sizeof(mm->rs) :
+			      mm->rs, mm->ule == AUTH_ALG_DSAA2 ? sizeof(mm->rs) :
 			      KEY_ALLOC_RS_LEN);
 	txq_commit(mm, idx, off);
 	mm->state = DECT_MM_WAIT_AUTH;
@@ -463,7 +463,7 @@ static int check_res(const struct dect_mm *mm, const uint8_t *ies,
 
 /*
  * A ULE device's: <<RAND>> (RAND_P) and <<RES>>, checked with DSAA2
- * [CR 7590AX/A-0019 §C]. 1 if it holds the UAK; mm->ule_key then is the key
+ * [CR 7590AX/A-0019 §C]; or <<RES>> alone, with DSAA [CR 7590AX/A-0021 §C]. 1 if it holds the UAK; mm->ule_key then is the key
  * of its data.
  */
 static int check_ule_res(struct dect_mm *mm, const uint8_t *ies,
@@ -473,6 +473,11 @@ static int check_ule_res(struct dect_mm *mm, const uint8_t *ies,
 	const uint8_t *rand_p, *res;
 	size_t rand_len, res_len;
 
+	if (mm->ule_alg == DECT_MM_ULE_DSAA) {	/* as a handset; no RAND_P */
+		memset(mm->ule_rand_p, 0, sizeof(mm->ule_rand_p));
+		memset(mm->ule_key, 0, sizeof(mm->ule_key));
+		return check_res(mm, ies, ies_len, mm->ule_key, xres) == 1;
+	}
 	rand_p = dect_nwk_find_ie(ies, ies_len, DECT_IE_RAND, &rand_len);
 	res = dect_nwk_find_ie(ies, ies_len, DECT_IE_RES, &res_len);
 	if (!rand_p || rand_len != sizeof(mm->ule_rand_p) || !res ||
@@ -1000,7 +1005,7 @@ static void on_locate_request(struct dect_mm *mm, const uint8_t *ies,
 {
 	const uint8_t *la, *pid;
 	size_t la_len, pid_len;
-	uint8_t tpui[3], ule_uak[DECT_MM_UAK_LEN];
+	uint8_t tpui[3], ule_uak[DECT_MM_UAK_LEN], alg = 0;
 
 	mm->stats.locate_req++;
 
@@ -1023,7 +1028,7 @@ static void on_locate_request(struct dect_mm *mm, const uint8_t *ies,
 	 */
 	if (mm->cfg.ule.enabled && mm->ule_find && pid_len &&
 	    pid_len <= sizeof(mm->ule_loc_id) &&
-	    !mm->ule_find(mm->ule_ctx, pid, pid_len, tpui, ule_uak)) {
+	    !mm->ule_find(mm->ule_ctx, pid, pid_len, tpui, ule_uak, &alg)) {
 		if (mm->pt_auth)
 			return;		/* its repeat while we wait */
 		if (!rand_f || !rs) {
@@ -1039,6 +1044,7 @@ static void on_locate_request(struct dect_mm *mm, const uint8_t *ies,
 		memcpy(mm->cipher_uak, ule_uak, sizeof(mm->cipher_uak));
 		memcpy(mm->rand_f, rand_f, sizeof(mm->rand_f));
 		memcpy(mm->rs, rs, sizeof(mm->rs));
+		mm->ule_alg = alg;
 		mm->pt_auth = PT_AUTH_ULE;
 		mm->pt_auth_deadline_ms = 0;
 		send_auth_request_fp(mm, 0x18u);	/* store the key, no. 8 */
@@ -1143,13 +1149,13 @@ static void send_auth_request_fp(struct dect_mm *mm, uint8_t octet5)
 		return;
 	at[2] = octet5;
 	if (mm->pt_auth == PT_AUTH_ULE)
-		at[0] = AUTH_ALG_DSAA2;
+		at[0] = mm->ule_alg;
 	off = hdr(mm, b, DECT_TI_ORIGINATOR, DECT_MM_AUTHENTICATION_REQUEST);
 	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_AUTH_TYPE, at, sizeof(at));
 	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RAND,
 			      mm->rand_f, sizeof(mm->rand_f));
 	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RS,
-			      mm->rs, mm->pt_auth == PT_AUTH_ULE ?
+			      mm->rs, at[0] == AUTH_ALG_DSAA2 ?
 			      sizeof(mm->rs) : KEY_ALLOC_RS_LEN);
 	txq_commit(mm, idx, off);
 }
@@ -1228,30 +1234,49 @@ void dect_mm_set_ule(struct dect_mm *mm, dect_mm_ule_store store,
 	mm->ule_ctx = ctx;
 }
 
+/* Does the list of [id][length][data] at p hold id with 4 octets or more? */
+static int prop_has(const uint8_t *p, size_t n, uint8_t id)
+{
+	size_t off = 0;
+
+	while (n - off >= 2u && p[off + 1u] <= n - off - 2u) {
+		if (p[off] == id && p[off + 1u] >= 4u)
+			return 1;
+		off += 2u + p[off + 1u];
+	}
+	return 0;
+}
+
 /*
  * Is this {ACCESS-RIGHTS-REQUEST} from a ULE device the host enrols? It
- * proposes DSAA2 with an authentication code and names the manufacturer
- * [CR 7590AX/A-0016 §5]. A handset of the same manufacturer proposes DSAA and
- * stays on the handset's path.
+ * proposes an authentication code and names the manufacturer. With DSAA2
+ * that is enough [CR 7590AX/A-0016 §5]; with DSAA, which handsets of the
+ * same manufacturer propose too, it also has to carry the host's mark
+ * [CR 7590AX/A-0021 §C]. The algorithm to run with it, or 0.
  */
-static int ule_request(const struct dect_mm *mm, const uint8_t *ies,
-		       size_t ies_len)
+static uint8_t ule_request(const struct dect_mm *mm, const uint8_t *ies,
+			   size_t ies_len)
 {
 	static const uint8_t where[2] = { DECT_IE_ESCAPE_TO_PROPRIETARY,
 					  DECT_IE_IWU_TO_IWU };
 	unsigned i;
 
 	if (!mm->cfg.ule.enabled || !mm->cfg.ule.n_ac || !mm->ule_store ||
-	    mm->peer_auth_len < 2u || mm->peer_auth[0] != AUTH_ALG_DSAA2 ||
-	    (mm->peer_auth[1] >> 4) != 0x4u)
+	    mm->peer_auth_len < 2u || (mm->peer_auth[1] >> 4) != 0x4u)
 		return 0;
 	for (i = 0; i < 2u; i++) {
 		size_t n;
 		const uint8_t *p = dect_nwk_find_ie(ies, ies_len, where[i], &n);
 
-		if (p && n >= 3u && p[0] == PROP_DISCR_EMC &&
-		    !memcmp(p + 1, mm->cfg.ule.emc, 2))
-			return 1;
+		if (!p || n < 3u || p[0] != PROP_DISCR_EMC ||
+		    memcmp(p + 1, mm->cfg.ule.emc, 2))
+			continue;
+		if (mm->peer_auth[0] == AUTH_ALG_DSAA2)
+			return AUTH_ALG_DSAA2;
+		if (mm->peer_auth[0] == DECT_MM_ULE_DSAA && !i &&
+		    mm->cfg.ule.mark &&
+		    prop_has(p + 3, n - 3u, mm->cfg.ule.mark))
+			return DECT_MM_ULE_DSAA;
 	}
 	return 0;
 }
@@ -1286,8 +1311,8 @@ static void on_access_rights_request(struct dect_mm *mm, const uint8_t *ies,
 	 * and it knows no PIN. The window does.
 	 */
 	mm->ule_ac = -1;
-	mm->ule = mm->cfg.registration != DECT_MM_REG_CLOSED &&
-		  ule_request(mm, ies, ies_len);
+	mm->ule = mm->cfg.registration != DECT_MM_REG_CLOSED ?
+		  ule_request(mm, ies, ies_len) : 0;
 	/*
 	 * No usable PIN, no registration: an owner that forgot to set one
 	 * must not open the base to anybody.
@@ -1364,10 +1389,31 @@ static void send_ule_accept(struct dect_mm *mm)
 }
 
 /*
- * The device's answer to our DSAA2 {KEY-ALLOCATE} [CR 7590AX/A-0016 §2]:
- * check its RES, allocate the UAK from a fresh RS (rs2) and answer its
- * challenge with a fresh RAND_F (rand_f2). The host keeps the device before
- * the accept is queued.
+ * RES of the device's {AUTHENTICATION-REQUEST} with authentication code i, and
+ * K, for either algorithm. Both build K from the code four times over.
+ */
+static void ule_code_res(const struct dect_mm *mm, unsigned i, uint8_t k[16],
+			 const uint8_t *rand_p, uint8_t res[4])
+{
+	uint8_t ks[16], dck[DECT_CIPHER_KEY_LEN];
+
+	dect_dsaa_b1(mm->cfg.ule.ac[i], AC_LEN, k);
+	if (mm->ule == AUTH_ALG_DSAA2) {
+		dect_dsaa2_ks(k, mm->rs, ks);
+		dect_dsaa2_res(ks, mm->rand_f, rand_p, res);
+	} else {
+		dect_dsaa_a11(k, mm->rs, ks);
+		dect_dsaa_a12(ks, mm->rand_f, dck, res);
+	}
+	secure_zero(ks, sizeof(ks));
+}
+
+/*
+ * The device's answer to our {KEY-ALLOCATE}: check its RES and answer its
+ * challenge. DSAA2 [CR 7590AX/A-0016 §2]: the UAK comes from a fresh RS (rs2),
+ * the answer carries it and a fresh RAND_F (rand_f2). DSAA [CR 7590AX/A-0021
+ * §C]: as for a handset, with the fixed code for the PIN. The host keeps the
+ * device before the accept is queued.
  */
 static void on_ule_auth_request(struct dect_mm *mm, const uint8_t *ies,
 				size_t ies_len, const uint8_t rand_f2[8],
@@ -1375,7 +1421,7 @@ static void on_ule_auth_request(struct dect_mm *mm, const uint8_t *ies,
 {
 	const uint8_t *at, *rand_p, *res;
 	size_t at_len, rand_len, res_len, off;
-	uint8_t k[DECT_DSAA2_KEY_LEN], ks[DECT_DSAA2_KEY_LEN];
+	uint8_t k[DECT_DSAA2_KEY_LEN];
 	uint8_t uak[DECT_DSAA2_KEY_LEN], r[DECT_DSAA2_RES_LEN];
 	unsigned i, idx;
 	uint8_t *b;
@@ -1389,7 +1435,7 @@ static void on_ule_auth_request(struct dect_mm *mm, const uint8_t *ies,
 		ule_refuse(mm, DECT_MM_REJECT_IE_ERROR);
 		return;
 	}
-	if (at[0] != AUTH_ALG_DSAA2) {
+	if (at[0] != mm->ule) {
 		ule_refuse(mm, DECT_MM_REJECT_AUTH_ALG);
 		return;
 	}
@@ -1398,12 +1444,7 @@ static void on_ule_auth_request(struct dect_mm *mm, const uint8_t *ies,
 		return;
 	}
 	for (i = 0; i < mm->cfg.ule.n_ac && i < DECT_MM_ULE_AC_MAX; i++) {
-		unsigned j;
-
-		for (j = 0; j < sizeof(k); j++)
-			k[j] = mm->cfg.ule.ac[i][j % AC_LEN];
-		dect_dsaa2_ks(k, mm->rs, ks);
-		dect_dsaa2_res(ks, mm->rand_f, rand_p, r);
+		ule_code_res(mm, i, k, rand_p, r);
 		if (!memcmp(r, res, sizeof(r))) {
 			mm->ule_ac = (int)i;
 			break;
@@ -1415,28 +1456,37 @@ static void on_ule_auth_request(struct dect_mm *mm, const uint8_t *ies,
 		return;
 	}
 	mm->stats.auth_ok++;
-	dect_dsaa2_ks(k, rs2, uak);
-	dect_dsaa2_res(uak, rand_p, rand_f2, r);
+	if (mm->ule == AUTH_ALG_DSAA2) {
+		dect_dsaa2_ks(k, rs2, uak);
+		dect_dsaa2_res(uak, rand_p, rand_f2, r);
+	} else {
+		dect_dsaa_a21(k, mm->rs, uak);
+		dect_dsaa_a22(uak, rand_p, r);
+	}
 
 	b = txq_slot(mm, &idx);
 	if (b) {
 		off = hdr(mm, b, DECT_TI_ORIGINATOR,
 			  DECT_MM_AUTHENTICATION_REPLY);
-		off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RAND,
-				      rand_f2, DECT_DSAA2_RAND_LEN);
+		if (mm->ule == AUTH_ALG_DSAA2)
+			off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off,
+					      DECT_IE_RAND, rand_f2,
+					      DECT_DSAA2_RAND_LEN);
 		off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RES, r,
 				      sizeof(r));
-		off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RS,
-				      rs2, DECT_DSAA2_RS_LEN);
+		if (mm->ule == AUTH_ALG_DSAA2)
+			off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off,
+					      DECT_IE_RS, rs2,
+					      DECT_DSAA2_RS_LEN);
 		txq_commit(mm, idx, off);
 	}
 	if (b && !mm->ule_store(mm->ule_ctx, mm->pend_id,
-				mm->pend_id_len, uak))
+				mm->pend_id_len, uak, mm->ule))
 		send_ule_accept(mm);
 	else
 		send_access_reject(mm);
 	secure_zero(uak, sizeof(uak));
-	secure_zero(ks, sizeof(ks));
+	secure_zero(k, sizeof(k));
 }
 
 /*

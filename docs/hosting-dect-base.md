@@ -97,8 +97,9 @@ All of them may be NULL; the library then does without. `ctx` is
 | `switched(why)` | The stack made `b->cur` the current record | Serves that store from now on | Your view of the current handset |
 | `registered(now)` | An enrolment completed and the key is in the chip | Applies the profile chosen for the window, closes the window | The same |
 | `ule_registered(r)` | A ULE device proved its code (`cfg.ule`, API 161), before its accept goes out | With `-a ulereg`: stores it with a device number | NULL: no ULE devices. Else store it (it holds a UAK) and return 0, or not 0 to reject it |
-| `ule_find(id, len, tpui, uak)` | A device asks for a location registration (API 162; the UAK since 164) | The TPUI `00` and its number, and its UAK, if it is stored | The same |
+| `ule_find(id, len, tpui, uak, alg)` | A device asks for a location registration (API 162; the UAK since 164, the algorithm since 165) | The TPUI `00` and its number, its UAK and algorithm, if it is stored | The same |
 | `ule_located(l)` | It proved the UAK, its accept is on the way (API 162; a struct since 164) | Takes the key of its data, sends 0x015F with that TPUI as the PMID | The same, to the cell that serves it |
+| `nwk_in(side, msg, len)` | Every NWK message that comes in (API 165) | With `-a uledump`: the MM ones to a file | NULL: no capture |
 | `event(o)` | A line for the bridge (`docs/bridge-interface.md` §2.1) | Sends it to baresip's module | Your SIP side: ring, connect, release, call info |
 | `lanes(p)` | Can a new call on link `p` (-1 main) still get an audio channel? | Counts its free lanes | The cell's free voice channels (cell-protocol.md §7.5) |
 | `call_up(now)` | After each main-link segment, before the call's cipher steps | Binds the call's audio when due (0x0230, then 0x022D on 0x0242) | MEDIA_OPEN, see §5 |

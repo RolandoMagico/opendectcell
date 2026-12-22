@@ -206,7 +206,8 @@ static void test_store(void)
 {
 	static const char path[] = BUILD_DIR "/ule-test/devices";
 	static struct ule_table t, u;
-	struct ule_dev d = { .id = { 0x80, 0xA8, 1, 2, 3, 0x12, 0x34 },
+	struct ule_dev d = { .alg = ULE_ALG_DSAA2,
+			     .id = { 0x80, 0xA8, 1, 2, 3, 0x12, 0x34 },
 			     .id_len = 7 };
 	uint8_t tp[3];
 	struct stat st;
@@ -233,6 +234,7 @@ static void test_store(void)
 	/* the same device again: replaced, its number kept */
 	d.number = 0;
 	d.uak[0] = 1;
+	d.alg = ULE_ALG_DSAA;
 	CHECK_EQ(ule_table_put(&t, &d), 1);
 	CHECK_EQ(t.n, 2u);
 	CHECK_EQ(t.dev[1].number, 0x11);
@@ -265,6 +267,26 @@ static void test_store(void)
 	}
 	CHECK_EQ(ule_table_load(&u, path), -1);
 	CHECK_EQ(u.n, 0u);
+
+	/* a file of the first format, 39 bytes a device: all DSAA2 */
+	f = fopen(path, "wb");
+	CHECK(f != NULL);
+	if (f) {
+		uint8_t old[39] = { 7, 0x80, 0xA8, 1, 2, 3, 4, 5 };
+
+		old[21] = 0x5A;
+		old[38] = 0x10;
+		fwrite("DUL1", 1, 4, f);
+		fwrite(old, 1, sizeof(old), f);
+		fclose(f);
+	}
+	CHECK_EQ(ule_table_load(&u, path), 1);
+	CHECK_EQ(u.dev[0].alg, ULE_ALG_DSAA2);
+	CHECK_EQ(u.dev[0].uak[0], 0x5A);
+	CHECK_EQ(u.dev[0].number, 0x10);
+	CHECK_EQ(ule_table_save(&u, path), 0);
+	CHECK_EQ(ule_table_load(&t, path), 1);
+	CHECK(!memcmp(&t, &u, sizeof(t)));
 	(void)unlink(path);
 }
 

@@ -10,12 +10,14 @@
 #include <unistd.h>
 
 /*
- * The file: "DUL1", then per device 39 bytes: id_len, id[20], uak[16],
- * number (big-endian).
+ * The file: "DUL2", then per device 40 bytes: id_len, id[20], uak[16],
+ * number (big-endian), algorithm. "DUL1" had no algorithm: all DSAA2.
  */
-#define MAGIC		"DUL1"
+#define MAGIC		"DUL2"
+#define MAGIC_OLD	"DUL1"
+#define REC_LEN_OLD	39u
 #define MAGIC_LEN	4u
-#define REC_LEN		39u
+#define REC_LEN		40u
 #define FILE_MAX	(MAGIC_LEN + ULE_DEV_MAX * REC_LEN)
 
 int ule_table_find(const struct ule_table *t, const uint8_t *id, size_t len)
@@ -68,7 +70,7 @@ int ule_table_put(struct ule_table *t, const struct ule_dev *d)
 int ule_table_load(struct ule_table *t, const char *path)
 {
 	uint8_t buf[FILE_MAX + 1u];
-	size_t len = 0, off;
+	size_t len = 0, off, rec;
 	ssize_t r;
 	int fd;
 
@@ -80,14 +82,21 @@ int ule_table_load(struct ule_table *t, const char *path)
 	       (r = read(fd, buf + len, sizeof(buf) - len)) > 0)
 		len += (size_t)r;
 	close(fd);
-	if (len < MAGIC_LEN || len > FILE_MAX || memcmp(buf, MAGIC, MAGIC_LEN) ||
-	    (len - MAGIC_LEN) % REC_LEN)
+	if (len < MAGIC_LEN || len > FILE_MAX)
 		return -1;
-	for (off = MAGIC_LEN; off < len; off += REC_LEN) {
+	rec = !memcmp(buf, MAGIC, MAGIC_LEN) ? REC_LEN :
+	      !memcmp(buf, MAGIC_OLD, MAGIC_LEN) ? REC_LEN_OLD : 0u;
+	if (!rec || (len - MAGIC_LEN) % rec ||
+	    (len - MAGIC_LEN) / rec > ULE_DEV_MAX)
+		return -1;
+	for (off = MAGIC_LEN; off < len; off += rec) {
 		const uint8_t *p = buf + off;
 		struct ule_dev *d = &t->dev[t->n];
 
-		if (!p[0] || p[0] > ULE_ID_MAX) {
+		const uint8_t alg = rec == REC_LEN ? p[39] : ULE_ALG_DSAA2;
+
+		if (!p[0] || p[0] > ULE_ID_MAX ||
+		    (alg != ULE_ALG_DSAA && alg != ULE_ALG_DSAA2)) {
 			memset(t, 0, sizeof(*t));
 			return -1;
 		}
@@ -95,6 +104,7 @@ int ule_table_load(struct ule_table *t, const char *path)
 		memcpy(d->id, p + 1, ULE_ID_MAX);
 		memcpy(d->uak, p + 21, ULE_UAK_LEN);
 		d->number = (uint16_t)(p[37] << 8 | p[38]);
+		d->alg = alg;
 		t->n++;
 	}
 	return (int)t->n;
@@ -121,6 +131,7 @@ int ule_table_save(const struct ule_table *t, const char *path)
 		memcpy(p + 21, d->uak, ULE_UAK_LEN);
 		p[37] = (uint8_t)(d->number >> 8);
 		p[38] = (uint8_t)d->number;
+		p[39] = d->alg;
 	}
 	snprintf(dir, sizeof(dir), "%s", path);
 	slash = strrchr(dir, '/');

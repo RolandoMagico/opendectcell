@@ -103,13 +103,20 @@ struct dect_ule_rec {
 	uint8_t id[DECT_MM_PORTID_MAX];	/* its <<PORTABLE-IDENTITY>> contents */
 	uint8_t id_len;
 	uint8_t uak[DECT_MM_UAK_LEN];
+	uint8_t alg;		/* DECT_MM_ULE_DSAA or _DSAA2 (API 165) */
 };
 
 /* A ULE device that located, for ops->ule_located() (API 164). */
 struct dect_ule_loc {
 	uint8_t id[DECT_MM_PORTID_MAX];
 	uint8_t id_len;
-	uint8_t key[16];	/* the key of its data, new each time; its counters start at 0 */
+	uint8_t alg;		/* DECT_MM_ULE_DSAA or _DSAA2 (API 165) */
+	uint8_t handle;		/* its link in the chip (API 165) */
+	/*
+	 * New each time. DSAA2: the key of its data, whose counters start at 0.
+	 * DSAA: the 8-octet DCK, then 0; its data has no key.
+	 */
+	uint8_t key[16];
 	uint8_t rs[16], rand_f[8], rand_p[8];	/* what it was derived from, with the UAK */
 };
 
@@ -223,16 +230,24 @@ struct dect_base_ops {
 	int  (*ule_registered)(void *ctx, const struct dect_ule_rec *r);
 	/*
 	 * A location registration on any link (API 162): 0 and the TPUI if the
-	 * identity is a stored ULE device's, with its UAK (API 164), else -1. The TPUI's three octets
+	 * identity is a stored ULE device's, with its UAK (API 164) and
+	 * algorithm (API 165), else -1. The TPUI's three octets
 	 * are also its PMID in the chip.
 	 */
 	int  (*ule_find)(void *ctx, const uint8_t *id, size_t id_len,
-			 uint8_t tpui[3], uint8_t uak[DECT_MM_UAK_LEN]);
+			 uint8_t tpui[3], uint8_t uak[DECT_MM_UAK_LEN],
+			 uint8_t *alg);
 	/*
 	 * ... it proved the UAK and its accept is on the way: enter the PMID
 	 * in the chip, take the key of its data (API 164: a struct).
 	 */
 	void (*ule_located)(void *ctx, const struct dect_ule_loc *l);
+	/*
+	 * Every NWK message that comes in on the main link (side 0) or a side
+	 * link (1), whole: for a bench capture (API 165; what goes out:
+	 * dect_link_set_tx_log()). It holds identities, challenges, numbers.
+	 */
+	void (*nwk_in)(void *ctx, int side, const uint8_t *msg, size_t len);
 };
 
 /*
