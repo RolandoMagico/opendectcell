@@ -589,7 +589,8 @@ struct stubd {
 		int8_t   want;		/* commanded, not yet reported; -1 none */
 		int8_t   held;		/* reported meanwhile, -1 none */
 		uint64_t want_until;
-		int      ask_temp;	/* located, no temperature since */
+		uint64_t temp_due;	/* the temperature is old then, 0: open */
+		unsigned temp_tries;	/* queries since the last one */
 		uint64_t ask_at;	/* ask for it then, 0: no */
 	} ule_state[ULE_DEV_MAX];
 	unsigned ule_dumped;		/* lines written to uledump */

@@ -1,0 +1,392 @@
+# A plug that does not report its temperature by itself is asked again once the
+# last one is 5 minutes old, 3 s after a report; three times without an answer:
+# it has none, and the old one is dropped (docs/ule-layer.md, after
+# [CR 7590AX/A-0029 4]). The devices are in state.json then. Made-up identities.
+store 1
+ulek 00 10 80 a8 03 11 22 33 44
+args -a ulesend,ulestore=build/stubd-test-run/ule-devices
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 1000
+ctl ule-watch
+ev ule device=1 id=0010 kind=plug
+ev ok verb=ule-watch devices=1
+chip 0152 00 01 04 00 20 00 00 00 00 e6 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 temp=230
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=230
+tick 299000
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+# not old yet, then old
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=230
+tick 5000
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=230
+tick 3100
+mail 015c 00 01 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 01 00 00 00 10
+ev ule-job id=0010 job=1 result=confirmed
+chip 0152 00 01 04 00 20 00 00 00 00 e7 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=231
+tick 5000
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=231
+tick 5000
+# silent plug: no query. Then three in vain
+tick 600000
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=231
+tick 3100
+mail 015c 00 02 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 02 00 00 00 10
+ev ule-job id=0010 job=2 result=confirmed
+tick 301000
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=231
+tick 3100
+mail 015c 00 03 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 03 00 00 00 10
+ev ule-job id=0010 job=3 result=confirmed
+tick 301000
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=231
+tick 3100
+mail 015c 00 04 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 04 00 00 00 10
+ev ule-job id=0010 job=4 result=confirmed
+tick 301000
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+mail f600
+# given up, and the value is gone
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on
+tick 5000

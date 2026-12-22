@@ -865,8 +865,11 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 			continue;
 		}
 		got = (unsigned)ule_fritz_read(&st->v, &r);
-		if (got == ULE_FRITZ_HAS_TEMP)
-			st->ask_temp = 0;
+		if (got == ULE_FRITZ_HAS_TEMP) {
+			st->temp_due = now + ULE_TEMP_MS;
+			st->temp_tries = 0;
+			st->ask_at = 0;
+		}
 		if (got == ULE_FRITZ_HAS_CONTACT) {
 			if (!kind)
 				kind = ULE_KIND_CONTACT;
@@ -875,8 +878,16 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 					 "contact open" : "contact closed");
 		}
 	}
-	if (st->ask_temp && !st->ask_at && kind == ULE_KIND_PLUG)
-		st->ask_at = now + ULE_ASK_MS;
+	if (!st->temp_due)
+		st->temp_due = now + ULE_TEMP_MS;
+	/* it has just reported, so it is there to be asked */
+	if (kind == ULE_KIND_PLUG && s->audio.ule_send && !st->ask_at &&
+	    now >= st->temp_due) {
+		if (st->temp_tries < ULE_TEMP_TRIES)
+			st->ask_at = now + ULE_ASK_MS;
+		else
+			st->v.known &= ~ULE_FRITZ_HAS_TEMP;
+	}
 	st->heard = 1;
 	st->seen = now;
 	if (kind != d->kind) {
@@ -1071,7 +1082,8 @@ static void base_ule_located(void *ctx, const struct dect_ule_loc *l)
 		}
 	}
 	/* after a power cut a plug reports no temperature until it is asked */
-	s->ule_state[i].ask_temp = s->audio.ule_send;
+	s->ule_state[i].temp_due = 1;
+	s->ule_state[i].temp_tries = 0;
 	s->ule_state[i].ask_at = 0;
 	if (s->audio.ule_key)
 		ule_chip_key(s, l);
@@ -1122,13 +1134,13 @@ static void ule_due(struct stubd *s, unsigned i, uint64_t now)
 	}
 	if (!st->ask_at || now < st->ask_at || t->waiting)
 		return;
-	if (st->ask_temp) {
-		/* the one we know is from before the power cut */
+	/* it has located: the one we know may be from before a power cut */
+	if (st->temp_due == 1)
 		st->v.known &= ~ULE_FRITZ_HAS_TEMP;
-		(void)ule_cmd(s, i, ULE_FRITZ_TEMP, get, sizeof(get),
-			      "a query for the temperature", 1, now);
-	}
-	st->ask_temp = 0;
+	(void)ule_cmd(s, i, ULE_FRITZ_TEMP, get, sizeof(get),
+		      "a query for the temperature", 1, now);
+	st->temp_due = now + ULE_TEMP_MS;
+	st->temp_tries++;
 	st->ask_at = 0;
 	fflush(stdout);
 }
