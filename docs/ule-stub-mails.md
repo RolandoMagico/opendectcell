@@ -189,7 +189,10 @@ observation (section 9).
   up to about 40 s mostly not). The report then comes about 1 s later
   [CR 7590AX/A-0025].
 - It takes a time sent with `0x015C` (status `0x00`), and then asks no more.
-- No sign of life was seen in 5 1/2 minutes without a change.
+- **It reports by itself about every 32 minutes** without a change (32:05 to 32:32 minutes, two
+  devices), with its whole state: `0x11`, `0x02` and the sleep time `0x04` `00 1E`, so 30
+  minutes [CR 7590AX/A-0040 §1]. One such report did not come; cause open. After a restart of
+  the base one device reported at its usual time without registering its location again.
 
 **Push-buttons**, none at hand: type `0x95` (§19) and the display types `0x97`,
 `0x99`, `0x9A` (layout open).
@@ -775,6 +778,7 @@ at least is open.
 
 - The temperature shown is D1 plus the base's offset, so D1 - D5.
 - The device's record can be shorter: D6, D7 only from 8 bytes on, D8-D11 from 12.
+- Seen from three devices: D3 `20` (16 °C), D4 `2a` (21 °C), D6 `08`, D7 `0a` [CR 7590AX/A-0040 §3].
 - To change the target alone: `02 00 <target> FF FF 80 80 80`, then in D8-D11 **the time of the
   change**, always, as the stock base does [CR 7590AX/A-0034 §8]. `0` stands there only with
   D2 `FF`. *Observed*: with `0` the device confirmed 19.0 °C and stayed at 18.0 °C.
@@ -801,6 +805,9 @@ valve [CR 7590AX/A-0034 §4] [CR 7590AX/A-0039 §3]; D5 is open. The rest [CR 75
 - D3 was `5` before a device was mounted, then `0`.
 - It comes once per round, at the first location, and once more about a minute after the
   valve has moved for a new target (*observed* once).
+
+**`0x06`, firmware version, device to base** [CR 7590AX/A-0040 §3]: D0 the minor, D1 the major number,
+binary, the minor with two digits (*assumed*). `23 05` is 5.35.
 
 **`0x07`, interface version, device to base** [CR 7590AX/A-0034 §6]: D1-D2 the version, D3-D6 function
 bits: `0x40` radiator controller, `0x100` temperature sensor. The Thermo 301 said `01 0a` and

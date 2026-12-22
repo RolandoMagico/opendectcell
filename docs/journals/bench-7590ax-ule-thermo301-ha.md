@@ -94,11 +94,21 @@ New after `571774a`; needs all three packages.
 - If it can be had: a fully open valve ("always on" at the device). Its value tells whether the
   unit is percent (100 expected).
 
+## A.12: what seldom changes
+
+New after `44b01b8`; needs all three packages. Compare with what is set at the device or its old base:
+- Each controller in Home Assistant, diagnostic: economy and comfort temperature, open window
+  sensitivity and duration; its firmware at the device itself, once it has said it.
+- LuCI, Smart home, "Details" under its name: the same values.
+- A socket with a standby rule: "Standby switch-off" on, threshold and delay as in LuCI. One
+  without: off, and both unknown.
+- After a restart of the base all of these are unknown until reported, none is 0.
+
 Set the target from before again.
 
 ## Send back
 
-- The results of A.1 to A.11, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
+- The results of A.1 to A.12, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
   addresses and names.
 - **not** the broker's login, `/etc/opendectcell/ule/devices` or any retained topic with a real name.
 
@@ -116,6 +126,7 @@ Set the target from before again.
 | A.6 | passed with `a1f0f82`: 15, 18 and 22 °C within one second, only 22 delivered and taken [CR 7590AX/A-0039 §5] |
 | A.7 to A.10 | not tested |
 | A.11 | in part, with `60c3451`: an open valve passed, see the last section |
+| A.12 | not tested |
 
 After the box restarted, all three devices were back by themselves (`DUL4` read, MQTT connected).
 

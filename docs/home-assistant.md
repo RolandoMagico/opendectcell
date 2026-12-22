@@ -47,6 +47,7 @@ know, so baresip is not affected.
 | `ule device=3 id=0012 kind=plug seen=0 switch=on power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230` | stubd to client | at each readable report. Raw integers in the devices' units; a value not known since the start is left out |
 | `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100` | stubd to client | the same for a contact |
 | `ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=57 fault=0 sleep=15 order=waiting wanted=190` | stubd to client | the same for a radiator controller, also when `order` changes; `target` can be `off` or `on`. §13 |
+| `ule-info id=0010 economy=160 comfort=210 window=8 window_min=10 firmware=5.35` | stubd to client | what seldom changes, right before the `ule` line of the same device; a plug has `standby=1 standby_power=200 standby_s=1800`. Not for a contact. ule-layer.md |
 | `ule-target id=0010 temp=190` | client to stubd | its new target, 80 to 280 in steps of 5; answer `ok … queued=1` |
 | `ule-job id=0012 job=7 result=confirmed` (or `failed`, `expired`, `retry`, `replaced`, and `delivered` before a thermostat's `confirmed`) | stubd to client | the end of a job, also of one that `dect-stubd` sent by itself (the time) |
 | `ule-gone id=0010` | stubd to client | the device was removed |
@@ -81,6 +82,9 @@ with all components).
 | | sensor, kWh | value 4 / 1000 | energy, `total_increasing`; **meaning and unit *assumed***, to be checked over a day against the power |
 | | sensor | value 5 / 1000 | power factor |
 | | sensor, degrees C | `0x20` / 10 | *assumed* unit |
+| | binary sensor, "Standby switch-off" | `0x60` | the plug's own rule, on if it is active; diagnostic, only shown |
+| | sensor, W, "Standby threshold" | `0x60` / 100 | diagnostic; unknown without an active rule |
+| | sensor, s, "Standby delay" | `0x60` | as the threshold |
 | Control 350 | binary sensor | `0x11` D6, 1 is open | `device_class` door (a setting) |
 | | sensor, % | `0x02` D0 | battery, *assumed* |
 
@@ -157,11 +161,11 @@ per device makes a plug read-only, for example for a freezer.
   `dect-mqtt` also says `offline` when it loses `dect-stubd`.
 - **The plug** reports every 2 minutes. After **5 minutes** without a message it
   is `offline`.
-- **The contact** sends nothing while nothing changes; none was seen in
-  5 1/2 minutes [CR 7590AX/A-0025]. So **a contact with an empty battery or out of
-  range looks like a closed window.** We cannot tell until its report interval is
-  known, if it has one. `seen` is published as "last report", so an automation
-  can watch it. A long run settles whether it reports by itself.
+- **The contact** reports by itself about every 32 minutes, also if nothing changes; a single
+  report can be missing [CR 7590AX/A-0040 §1]. (Earlier text here said that it sends nothing.)
+  It is still always `online`, so **a contact with an empty battery or out of range looks like
+  a closed window.** `seen` is published as "last report", so an automation can watch it.
+  Whether it goes `offline` after a longer silence is not decided yet.
 
 An entity needs both, base and device (`availability_mode: all`).
 
@@ -169,7 +173,7 @@ An entity needs both, base and device (`availability_mode: all`).
 
 | What restarts | What happens |
 |---|---|
-| **The box or `dect-stubd`** | The devices' keys and values are in RAM and gone. The plug located again within seconds on the bench [CR 7590AX/A-0021]; until then it is `offline`. The contact locates only at its next change; until then its state is published as `None`, which Home Assistant shows as **unknown** (decision 3) |
+| **The box or `dect-stubd`** | The devices' keys and values are in RAM and gone. The plug located again within seconds on the bench [CR 7590AX/A-0021]; until then it is `offline`. The contact says its whole state at its next change or its next report by itself, so after about 33 minutes at most, unless that report is lost [CR 7590AX/A-0040 §1]; until then its state is published as `None`, which Home Assistant shows as **unknown** (decision 3) |
 | **`dect-mqtt`** | connects again, `ule-watch` gives all values |
 | **The broker** | `dect-mqtt` tries again after 1 s, doubling to 60 s, for ever; then sends status, discovery and all states anew, also if the broker lost its retained messages |
 | **Home Assistant** | announces itself; discovery and states are sent again |
@@ -391,6 +395,10 @@ A restart of `dect-stubd` forgets an order that waits; `order` is then left out.
 | sensor, % | `battery` | diagnostic |
 | binary sensor | `low` | battery low, diagnostic |
 | binary sensor | `lock` | keys locked, diagnostic |
+| sensors, degrees C, "Economy temperature", "Comfort temperature" | `economy`, `comfort` | diagnostic, only shown |
+| sensor, "Open window sensitivity" | `window` | diagnostic, a number without a unit |
+| sensor, min, "Open window duration" | `window_min` | diagnostic; minutes are *assumed* |
+| the device's software version | `firmware` | no entity; the description is sent again when it becomes known |
 | last report | `seen` | diagnostic |
 
 - The device "off" is shown as mode `off`, "always on" as `heat` without a target. **Neither can
@@ -408,12 +416,15 @@ A restart of `dect-stubd` forgets an order that waits; `order` is then left out.
 - **"Heating" means that the valve is open** at the last report [CR 7590AX/A-0039 §4], not that the
   radiator is warm: whether the boiler runs is not known here. It is as old as the last report,
   up to 16 minutes.
-- The sockets' and contacts' descriptions, topics and `unique_id` stay as they are.
+- The contacts' descriptions and all existing topics and `unique_id` stay as they are; the sockets
+  get the three standby values of §3 in addition.
 
 **LuCI:** Network > DECT, Smart home shows target, room temperature, battery, locked keys, and
 under the target "waits for the radiator controller" with the wanted value while an order is
 open, or that the last one failed. Beside the target stands the valve, "valve closed" or "valve
-57 % open", and nothing while it is unknown; a `fault` other than 0 is a sentence under it. "Set…" opens a dialog with the 41 values. `needs_start` is
+57 % open", and nothing while it is unknown; a `fault` other than 0 is a sentence under it. "Details" under the
+device's name shows economy and comfort temperature, the open-window detection and the firmware, so
+that the list stays short; it only shows. "Set…" opens a dialog with the 41 values. `needs_start` is
 shown as a sentence; nothing is offered to press, as step 2 by hand could undo a key lock.
 Status > DECT shows the same without the button. The page's rights allow `ule-target` with a number
 and nothing else.

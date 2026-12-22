@@ -477,7 +477,21 @@ battery, `lock` (0, 1), `valve` (0 closed to 100, *assumed* to be percent; left 
 says more than 100, which it does until the valve has moved for the first time), `fault` (0 none,
 else D3 as in ule-stub-mails.md §22; 4 to 6 belong to the mounting) [CR 7590AX/A-0039].
 state.json has the same names. The valve is not stored: after a restart it is unknown until the
-next report. `0x07`, `0x90` and `0x92` are in the log as
+next report.
+
+**What seldom changes** has a line of its own, `ule-info`, sent right before the `ule` line, as one line
+holds at most 16 values. Unknown values are left out, and nothing of it is stored
+[CR 7590AX/A-0040 §3]. state.json has the thermostat's values in the device's object:
+
+| Device | Value | From |
+|---|---|---|
+| thermostat | `economy`, `comfort`, 0.1 °C | `0x92` D3, D4; `FD` and above are no temperature |
+| | `window`, the sensitivity of the open-window detection | `0x92` D6, `80` is no value |
+| | `window_min`, minutes (*assumed*) | `0x92` D7, as D6 |
+| | `firmware`, as `5.35` | `0x06` |
+| plug | `standby` 1 or 0, `standby_power` (0.01 W), `standby_s` | `0x60`, the last two only with 1 |
+
+`0x07`, `0x90` and `0x92` are in the log as
 raw data, also with `ulequiet`. A `0x90` that wants an answer is not answered yet: the log
 says so. That D4 is percent and not a voltage is *assumed*.
 
