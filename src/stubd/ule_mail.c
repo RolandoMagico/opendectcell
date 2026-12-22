@@ -302,7 +302,7 @@ size_t ule_describe(const struct dect_mail *m, int show_ids, char *buf,
 			     pk.more ? ", more follows" : "");
 	} else if (!ule_conf_decode(m, &cf)) {
 		outf(&o, "ule: tx conf job 0x%04x status 0x%02x%s", cf.job,
-		     cf.status, cf.status & ULE_CONF_ERROR ? " (error?)" : "");
+		     cf.status, cf.status ? " (not delivered)" : "");
 		out_pmid(&o, cf.pmid, show_ids);
 	} else if (!ule_lu10_decode(m, &l)) {
 		outf(&o, "ule: rx lu10 link %u counter %u, %u bytes", l.link,

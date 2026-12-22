@@ -464,6 +464,7 @@ static int ule_send(struct stubd *s, unsigned i, const uint8_t *p, size_t n,
 	const struct ule_dev *d = &s->ule_tab.dev[i];
 	struct ule_tx *t = &s->ule_tx[i];
 	struct dect_mail m;
+	unsigned k, open_jobs = 0;
 	uint8_t pmid[3];
 	FILE *f;
 
@@ -480,10 +481,12 @@ static int ule_send(struct stubd *s, unsigned i, const uint8_t *p, size_t n,
 		return -1;
 	}
 	/* two places in reserve, as the stock host [CR 7590AX/A-0013 §4] */
-	if (s->ule_tx_open + ULE_TX_RESERVE >= s->ule_caps.queue) {
+	for (k = 0; k < s->ule_tab.n; k++)
+		open_jobs += s->ule_tx[k].open;
+	if (open_jobs + ULE_TX_RESERVE >= s->ule_caps.queue) {
 		printf("ule: %s for device %u not sent: %u jobs open, the "
 		       "chip's queue holds %u\n", what, i + 1u,
-		       s->ule_tx_open, (unsigned)s->ule_caps.queue);
+		       open_jobs, (unsigned)s->ule_caps.queue);
 		return -1;
 	}
 	ule_dev_pmid(d, pmid);
@@ -496,7 +499,7 @@ static int ule_send(struct stubd *s, unsigned i, const uint8_t *p, size_t n,
 	}
 	t->waiting = 1;
 	t->since = now;
-	s->ule_tx_open++;
+	t->open++;
 	printf("ule: %s sent to device %u, job %u\n", what, i + 1u,
 	       (unsigned)t->job);
 	f = ule_dump_open(s);
@@ -517,17 +520,22 @@ void ule_conf_mail(struct stubd *s, const struct dect_mail *m)
 
 	if (ule_conf_decode(m, &c))
 		return;
-	if (s->ule_tx_open)
-		s->ule_tx_open--;
 	i = ule_by_pmid(s, c.pmid);
 	if (i < 0) {
 		printf("ule: a job confirmed for a device we do not hold\n");
 	} else {
-		if (c.job == s->ule_tx[i].job)
-			s->ule_tx[i].waiting = 0;
+		struct ule_tx *t = &s->ule_tx[i];
+
+		/* every status frees a place; dropped: all of the device's */
+		if (c.status & ULE_CONF_DROPPED)
+			t->open = 0;
+		else if (t->open)
+			t->open--;
+		if (!t->open || c.job == t->job)
+			t->waiting = 0;
 		printf("ule: device %d, job %u %s (status 0x%02x)\n", i + 1,
-		       (unsigned)c.job, c.status & ULE_CONF_ERROR ?
-		       "not delivered" : "confirmed", (unsigned)c.status);
+		       (unsigned)c.job, c.status ? "not delivered" :
+		       "confirmed", (unsigned)c.status);
 	}
 	fflush(stdout);
 }
@@ -562,6 +570,9 @@ static void ule_answer(struct stubd *s, unsigned i, const uint8_t *p,
 			       "is right\n", i + 1u);
 			break;
 		case ULE_FRITZ_TIME_DUE:
+			/* rounds to the minute [CR 7590AX/A-0024 §1] */
+			if (!clock_ahead(s->audio.timesync, 30, &dt, &off_s))
+				return;
 			ule_fritz_time_set(d, &dt);
 			memset(out, 0, sizeof(out));
 			if (!ule_rec_put(out, sizeof(out), &len,

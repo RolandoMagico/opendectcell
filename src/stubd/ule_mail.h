@@ -35,7 +35,7 @@
 #define ULE_TX_FLAG_PAGE	0x04u	/* 0x015C P52 bit 2: also page */
 #define ULE_TX_RESERVE		2u	/* places a host leaves free in the queue */
 #define ULE_TX_WAIT_MS		15000u	/* ours: how long a 0x015D may take */
-#define ULE_CONF_ERROR		0x08u	/* 0x015D P1 bit 3 (assumed) */
+#define ULE_CONF_DROPPED	0x08u	/* 0x015D P1 bit 3: the device's jobs are gone */
 
 /* The ULE figures of a 23-byte 0xF602. */
 struct ule_caps {
@@ -58,7 +58,7 @@ struct ule_rx {
 
 /* 0x015D: the STUB's answer to a 0x015C. */
 struct ule_conf {
-	uint8_t  status;	/* P1; bit 3 error/discarded (assumed) */
+	uint8_t  status;	/* P1; only 0 is delivered [CR 7590AX/A-0024 §2] */
 	uint16_t job;		/* P2-P3 */
 	uint8_t  pmid[3];	/* P4-P6 */
 };

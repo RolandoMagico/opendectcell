@@ -563,8 +563,8 @@ struct stubd {
 		uint16_t job;		/* the last job's id, from 1 */
 		int      waiting;	/* it has no 0x015D yet */
 		uint64_t since;
+		unsigned open;		/* 0x015C without a 0x015D */
 	} ule_tx[ULE_DEV_MAX];
-	unsigned ule_tx_open;		/* 0x015C without a 0x015D, all devices */
 	unsigned ule_dumped;		/* lines written to uledump */
 	int ule_restored;		/* the stored PMIDs went to the chip */
 	int ule_enrolled;		/* a device enrolled: close the window */
@@ -1408,6 +1408,7 @@ extern volatile sig_atomic_t want_profiles;
 extern uint32_t sub_uak_base;
 void clock_any(struct dect_time *dt);
 int clock_now(uint8_t mode, struct dect_time *dt, long *off_s);
+int clock_ahead(uint8_t mode, unsigned ahead_s, struct dect_time *dt, long *off_s);
 void on_signal(int sig);
 uint64_t mono_ms(void);
 FILE *fopen_private(const char *path);

@@ -33,7 +33,7 @@ enum ule_fritz_time {
 enum ule_fritz_time ule_fritz_time_check(const struct ule_rec *r,
 					 const struct dect_time *now);
 
-/* The answer, local time; the numbers binary, not BCD (assumed, Q-0017). */
+/* The answer, local time; the numbers binary, not BCD [CR 7590AX/A-0024 §1]. */
 void ule_fritz_time_set(uint8_t d[ULE_FRITZ_TIME_LEN],
 			const struct dect_time *now);
 

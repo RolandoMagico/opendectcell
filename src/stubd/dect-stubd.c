@@ -144,10 +144,19 @@ void clock_any(struct dect_time *dt)
 
 int clock_now(uint8_t mode, struct dect_time *dt, long *off_s)
 {
+	return clock_ahead(mode, 0, dt, off_s);
+}
+
+/* The same, ahead_s seconds from now. */
+int clock_ahead(uint8_t mode, unsigned ahead_s, struct dect_time *dt, long *off_s)
+{
 	time_t now_s = wall_now();
 	struct tm tm;
 
-	if (!clock_is_trustworthy(now_s, mode) || !localtime_r(&now_s, &tm))
+	if (!clock_is_trustworthy(now_s, mode))
+		return 0;
+	now_s += (time_t)ahead_s;
+	if (!localtime_r(&now_s, &tm))
 		return 0;
 	*off_s = tz_offset_seconds(now_s);
 	memset(dt, 0, sizeof(*dt));
