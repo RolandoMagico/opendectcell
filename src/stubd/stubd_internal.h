@@ -566,8 +566,18 @@ struct stubd {
 		uint64_t since;
 		unsigned open;		/* 0x015C without a 0x015D */
 		uint16_t done;		/* no job up to this one is open */
-		int      cmd;		/* the last job is a command: it expires */
+		int      cmd;		/* the last job is the command c */
 		unsigned pages;		/* wakings still to come, of ule_page_ms */
+		/* the last command: it expires, and till then is sent again */
+		struct {
+			uint8_t  p[ULE_PAYLOAD_TX_MAX];
+			size_t   len;
+			const char *what;	/* for the log */
+			int      page;		/* wake the device */
+			unsigned tries;		/* sent again so often */
+			uint64_t until;
+			uint64_t again;		/* send it again then, 0: no */
+		} c;
 	} ule_tx[ULE_DEV_MAX];
 	/* what they reported last, per ule_tab.dev; in RAM only */
 	struct ule_state {
@@ -579,6 +589,8 @@ struct stubd {
 		int8_t   want;		/* commanded, not yet reported; -1 none */
 		int8_t   held;		/* reported meanwhile, -1 none */
 		uint64_t want_until;
+		int      ask_temp;	/* located, no temperature since */
+		uint64_t ask_at;	/* ask for it then, 0: no */
 	} ule_state[ULE_DEV_MAX];
 	unsigned ule_dumped;		/* lines written to uledump */
 	int ule_restored;		/* the stored PMIDs went to the chip */

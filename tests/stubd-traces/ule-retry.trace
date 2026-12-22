@@ -1,0 +1,125 @@
+# Switch commands the chip gives back undelivered are sent again, but not for
+# longer than 20 s, and not if a newer one is there (docs/ule-layer.md, after
+# [CR 7590AX/A-0029]). Made-up identities.
+store 1
+ulek 00 10 80 a8 03 11 22 33 44
+args -a ulesend,ulestore=build/stubd-test-run/ule-devices
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 1000
+ctl ule-watch
+ev ule device=1 id=0010 kind=plug
+ev ok verb=ule-watch devices=1
+# given back (bit 2): again after 1 s, with 015e first and a new id
+ctl ule-switch id=0010 state=off
+ev ok verb=ule-switch job=1
+mail 015c 00 01 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 04 01 00 00 00 10
+ev ule-job id=0010 job=1 result=retry
+tick 900
+tick 200
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 02 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+# given back again (bit 4): after 2 s; the state it reports meanwhile is old
+chip 015d 00 10 02 00 00 00 10
+ev ule-job id=0010 job=2 result=retry
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0
+tick 1900
+tick 200
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 03 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 03 00 00 00 10
+ev ule-job id=0010 job=3 result=confirmed
+chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=off
+tick 25000
+# a query waits for a command that is to be sent again, a new command replaces it
+ctl ule-switch id=0010 state=on
+ev ok verb=ule-switch job=4
+mail 015c 00 04 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 04 04 00 00 00 10
+ev ule-job id=0010 job=4 result=retry
+ctl ule-query id=0010
+ev error verb=ule-query reason=waiting
+ctl ule-switch id=0010 state=off
+ev ok verb=ule-switch job=5
+mail 015c 00 05 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 05 00 00 00 10
+ev ule-job id=0010 job=5 result=confirmed
+tick 25000
+# always given back: after 1, 2, 4 and 8 s, then it has failed
+ctl ule-switch id=0010 state=on
+ev ok verb=ule-switch job=6
+mail 015c 00 06 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 04 06 00 00 00 10
+ev ule-job id=0010 job=6 result=retry
+tick 1100
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 07 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 04 07 00 00 00 10
+ev ule-job id=0010 job=7 result=retry
+tick 2100
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 08 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 04 08 00 00 00 10
+ev ule-job id=0010 job=8 result=retry
+tick 4100
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 09 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 04 09 00 00 00 10
+ev ule-job id=0010 job=9 result=retry
+chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=off
+tick 8100
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 0a 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 04 0a 00 00 00 10
+ev ule-job id=0010 job=10 result=failed
+tick 25000
+# the 20 s count from the command, not from the last try
+ctl ule-switch id=0010 state=on
+ev ok verb=ule-switch job=11
+mail 015c 00 0b 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 2500
+tick 15000
+mail 0300 0a 00 10
+mail 0300 0a 00 10
+chip 015d 00 04 0b 00 00 00 10
+ev ule-job id=0010 job=11 result=retry
+tick 1100
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 0c 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 2000
+ev ule-job id=0010 job=12 result=expired
+mail 015e 00 00 10 08 00 00 10 00
+# asked for the temperature by hand
+ctl ule-query id=0010 what=weather
+ev error verb=ule-query reason=bad-what
+ctl ule-query id=0010 what=temperature
+ev ok verb=ule-query job=13
+mail 015c 00 0d 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 0d 00 00 00 10
+ev ule-job id=0010 job=13 result=confirmed
+chip 0152 00 01 04 00 20 00 00 00 00 e6 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=off temp=230

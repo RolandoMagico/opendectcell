@@ -35,7 +35,10 @@
 #define ULE_TX_FLAG_PAGE	0x04u	/* 0x015C P52 bit 2: also page */
 #define ULE_TX_RESERVE		2u	/* places a host leaves free in the queue */
 #define ULE_TX_WAIT_MS		15000u	/* ours: how long a 0x015D may take */
+#define ULE_ASK_MS		3000u	/* ours: after a plug's first message */
 #define ULE_CMD_WAIT_MS		20000u	/* ours: then a command expires */
+#define ULE_DROP_MORE		0x01u	/* 0x015E P3 bit 0: more follows (assumed) */
+#define ULE_DROP_JOBS		0x08u	/* bit 3: the device's jobs are dropped */
 #define ULE_CONF_DROPPED	0x08u	/* 0x015D P1 bit 3: the device's jobs are gone */
 
 /* The ULE figures of a 23-byte 0xF602. */
@@ -109,8 +112,9 @@ void ule_enc_pmid(struct dect_mail *m, const uint8_t pmid[3], int add);
 int ule_enc_data(struct dect_mail *m, uint16_t job, const uint8_t *payload,
 		 size_t len, const uint8_t pmid[3], uint16_t devno,
 		 uint8_t flags);
+/* flags: ULE_DROP_JOBS, with ULE_DROP_MORE if a job follows at once */
 void ule_enc_drop(struct dect_mail *m, const uint8_t pmid[3],
-		  uint16_t devno);
+		  uint16_t devno, uint8_t flags);
 void ule_enc_page(struct dect_mail *m, uint16_t devno);
 
 /*

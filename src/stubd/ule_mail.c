@@ -20,7 +20,6 @@
 #define ULE_PMID_LEN		4u
 #define ULE_PAGE_LEN		3u
 #define ULE_PAGE_KIND		0x0Au
-#define ULE_DROP_FLAGS		0x08u	/* assumed: drop the queued data */
 #define ULE_LU10_FILL		0xF0u
 
 #define ULE_HOST_TASK		0x22u
@@ -203,11 +202,12 @@ int ule_enc_data(struct dect_mail *m, uint16_t job, const uint8_t *payload,
 	return 0;
 }
 
-void ule_enc_drop(struct dect_mail *m, const uint8_t pmid[3], uint16_t devno)
+void ule_enc_drop(struct dect_mail *m, const uint8_t pmid[3], uint16_t devno,
+		  uint8_t flags)
 {
 	mail_init(m, ULE_PRIM_DROP, ULE_DROP_LEN);
 	memcpy(m->param, pmid, 3);
-	m->param[3] = ULE_DROP_FLAGS;
+	m->param[3] = flags;
 	put_le16(m->param + 6, devno);
 }
 

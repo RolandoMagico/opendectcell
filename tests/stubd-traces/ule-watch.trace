@@ -77,7 +77,7 @@ tick 8000
 tick 13000
 ev ule-job id=0010 job=3 result=expired
 mail 015e 00 00 10 08 00 00 10 00
-# not delivered: the state it reported counts at once
+# not delivered: sent again until it is confirmed (ule-retry)
 ctl ule-switch id=0010 state=off
 ev ok verb=ule-switch job=4
 mail 015c 00 04 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
@@ -85,9 +85,13 @@ mail 0300 0a 00 10
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0 switch=on power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
 chip 015d 00 04 04 00 00 00 10
-ev ule-job id=0010 job=4 result=failed
+ev ule-job id=0010 job=4 result=retry
 # seen: seconds since the last message
 tick 5000
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 05 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+mail 0300 0a 00 10
 ctl ule-watch
 ev ule device=1 id=0010 kind=plug seen=5 switch=on power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
 ev ule device=2 id=0011 kind=contact seen=46 open=1 battery=90

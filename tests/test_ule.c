@@ -192,7 +192,7 @@ static void test_encode(void)
 	CHECK_EQ(m.param[51], 0x01);
 	CHECK_EQ(m.param[52], 0x01);	/* the page bit cleared */
 
-	ule_enc_drop(&m, pmid, 0x0102);
+	ule_enc_drop(&m, pmid, 0x0102, ULE_DROP_JOBS);
 	CHECK_EQ(m.prim, 0x015E);
 	CHECK_EQ(m.param_len, 8);
 	CHECK(!memcmp(m.param, "\x0a\xbc\xde\x08\x00\x00\x02\x01", 8));

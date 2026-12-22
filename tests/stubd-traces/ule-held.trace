@@ -23,28 +23,37 @@ mail 015c 00 01 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 0
 mail 0300 0a 00 10
 chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0
-# not delivered: it is off
+# given back, sent again, never confirmed: after 20 s it is off
 chip 015d 00 04 01 00 00 00 10
-ev ule device=1 id=0010 kind=plug seen=0 switch=off
-ev ule-job id=0010 job=1 result=failed
+ev ule-job id=0010 job=1 result=retry
+tick 1100
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 02 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 20000
+mail 0300 0a 00 10
+mail 0300 0a 00 10
+ev ule device=1 id=0010 kind=plug seen=20 switch=off
+ev ule-job id=0010 job=2 result=expired
+mail 015e 00 00 10 08 00 00 10 00
 # the wanted state counts at once, before the confirmation
 ctl ule-switch id=0010 state=on
-ev ok verb=ule-switch job=2
-mail 015c 00 02 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+ev ok verb=ule-switch job=3
+mail 015c 00 03 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 mail 0300 0a 00 10
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0 switch=on
 ctl ule-query id=0010
 ev error verb=ule-query reason=waiting
-chip 015d 00 00 02 00 00 00 10
-ev ule-job id=0010 job=2 result=confirmed
-# confirmed, but it goes on saying on: nothing new after 20 s
-ctl ule-switch id=0010 state=off
-ev ok verb=ule-switch job=3
-mail 015c 00 03 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
-mail 0300 0a 00 10
 chip 015d 00 00 03 00 00 00 10
 ev ule-job id=0010 job=3 result=confirmed
+# confirmed, but it goes on saying on: nothing new after 20 s
+ctl ule-switch id=0010 state=off
+ev ok verb=ule-switch job=4
+mail 015c 00 04 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 04 00 00 00 10
+ev ule-job id=0010 job=4 result=confirmed
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0 switch=on
 tick 21000

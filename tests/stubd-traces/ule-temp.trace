@@ -1,0 +1,89 @@
+# A plug that located and reports without a temperature is asked for it once,
+# woken; a switch command that a new key overtakes is sent again under that key
+# (docs/ule-layer.md, after [CR 7590AX/A-0029]). Up to the location this is
+# ule-switch's; identities and the randomness are made up.
+store 1
+args -a ulesend,ulestore=build/stubd-test-run/ule-devices,uledump=build/stubd-test-run/ule-dump
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+# the chip's ULE figures: vendor-format range 0x0010 +390
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+ctl register-window seconds=120
+ev ok verb=register-window seconds=120
+mail 022b 41
+up 1
+# {ACCESS-RIGHTS-REQUEST}: <<PORTABLE-IDENTITY>>, <<AUTH-TYPE>> DSAA2 with
+# authentication code 8, <<ESCAPE-TO-PROPRIETARY>> with the manufacturer code
+pp 05 44 05 07 80 a8 03 11 22 33 44 0a 03 02 48 00 7b 05 81 0b 74 00 00
+fp 05 42 0b 02 02 88 0c 08 63 88 ad d2 f7 1c 41 66 0e 10 8b b0 d5 fa 1f 44 69 8e b3 d8 fd 22 47 6c 91 b6
+tick 200
+# {AUTHENTICATION-REQUEST}: RES = E_KS(RAND_F | RAND_P), KS = E_K(E_K(RS)), K
+# all zero, computed with openssl; RAND_P 01..08
+pp 85 40 0a 03 02 48 00 0c 08 01 02 03 04 05 06 07 08 0d 04 ba 08 aa 03
+fp 05 41 0c 08 ab d0 f5 1a 3f 64 89 ae 0d 04 76 3d 06 d8 0e 10 d3 f8 1d 42 67 8c b1 d6 fb 20 45 6a 8f b4 d9 fe
+fp 85 45 05 07 80 a8 03 11 22 33 44 06 07 a0 a5 00 01 23 45 60 78 03 0b 74 01
+tick 500
+# {LOCATE-REQUEST}
+pp 05 54 05 07 80 a8 03 11 22 33 44
+fp 05 40 0a 03 02 18 18 0c 08 7b a0 c5 ea 0f 34 59 7e 0e 10 a3 c8 ed 12 37 5c 81 a6 cb f0 15 3a 5f 84 a9 ce
+# {AUTHENTICATION-REPLY}: DSAA2 with the UAK, computed with openssl
+pp 85 41 0c 08 11 22 33 44 55 66 77 88 0d 04 0f 36 3e 59
+fp 85 55 05 05 a0 94 00 00 10 07 01 64 7b 09 81 0b 74 03 04 00 80 00 00
+mail 015f 00 00 10 01
+# {TEMPORARY-IDENTITY-ASSIGN-ACK}
+pp 85 5d
+tick 9000
+tick 1500
+mail 0202 01
+down
+mail 022c 01
+# the window closes behind it
+tick 1000
+up 2
+# {LOCATE-REQUEST}
+pp 05 54 05 07 80 a8 03 11 22 33 44
+fp 05 40 0a 03 02 18 18 0c 08 93 b8 dd 02 27 4c 71 96 0e 10 bb e0 05 2a 4f 74 99 be e3 08 2d 52 77 9c c1 e6
+# {AUTHENTICATION-REPLY}: DSAA2 with the UAK, computed with openssl
+pp 85 41 0c 08 11 22 33 44 55 66 77 88 0d 04 97 1d da 20
+fp 85 55 05 05 a0 94 00 00 10 07 01 64 7b 09 81 0b 74 03 04 00 80 00 00
+mail 015f 00 00 10 01
+# {TEMPORARY-IDENTITY-ASSIGN-ACK}
+pp 85 5d
+tick 1000
+down
+tick 1000
+# it reports its switch only: 3 s later the query, once
+chip 0152 00 01 00 14 a1 bb d2 45 15 a6 17 96 fe b1 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+tick 2900
+tick 200
+mail 015c 00 01 00 00 00 00 00 00 12 d3 7f 73 8b 8f ab d5 75 26 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 01 00 00 00 10
+tick 5000
+# a new key while the command is open
+ctl ule-switch device=1 state=on
+ev ok verb=ule-switch job=2
+mail 015c 00 02 00 00 00 00 00 01 14 65 36 0e 32 4f 5d 72 0d 0f 69 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+up 2
+pp 05 54 05 07 80 a8 03 11 22 33 44
+fp 05 40 0a 03 02 18 18 0c 08 ab d0 f5 1a 3f 64 89 ae 0e 10 d3 f8 1d 42 67 8c b1 d6 fb 20 45 6a 8f b4 d9 fe
+pp 85 41 0c 08 11 22 33 44 55 66 77 88 0d 04 c9 e9 29 97
+fp 85 55 05 05 a0 94 00 00 10 07 01 64 7b 09 81 0b 74 03 04 00 80 00 00
+mail 015e 00 00 10 08 00 00 10 00
+mail 015f 00 00 10 01
+pp 85 5d
+tick 1000
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 03 00 00 00 00 00 00 14 44 87 23 b6 34 bf b5 a8 e5 b4 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+down
+tick 1000
+tick 1000
+chip 015d 00 00 03 00 00 00 10
+tick 30000
