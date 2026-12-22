@@ -36,6 +36,7 @@
  *   down            the chip: the current handle's connection is gone (0x0201)
  *   chip PRIM HEX   any other mail from the chip, PRIM in hex
  *   tick MS         MS milliseconds pass, the daemon's loop every 10 ms
+ *   state           state.json is written (needs statefile= in args)
  *   ctl LINE        a line on the control socket (docs/bridge-interface.md),
  *                   from the trace's client, connected at start
  *
@@ -43,6 +44,7 @@
  *
  *   fp HEX          a NWK message to the handset (0x0244, reassembled)
  *   mail PRIM HEX   any other mail, PRIM in hex, then its parameters
+ *   json TEXT       state.json's ULE part, or "no ule"
  *   ev LINE         a line the daemon wrote to the client (api=N: the
  *                   version is not compared)
  *
@@ -356,7 +358,7 @@ static void compare(unsigned at)
 static int is_output(const char *line)
 {
 	return !strncmp(line, "fp", 2) || !strncmp(line, "mail ", 5) ||
-	       !strncmp(line, "ev ", 3);
+	       !strncmp(line, "ev ", 3) || !strncmp(line, "json ", 5);
 }
 
 /* The trace from "start" on, with the daemon set up. */
@@ -457,6 +459,24 @@ int stubd_test_run(struct stubd *s)
 			settle_now();
 		} else if (!strncmp(line, "tick ", 5)) {
 			advance((unsigned)atoi(arg));
+		} else if (!strcmp(line, "state")) {
+			char js[4096], out[T_TEXT_MAX];
+			const char *u;
+			FILE *jf;
+
+			state_write(s, stubd_test_ms, 1, 1);
+			jf = fopen(s->audio.state_path ? s->audio.state_path :
+				   "", "r");
+			CHECK(jf != NULL);
+			n = jf ? fread(js, 1, sizeof(js) - 1u, jf) : 0;
+			js[n] = 0;
+			if (jf)
+				fclose(jf);
+			js[strcspn(js, "\n")] = 0;
+			u = strstr(js, "\"ule\":");
+			snprintf(out, sizeof(out), "json %.*s",
+				 (int)sizeof(out) - 6, u ? u : "no ule");
+			out_add(out);
 		} else if (!strncmp(line, "ctl ", 4)) {
 			char l2[T_LINE_MAX + 1];
 			size_t ln = (size_t)snprintf(l2, sizeof(l2), "%s\n", arg);

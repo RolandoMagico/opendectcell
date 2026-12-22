@@ -87,6 +87,52 @@ static void state_link(struct stubd *s, FILE *f, const struct dect_link *l,
 	}
 }
 
+/*
+ * The ULE devices, for the page in LuCI (docs/home-assistant.md §12), in the
+ * units of ule-watch. No identity: the number names the device.
+ */
+static void state_ule(const struct stubd *s, FILE *f, uint64_t now)
+{
+	static const char *const meter[ULE_FRITZ_METERS] = {
+		"power", "current", "voltage", "energy", "factor" };
+	unsigned i, k;
+
+	fprintf(f, ",\"ule\":{\"devices\":[");
+	for (i = 0; i < s->ule_tab.n; i++) {
+		const struct ule_state *st = &s->ule_state[i];
+		const uint8_t kind = s->ule_tab.dev[i].kind;
+
+		fprintf(f, "%s{\"id\":\"%04x\"", i ? "," : "",
+			(unsigned)s->ule_tab.dev[i].number);
+		if (kind)
+			fprintf(f, ",\"kind\":\"%s\"", kind == ULE_KIND_PLUG ?
+				"plug" : "contact");
+		if (st->heard)
+			fprintf(f, ",\"seen_ms_ago\":%llu",
+				(unsigned long long)(now - st->seen));
+		if (kind == ULE_KIND_PLUG) {
+			if (st->on >= 0)
+				fprintf(f, ",\"switch\":\"%s\"",
+					st->on ? "on" : "off");
+			for (k = 0; k < ULE_FRITZ_METERS &&
+			     (st->v.known & ULE_FRITZ_HAS_METER); k++)
+				fprintf(f, ",\"%s\":%lu", meter[k],
+					(unsigned long)st->v.meter[k]);
+			if (st->v.known & ULE_FRITZ_HAS_TEMP)
+				fprintf(f, ",\"temp\":%ld", (long)st->v.temp);
+		} else if (kind == ULE_KIND_CONTACT) {
+			if (st->v.known & ULE_FRITZ_HAS_CONTACT)
+				fprintf(f, ",\"open\":%u",
+					(unsigned)st->v.open);
+			if (st->v.known & ULE_FRITZ_HAS_BATTERY)
+				fprintf(f, ",\"battery\":%u",
+					(unsigned)st->v.battery);
+		}
+		fprintf(f, "}");
+	}
+	fprintf(f, "]}");
+}
+
 void state_write(struct stubd *s, uint64_t now, int radio_on,
 			int force)
 {
@@ -195,7 +241,10 @@ void state_write(struct stubd *s, uint64_t now, int radio_on,
 				   s->side[i].last_status.valid
 				   ? &s->side[i].last_status : NULL,
 				   s->side[i].frames.total, &first);
-	fprintf(f, "]}\n");
+	fprintf(f, "]");
+	if (s->audio.ule_send)
+		state_ule(s, f, now);
+	fprintf(f, "}\n");
 	if (fclose(f) == 0)
 		(void)rename(tmp, path);
 	else
