@@ -60,7 +60,7 @@ All `test_*.c` files include [check.h](check.h) and are listed in `TESTS` in the
 | `test_ssc_align.c` | `src/stubd/ssc_align.c`: the 7412's SSC lane alignment |
 | `test_ule.c` | `src/stubd/ule_mail.c`: the STUB's ULE primitives and payload records; `ule_store.c`: the device table and its file; `ule_sec.c`: packets and AES-CCM of a device's data; `ule_fritz.c`: when a device gets the time, the plug's switch |
 | `test_trace.c` | Golden traces of the library stack (`tests/traces/`), below |
-| `test_mqtt.c` | `dect-mqtt`'s translation between `dect-stubd` and Home Assistant, and its settings file; no broker. `make check-mqtt` runs the whole program against a real `mosquitto` (`test_mqtt_broker.py`) |
+| `test_mqtt.c` | `dect-mqtt`'s translation between `dect-stubd` and Home Assistant, and its settings file; no broker. `make check-mqtt` runs the whole program against a real `mosquitto` (`test_mqtt_broker.py`); it needs libmosquitto's development files, and as root also the user `opendectcell-mqtt`, which `dect-mqtt` changes to |
 | `test_stubd.c` | Golden traces of the whole daemon (`tests/stubd-traces/`), below |
 | `test_stubd_cell.c` | The daemon as a cell (`dect-stubd -K`): media on the socket pair, driven by code, no trace files |
 | `test_srtp.c` | `src/cell/dect_srtp.c` against RFC 3711 and RFC 7714 vectors; `make check-cell` only |
