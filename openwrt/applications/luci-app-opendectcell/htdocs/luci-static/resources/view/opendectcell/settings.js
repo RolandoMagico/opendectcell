@@ -342,6 +342,8 @@ var REASONS = {
 	'bad-profile': _('the base does not know that handset model'),
 	'disabled': _('the service for smart home devices is off'),
 	'bad-device': _('the base does not hold that device'),
+	'no-thermostat': _('that device is no radiator controller'),
+	'no-clock': _('the box\'s clock is not set yet; the device needs the time'),
 	'not-stored': _('the box could not store the change'),
 	'busy': _('the base is busy with other requests; try again in a moment')
 };

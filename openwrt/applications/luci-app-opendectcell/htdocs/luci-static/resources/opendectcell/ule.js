@@ -11,7 +11,7 @@
 
 /*
  * Network > DECT, tab "Smart home": the base's ULE devices (FRITZ!Smart
- * sockets and contacts) and, with the package opendectcell-mqtt, their way
+ * sockets, contacts and radiator controllers) and, with the package opendectcell-mqtt, their way
  * to Home Assistant (docs/home-assistant.md §12). settings.js shows it on
  * boards with ule=1 in their profile.
  *
@@ -74,7 +74,8 @@ function section(id) {
 }
 
 function kindName(d) {
-	return d.kind == 'plug' ? _('Socket') : d.kind == 'contact' ? _('Contact') : _('Not known yet');
+	return d.kind == 'plug' ? _('Socket') : d.kind == 'contact' ? _('Contact') :
+		d.kind == 'thermostat' ? _('Radiator controller') : _('Not known yet');
 }
 
 function deviceName(d, mqtt) {
@@ -83,11 +84,19 @@ function deviceName(d, mqtt) {
 	return (s && s.name) || '%s %s'.format(kindName(d), d.id);
 }
 
+/* dect-stubd counts in 0.1 °C; off and on have no temperature. */
+function celsius(v) {
+	return '%.1f °C'.format(v / 10);
+}
+
 function stateText(d) {
 	if (d.kind == 'plug')
 		return d['switch'] == 'on' ? _('on') : d['switch'] == 'off' ? _('off') : _('not known yet');
 	if (d.kind == 'contact')
 		return d.open === 1 ? _('open') : d.open === 0 ? _('closed') : _('not known yet');
+	if (d.kind == 'thermostat')
+		return d.target == 'off' ? _('off') : d.target == 'on' ? _('always on') :
+			d.target != null ? _('set to %s').format(celsius(d.target)) : _('not known yet');
 	return '-';
 }
 
@@ -102,9 +111,13 @@ function readings(d) {
 		out.push('%.3f kWh'.format(d.energy / 1000));
 	}
 	if (d.temp != null)
-		out.push('%.1f °C'.format(d.temp / 10));
+		out.push(celsius(d.temp));
 	if (d.battery != null)
 		out.push(_('battery %d %%').format(d.battery));
+	if (d.low === 1)
+		out.push(_('battery low'));
+	if (d.lock === 1)
+		out.push(_('keys locked'));
 	return out.join(', ') || '-';
 }
 
@@ -130,11 +143,38 @@ function standbyText(d, all) {
 	return r ? _('does not switch itself off') : _('switching itself off: not known yet');
 }
 
-function stateCell(d, all) {
-	var t = standbyText(d, all);
+/*
+ * A radiator controller sleeps about 16 minutes: a new target is not its target
+ * yet. dect-stubd says what became of it (docs/home-assistant.md §13).
+ */
+function targetText(d) {
+	if (d.kind != 'thermostat')
+		return null;
+	if (d.wanted != null)
+		return d.order == 'delivered' ?
+			_('%s was delivered, waits for the radiator controller to report it').format(celsius(d.wanted)) :
+			_('%s waits for the radiator controller, for %d min now').format(celsius(d.wanted),
+				Math.floor((d.wanted_ms_ago || 0) / 60000));
+	switch (d.order) {
+	case 'failed':
+		return _('The radiator controller did not take the last target.');
+	case 'expired':
+		return _('The last target was given up: the radiator controller did not fetch it.');
+	case 'replaced':
+		return _('Its wheel was turned after the last target was set here.');
+	}
+	return null;
+}
 
-	return E('td', { 'class': 'td' }, [ stateText(d),
-		t ? E('div', { 'class': 'cbi-value-description' }, [ t ]) : '' ]);
+function stateCell(d, all) {
+	var list = [ standbyText(d, all), targetText(d),
+		d.needs_start ? _('Gives no values yet: it needs a message from the base that could switch off locked keys, so it is not sent by itself. See the manual.') : null ];
+
+	return E('td', { 'class': 'td' }, [ stateText(d) ].concat(list.filter(function(t) {
+		return t;
+	}).map(function(t) {
+		return E('div', { 'class': 'cbi-value-description' }, [ t ]);
+	})));
 }
 
 function buttons(list) {
@@ -298,6 +338,29 @@ return baseclass.extend({
 			]);
 		}
 
+		function targetDialog(d) {
+			var now = d.wanted != null ? d.wanted : d.target, sel, t;
+
+			sel = E('select', { 'class': 'cbi-input-select' });
+			for (t = 80; t <= 280; t += 5)
+				sel.appendChild(E('option', { 'value': String(t) }, [ celsius(t) ]));
+			sel.value = String(typeof(now) == 'number' && now >= 80 && now <= 280 ? now : 200);
+			ui.showModal([ _('Target for %s').format(deviceName(d, mqtt)) ], [
+				E('p', {}, _('The device sleeps and fetches the target at its next report, usually within 16 minutes. If its wheel is turned after this, that counts.')),
+				E('p', {}, [ E('label', {}, [ _('Target'), ' ', sel ]) ]),
+				buttons([ cancelButton(), ' ', E('button', {
+					'class': 'btn cbi-button-positive',
+					'click': function() {
+						ui.hideModal();
+						return env.ctl('ule-target id=%s temp=%d'.format(d.id, +sel.value)).then(function(r) {
+							env.report(r, _('The target waits for the radiator controller.'));
+							return refresh();
+						});
+					}
+				}, _('Set')) ])
+			]);
+		}
+
 		function drawDevices() {
 			var rows;
 
@@ -317,6 +380,8 @@ return baseclass.extend({
 					E('td', { 'class': 'td' }, [ readings(d) ]),
 					E('td', { 'class': 'td' }, [ env.ago(d.seen_ms_ago) ]),
 					E('td', { 'class': 'td right' }, [
+						d.kind == 'thermostat' ? E('button', { 'class': 'btn cbi-button cbi-button-action',
+							'click': function(ev) { ev.preventDefault(); targetDialog(d); } }, _('Set…')) : '', ' ',
 						mqtt ? E('button', { 'class': 'btn cbi-button cbi-button-edit',
 							'click': function(ev) { ev.preventDefault(); editDialog(d); } }, _('Edit')) : '', ' ',
 						E('button', { 'class': 'btn cbi-button cbi-button-negative',
@@ -445,7 +510,7 @@ return baseclass.extend({
 		/* ---- the tab ---- */
 
 		o = other('opendectcell', 'ule', 'enabled', form.Flag, _('Use smart home devices'),
-			_('FRITZ!Smart sockets and door or window contacts (DECT-ULE). Needs the DECT base (General); the box then transmits all the time.'));
+			_('FRITZ!Smart sockets, door or window contacts and radiator controllers (DECT-ULE). Needs the DECT base (General); the box then transmits all the time.'));
 		o.rmempty = false;
 		o.onchange = function(ev, sid, v) {
 			var self = this, base = m.lookupOption('enabled', 'main')[0];

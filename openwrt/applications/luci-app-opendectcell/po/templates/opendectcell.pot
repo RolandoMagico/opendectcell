@@ -2017,7 +2017,7 @@ msgid "Use smart home devices"
 msgstr ""
 
 #: htdocs/luci-static/resources/opendectcell/ule.js:379
-msgid "FRITZ!Smart sockets and door or window contacts (DECT-ULE). Needs the DECT base (General); the box then transmits all the time."
+msgid "FRITZ!Smart sockets, door or window contacts and radiator controllers (DECT-ULE). Needs the DECT base (General); the box then transmits all the time."
 msgstr ""
 
 #: htdocs/luci-static/resources/opendectcell/ule.js:386
@@ -2258,4 +2258,80 @@ msgstr ""
 
 #: htdocs/luci-static/resources/opendectcell/ule.js:130
 msgid "switching itself off: not known yet"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:78
+msgid "Radiator controller"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:98
+msgid "always on"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:99
+#, javascript-format
+msgid "set to %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:118
+msgid "battery low"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:120
+msgid "keys locked"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:155
+#, javascript-format
+msgid "%s was delivered, waits for the radiator controller to report it"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:156
+#, javascript-format
+msgid "%s waits for the radiator controller, for %d min now"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:160
+msgid "The radiator controller did not take the last target."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:162
+msgid "The last target was given up: the radiator controller did not fetch it."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:164
+msgid "Its wheel was turned after the last target was set here."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:171
+msgid "Gives no values yet: it needs a message from the base that could switch off locked keys, so it is not sent by itself. See the manual."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:348
+#, javascript-format
+msgid "Target for %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:349
+msgid "The device sleeps and fetches the target at its next report, usually within 16 minutes. If its wheel is turned after this, that counts."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:350
+msgid "Target"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:356
+msgid "The target waits for the radiator controller."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:360
+msgid "Set"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:345
+msgid "that device is no radiator controller"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:346
+msgid "the box's clock is not set yet; the device needs the time"
 msgstr ""

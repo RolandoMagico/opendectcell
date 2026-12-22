@@ -73,6 +73,15 @@ check('UPLOAD=${OPENDECTCELL_UPLOAD_DIR:-/var/run/opendectcell-ui}' in read(os.p
 check("'/var/run/opendectcell-ui/opendectcell-carddav-discover.json'" in read(os.path.join(FILES, 'carddav.uc')), 'carddav.uc takes another file')
 check('/var/run/opendectcell-ui/opendectcell-carddav-discover.json' in ' '.join(execs), 'the ACL does not name the discover file')
 
+# 3b. a target for a radiator controller: a device number and a temperature, nothing behind them
+STUBD = '/usr/sbin/dect-stubd --ctl '
+may = lambda cmd: any(fnmatch.fnmatchcase(STUBD + cmd, e) for e in execs)
+for t in range(80, 285, 5):
+    check(may('ule-target id=0010 temp=%d' % t), 'the page may not set %d' % t)
+for bad in ('ule-target id=0010 temp=21', 'ule-target id=0010 temp=200 page=1', 'ule-target id=0010 temp=203', 'ule-target id=0010',
+            'ule-switch id=0012 state=on', 'ule-start id=0010 step=2'):
+    check(not may(bad), 'the page may run: %s' % bad)
+
 # 4. the MQTT broker's password: written, never read, and nothing else that holds it may be read
 PW = '/etc/opendectcell-mqtt.password'
 check(acl['write']['file'].get(PW) == ['write'] and acl['read']['file'].get(PW) == ['list'], 'the password file: write and stat only')
