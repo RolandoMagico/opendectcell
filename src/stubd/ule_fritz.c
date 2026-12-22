@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/* The FRITZ!Smart ULE devices' records: see ule_fritz.h. */
+#include "ule_fritz.h"
+
+/* Minutes since 2000-01-01 00:00, or -1 if that is no date. */
+static int32_t minutes(unsigned year, unsigned month, unsigned day,
+		       unsigned hour, unsigned minute)
+{
+	static const uint8_t len[12] = { 31, 28, 31, 30, 31, 30,
+					 31, 31, 30, 31, 30, 31 };
+	const unsigned leap = year % 4u == 0;	/* right for 2000..2099 */
+	int32_t days;
+	unsigned m;
+
+	if (year > 99u || month < 1u || month > 12u || day < 1u ||
+	    day > len[month - 1u] + (month == 2u ? leap : 0u) ||
+	    hour > 23u || minute > 59u)
+		return -1;
+	days = (int32_t)(year * 365u + (year + 3u) / 4u + day - 1u);
+	for (m = 1; m < month; m++)
+		days += len[m - 1u] + (m == 2u ? (int32_t)leap : 0);
+	return days * 1440 + (int32_t)(hour * 60u + minute);
+}
+
+enum ule_fritz_time ule_fritz_time_check(const struct ule_rec *r,
+					 const struct dect_time *now)
+{
+	const uint8_t *d = r->data;
+	int32_t theirs, off;
+
+	if (r->type != ULE_FRITZ_TIME || r->len < ULE_FRITZ_TIME_LEN || !d[0])
+		return ULE_FRITZ_TIME_NONE;
+	theirs = minutes(d[5], d[4], d[3], d[2], d[1]);
+	if (theirs < 0)
+		return ULE_FRITZ_TIME_DUE;
+	/* below 2^31: 100 years are 52.6 million minutes; so not in seconds */
+	off = minutes(now->year, now->month, now->day, now->hour,
+		      now->minute) - theirs;
+	if (off > 3 || off < -3)
+		return ULE_FRITZ_TIME_DUE;
+	off = off * 60 + now->second;
+	return off > ULE_FRITZ_TIME_OFF_S || off < -ULE_FRITZ_TIME_OFF_S ?
+	       ULE_FRITZ_TIME_DUE : ULE_FRITZ_TIME_GOOD;
+}
+
+void ule_fritz_time_set(uint8_t d[ULE_FRITZ_TIME_LEN],
+			const struct dect_time *now)
+{
+	d[0] = ULE_FRITZ_SET;
+	d[1] = now->minute;
+	d[2] = now->hour;
+	d[3] = now->day;
+	d[4] = now->month;
+	d[5] = now->year;
+}

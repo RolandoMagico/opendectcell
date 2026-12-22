@@ -222,8 +222,10 @@ static void handle_reg_mail(struct stubd *s, const struct dect_mail *m, uint64_t
 			printf("%s\n", line);
 			fflush(stdout);
 		}
-		if (s->audio.ule_reg)
-			ule_rx_mail(s, m);
+		if (s->audio.ule_reg) {
+			ule_rx_mail(s, m, now);
+			ule_conf_mail(s, m);
+		}
 	}
 	switch (m->prim) {
 	/* the connection mails are the library's (dect_base.h, S6a) */

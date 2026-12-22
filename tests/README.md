@@ -58,7 +58,7 @@ All `test_*.c` files include [check.h](check.h) and are listed in `TESTS` in the
 | `test_cell.c` | `dect_cell.c`: cell to controller frames |
 | `test_base.c` | `dect_base.c`: the handset table and the `struct dect_base` API |
 | `test_ssc_align.c` | `src/stubd/ssc_align.c`: the 7412's SSC lane alignment |
-| `test_ule.c` | `src/stubd/ule_mail.c`: the STUB's ULE primitives and payload records; `ule_store.c`: the device table and its file; `ule_sec.c`: packets and AES-CCM of a device's data |
+| `test_ule.c` | `src/stubd/ule_mail.c`: the STUB's ULE primitives and payload records; `ule_store.c`: the device table and its file; `ule_sec.c`: packets and AES-CCM of a device's data; `ule_fritz.c`: when a device gets the time |
 | `test_trace.c` | Golden traces of the library stack (`tests/traces/`), below |
 | `test_stubd.c` | Golden traces of the whole daemon (`tests/stubd-traces/`), below |
 | `test_stubd_cell.c` | The daemon as a cell (`dect-stubd -K`): media on the socket pair, driven by code, no trace files |

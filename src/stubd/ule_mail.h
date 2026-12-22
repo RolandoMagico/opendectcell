@@ -33,6 +33,9 @@
 #define ULE_REC_DATA_MAX	34u	/* longest record data */
 #define ULE_LU10_PDU_LEN	64u
 #define ULE_TX_FLAG_PAGE	0x04u	/* 0x015C P52 bit 2: also page */
+#define ULE_TX_RESERVE		2u	/* places a host leaves free in the queue */
+#define ULE_TX_WAIT_MS		15000u	/* ours: how long a 0x015D may take */
+#define ULE_CONF_ERROR		0x08u	/* 0x015D P1 bit 3 (assumed) */
 
 /* The ULE figures of a 23-byte 0xF602. */
 struct ule_caps {

@@ -53,6 +53,7 @@
 #include "ssc_pcm.h"
 
 #include "ssc_align.h"
+#include "ule_fritz.h"
 #include "ule_mail.h"
 #include "ule_sec.h"
 #include "ule_store.h"
@@ -557,6 +558,13 @@ struct stubd {
 	struct ule_table ule_tab;
 	struct ule_caps  ule_caps;	/* the chip's last figures, 0xF602 */
 	struct ule_sec ule_sec[ULE_DEV_MAX];	/* per ule_tab.dev; in RAM only */
+	/* data to them (-a ulesend), per ule_tab.dev */
+	struct ule_tx {
+		uint16_t job;		/* the last job's id, from 1 */
+		int      waiting;	/* it has no 0x015D yet */
+		uint64_t since;
+	} ule_tx[ULE_DEV_MAX];
+	unsigned ule_tx_open;		/* 0x015C without a 0x015D, all devices */
 	unsigned ule_dumped;		/* lines written to uledump */
 	int ule_restored;		/* the stored PMIDs went to the chip */
 	int ule_enrolled;		/* a device enrolled: close the window */
@@ -893,6 +901,12 @@ struct stubd {
 		 * Holds keys: mode 0600, never to be handed on.
 		 */
 		const char *ule_dump;
+		/*
+		 * ulesend: send data to the ULE devices, so far the time to
+		 * one that asks (docs/ule-layer.md, "Sending to the
+		 * devices"). Includes ulereg.
+		 */
+		int      ule_send;
 		int      ule_key;	/* ulekey (bench): 0x0208 when a device locates */
 		/*
 		 * nocallstatus: no <<CALL-INFORMATION>> call status in our
@@ -1437,7 +1451,8 @@ void ab_tick(struct stubd *s, uint64_t now);
 void ule_setup(struct stubd *s);
 void ule_tick(struct stubd *s, uint64_t now);
 void ule_dump_nwk(struct stubd *s, int side, int out, const uint8_t *msg, size_t len);
-void ule_rx_mail(struct stubd *s, const struct dect_mail *m);
+void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now);
+void ule_conf_mail(struct stubd *s, const struct dect_mail *m);
 extern const struct dect_base_ops base_ops;
 uint8_t stubd_sub_slot(const struct stubd *s);
 void hs_load(struct stubd *s, unsigned i);

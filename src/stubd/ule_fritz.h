@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * Device profile of the FRITZ!Smart ULE devices, manufacturer code 0x0B74:
+ * what their records mean (docs/ule-stub-mails.md §7, §19; the design is
+ * docs/ule-layer.md, "Sending to the devices"). No I/O, no daemon state;
+ * tested by tests/test_ule.c.
+ */
+#ifndef OPENDECTCELL_ULE_FRITZ_H
+#define OPENDECTCELL_ULE_FRITZ_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "dect_time.h"
+#include "ule_mail.h"
+
+#define ULE_FRITZ_TIME		0x0003u	/* record type: date and time */
+#define ULE_FRITZ_TIME_LEN	6u
+#define ULE_FRITZ_SET		0x02u	/* D0: the value follows */
+#define ULE_FRITZ_TIME_OFF_S	120	/* a clock this much off gets set */
+
+/* What a device's date-time record asks for. */
+enum ule_fritz_time {
+	ULE_FRITZ_TIME_NONE = 0,	/* no question */
+	ULE_FRITZ_TIME_GOOD,		/* a question, and its clock is right */
+	ULE_FRITZ_TIME_DUE,		/* a question, and its clock is off */
+};
+
+/*
+ * Record r against our local time now [CR 7590AX/A-0022 §1]. A clock that
+ * holds no date counts as off.
+ */
+enum ule_fritz_time ule_fritz_time_check(const struct ule_rec *r,
+					 const struct dect_time *now);
+
+/* The answer, local time; the numbers binary, not BCD (assumed, Q-0017). */
+void ule_fritz_time_set(uint8_t d[ULE_FRITZ_TIME_LEN],
+			const struct dect_time *now);
+
+#endif

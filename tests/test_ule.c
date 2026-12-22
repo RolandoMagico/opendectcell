@@ -9,6 +9,7 @@
 #include "../src/stubd/ule_store.h"
 #include "../src/stubd/ule_mail.h"
 #include "../src/stubd/ule_sec.h"
+#include "../src/stubd/ule_fritz.h"
 
 static const uint8_t pmid[3] = { 0x0a, 0xbc, 0xde };
 
@@ -393,8 +394,52 @@ static void test_sec(void)
 	CHECK_EQ(s.rx, 0x404u);
 }
 
+static enum ule_fritz_time ask(const char *d, const struct dect_time *now)
+{
+	const struct ule_rec r = { 6, 3, 0, (const uint8_t *)d };
+
+	return ule_fritz_time_check(&r, now);
+}
+
+static void test_fritz_time(void)
+{
+	struct dect_time t = { .year = 26, .month = 12, .day = 31,
+			       .hour = 23, .minute = 59, .second = 30 };
+	struct ule_rec r = { 5, 3, 0, (const uint8_t *)"\x01\0\0\x01\x01" };
+	uint8_t d[6];
+
+	/* as the Control 350 asks: 2000-01-01 00:00 [CR 7590AX/A-0023] */
+	CHECK_EQ(ask("\x01\x00\x00\x01\x01\x00", &t), ULE_FRITZ_TIME_DUE);
+	CHECK_EQ(ask("\x00\x00\x00\x01\x01\x00", &t), ULE_FRITZ_TIME_NONE);
+	CHECK_EQ(ask("\x01\x3b\x17\x1f\x0c\x1a", &t), ULE_FRITZ_TIME_GOOD);
+	CHECK_EQ(ask("\x01\x3a\x17\x1f\x0c\x1a", &t), ULE_FRITZ_TIME_GOOD); /* 90 s */
+	CHECK_EQ(ask("\x01\x39\x17\x1f\x0c\x1a", &t), ULE_FRITZ_TIME_DUE); /* 150 s */
+	/* the next year begins, 30 s ahead; then no dates at all */
+	CHECK_EQ(ask("\x01\x00\x00\x01\x01\x1b", &t), ULE_FRITZ_TIME_GOOD);
+	CHECK_EQ(ask("\x01\x3b\x17\x20\x0c\x1a", &t), ULE_FRITZ_TIME_DUE);
+	CHECK_EQ(ask("\x01\x3b\x17\x1f\x0d\x1a", &t), ULE_FRITZ_TIME_DUE);
+	CHECK_EQ(ask("\x01\xff\xff\xff\xff\xff", &t), ULE_FRITZ_TIME_DUE);
+	CHECK_EQ(ule_fritz_time_check(&r, &t), ULE_FRITZ_TIME_NONE);	/* short */
+	r.len = 6;
+	r.type = 0x40;
+	CHECK_EQ(ule_fritz_time_check(&r, &t), ULE_FRITZ_TIME_NONE);
+	/* over a leap day: 2028-02-29 23:59 to 03-01 00:00 */
+	t = (struct dect_time){ .year = 28, .month = 3, .day = 1 };
+	CHECK_EQ(ask("\x01\x3b\x17\x1d\x02\x1c", &t), ULE_FRITZ_TIME_GOOD);
+	CHECK_EQ(ask("\x01\x3b\x17\x1c\x02\x1c", &t), ULE_FRITZ_TIME_DUE);
+	t.year = 27;	/* no leap year */
+	CHECK_EQ(ask("\x01\x3b\x17\x1c\x02\x1b", &t), ULE_FRITZ_TIME_GOOD);
+	CHECK_EQ(ask("\x01\x3b\x17\x1d\x02\x1b", &t), ULE_FRITZ_TIME_DUE);
+
+	t = (struct dect_time){ .year = 26, .month = 12, .day = 22,
+				.hour = 9, .minute = 45, .second = 59 };
+	ule_fritz_time_set(d, &t);
+	CHECK(!memcmp(d, "\x02\x2d\x09\x16\x0c\x1a", 6));
+}
+
 int main(void)
 {
+	test_fritz_time();
 	test_sec();
 	test_store();
 	test_caps();

@@ -197,6 +197,8 @@ int parse_audio(struct audio_cfg *a, const char *spec)
 			a->ule = 1;
 		else if (!eq && klen == 6 && !memcmp(key, "ulereg", 6))
 			a->ule = a->ule_reg = 1;
+		else if (!eq && klen == 7 && !memcmp(key, "ulesend", 7))
+			a->ule = a->ule_reg = a->ule_send = 1;
 		else if (!eq && klen == 6 && !memcmp(key, "ulekey", 6))
 			a->ule_key = 1;
 		else if (!eq && klen == 3 && !memcmp(key, "nlr", 3))
@@ -628,6 +630,8 @@ void usage(void)
 		"           decoded (docs/ule-layer.md); sends nothing\n"
 		"           ulereg       ule, and enrol FRITZ!Smart devices while\n"
 		"           registration is open; enter the stored ones at the start\n"
+		"           ulesend      ulereg, and send data to them: the time\n"
+		"           to a device that asks for it\n"
 		"           ulestore=PATH  their file (" ULE_STORE_PATH ")\n"
 		"           uledump=PATH   bench: append the devices' KEYS, raw\n"
 		"           packets and all MM messages to this file (mode 0600)\n"

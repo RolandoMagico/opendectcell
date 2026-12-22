@@ -29,6 +29,7 @@ themselves are in [../libopendectcell/](../libopendectcell/).
 | `stubd_opts.c` | Options: the `-a` key list, `usage()`, profile loading, and the helper modes (`--ctl`, `--bridge-echo`, `--check-profile`) |
 | `stubd_internal.h` | What the files share: the structs (`struct stubd` and the rest), the constants, and the functions and variables that more than one file uses. What one file alone uses is `static` in it |
 | `ule_mail.c`, `ule_mail.h` | The STUB's ULE primitives and the FRITZ!Smart payload records: encode, decode, a log line. No I/O; tested by `tests/test_ule.c` ([../../docs/ule-layer.md](../../docs/ule-layer.md)) |
+| `ule_fritz.c`, `ule_fritz.h` | Device profile of the FRITZ!Smart ULE devices: what their records mean, so far the time; tested by `tests/test_ule.c` |
 | `ule_store.c`, `ule_store.h` | The ULE devices this base holds and their file, `/etc/opendectcell/ule/devices` (`-a ulereg`); tested by `tests/test_ule.c` |
 | `ssc_align.c`, `ssc_align.h` | Bit and byte realignment for the 7412 / 7362 SL transports ("SSC": no frame sync, so the lanes start at an arbitrary bit). No I/O; tested by `tests/test_ssc_align.c` |
 

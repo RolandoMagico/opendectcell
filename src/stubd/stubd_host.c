@@ -326,6 +326,7 @@ static int base_ule_registered(void *ctx, const struct dect_ule_rec *r)
 	       was < 0 ? "stored" : "stored again", (unsigned)d.number);
 	fflush(stdout);
 	memset(&s->ule_sec[i], 0, sizeof(s->ule_sec[i]));	/* until it locates */
+	s->ule_tx[i].waiting = 0;
 	s->ule_enrolled = 1;
 	return 0;
 }
@@ -439,27 +440,157 @@ static void ule_rx_plain(unsigned dev, uint8_t flags, const uint8_t *p)
 	printf("\n");
 }
 
-/* A 0x0152 of an enrolled device: decrypt it and log what it says. */
-void ule_rx_mail(struct stubd *s, const struct dect_mail *m)
+/* The device with this PMID: its place in ule_tab, or -1. */
+static int ule_by_pmid(const struct stubd *s, const uint8_t want[3])
+{
+	uint8_t pmid[3];
+	unsigned i;
+
+	for (i = 0; i < s->ule_tab.n; i++) {
+		ule_dev_pmid(&s->ule_tab.dev[i], pmid);
+		if (!memcmp(pmid, want, sizeof(pmid)))
+			return (int)i;
+	}
+	return -1;
+}
+
+/*
+ * Data to device i (0x015C), one job at a time; the chip hands it over when
+ * the device reports in. what: for the log. 0 if it went to the chip.
+ */
+static int ule_send(struct stubd *s, unsigned i, const uint8_t *p, size_t n,
+		    const char *what, uint64_t now)
+{
+	const struct ule_dev *d = &s->ule_tab.dev[i];
+	struct ule_tx *t = &s->ule_tx[i];
+	struct dect_mail m;
+	uint8_t pmid[3];
+	FILE *f;
+
+	if (!s->audio.ule_send)
+		return -1;
+	if (d->alg != ULE_ALG_DSAA) {
+		printf("ule: %s for device %u not sent: encrypted sending is "
+		       "not built yet\n", what, i + 1u);
+		return -1;
+	}
+	if (t->waiting) {
+		printf("ule: %s for device %u not sent: job %u still waits\n",
+		       what, i + 1u, (unsigned)t->job);
+		return -1;
+	}
+	/* two places in reserve, as the stock host [CR 7590AX/A-0013 §4] */
+	if (s->ule_tx_open + ULE_TX_RESERVE >= s->ule_caps.queue) {
+		printf("ule: %s for device %u not sent: %u jobs open, the "
+		       "chip's queue holds %u\n", what, i + 1u,
+		       s->ule_tx_open, (unsigned)s->ule_caps.queue);
+		return -1;
+	}
+	ule_dev_pmid(d, pmid);
+	if (!++t->job)
+		t->job = 1;
+	if (ule_enc_data(&m, t->job, p, n, pmid, d->number, 0) ||
+	    base_send(s, &m)) {
+		printf("ule: %s for device %u: could not send\n", what, i + 1u);
+		return -1;
+	}
+	t->waiting = 1;
+	t->since = now;
+	s->ule_tx_open++;
+	printf("ule: %s sent to device %u, job %u\n", what, i + 1u,
+	       (unsigned)t->job);
+	f = ule_dump_open(s);
+	if (f) {
+		fprintf(f, "tx %u %u", i + 1u, (unsigned)t->job);
+		ule_dump_hex(f, p, n);
+		fputc('\n', f);
+		fclose(f);
+	}
+	return 0;
+}
+
+/* 0x015D: the chip is done with a job of ours. */
+void ule_conf_mail(struct stubd *s, const struct dect_mail *m)
+{
+	struct ule_conf c;
+	int i;
+
+	if (ule_conf_decode(m, &c))
+		return;
+	if (s->ule_tx_open)
+		s->ule_tx_open--;
+	i = ule_by_pmid(s, c.pmid);
+	if (i < 0) {
+		printf("ule: a job confirmed for a device we do not hold\n");
+	} else {
+		if (c.job == s->ule_tx[i].job)
+			s->ule_tx[i].waiting = 0;
+		printf("ule: device %d, job %u %s (status 0x%02x)\n", i + 1,
+		       (unsigned)c.job, c.status & ULE_CONF_ERROR ?
+		       "not delivered" : "confirmed", (unsigned)c.status);
+	}
+	fflush(stdout);
+}
+
+/* A readable message of device i: answer its question for the time. */
+static void ule_answer(struct stubd *s, unsigned i, const uint8_t *p,
+		       size_t n, uint64_t now)
+{
+	uint8_t out[ULE_PAYLOAD_TX_MAX], d[ULE_FRITZ_TIME_LEN];
+	struct dect_time dt;
+	struct ule_rec r;
+	size_t off = 0, len = 0;
+	long off_s;
+	int trusted;
+
+	if (!s->audio.ule_send)
+		return;
+	trusted = clock_now(s->audio.timesync, &dt, &off_s);
+	while (ule_rec_next(p, n, &off, &r)) {
+		if (r.type != ULE_FRITZ_TIME)
+			continue;
+		if (!trusted) {
+			printf("ule: device %u's date-time not answered: our "
+			       "clock is not set\n", i + 1u);
+			return;
+		}
+		switch (ule_fritz_time_check(&r, &dt)) {
+		case ULE_FRITZ_TIME_NONE:
+			break;
+		case ULE_FRITZ_TIME_GOOD:
+			printf("ule: device %u asks for the time, its clock "
+			       "is right\n", i + 1u);
+			break;
+		case ULE_FRITZ_TIME_DUE:
+			ule_fritz_time_set(d, &dt);
+			memset(out, 0, sizeof(out));
+			if (!ule_rec_put(out, sizeof(out), &len,
+					 ULE_FRITZ_TIME, 0, d, sizeof(d)))
+				(void)ule_send(s, i, out, len, "the time",
+					       now);
+			return;
+		}
+	}
+}
+
+/* A 0x0152 of an enrolled device: decrypt it, log and answer it. */
+void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 {
 	char line[1024];
 	struct ule_rx r;
-	uint8_t pmid[3];
 	unsigned i;
 	size_t n = 0;
 	FILE *f;
+	int k;
 
 	if (ule_rx_decode(m, &r))
 		return;
-	for (i = 0; i < s->ule_tab.n; i++) {
-		ule_dev_pmid(&s->ule_tab.dev[i], pmid);
-		if (!memcmp(pmid, r.pmid, sizeof(pmid)))
-			break;
-	}
-	if (i == s->ule_tab.n) {
+	k = ule_by_pmid(s, r.pmid);
+	if (k < 0) {
 		printf("ule: data from a device we do not hold\n");
 		return;
 	}
+	i = (unsigned)k;
 	f = ule_dump_open(s);
 	if (f) {
 		fprintf(f, "rx %u %02x", i + 1u, r.flags);
@@ -469,6 +600,7 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m)
 	}
 	if (s->ule_tab.dev[i].alg == ULE_ALG_DSAA) {
 		ule_rx_plain(i + 1u, r.flags, r.payload);
+		ule_answer(s, i, r.payload, ULE_PAYLOAD_LEN, now);
 		fflush(stdout);
 		return;
 	}
@@ -481,6 +613,7 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m)
 					   sizeof(line));
 		printf("ule: device %u says, %u bytes:%s\n", i + 1u,
 		       (unsigned)n, line);
+		ule_answer(s, i, s->ule_sec[i].buf, n, now);
 		break;
 	case ULE_SEC_MIC:
 		printf("ule: device %u: wrong MIC, message dropped (%u in a "
@@ -575,6 +708,16 @@ void ule_tick(struct stubd *s, uint64_t now)
 		if (s->ule_tab.n)
 			printf("ule: %u stored PMID%s entered in the chip\n",
 			       s->ule_tab.n, s->ule_tab.n == 1 ? "" : "s");
+	}
+	for (i = 0; i < s->ule_tab.n; i++) {
+		struct ule_tx *t = &s->ule_tx[i];
+
+		if (!t->waiting || now - t->since < ULE_TX_WAIT_MS)
+			continue;
+		t->waiting = 0;		/* it still counts as open */
+		printf("ule: device %u, job %u: no confirmation from the "
+		       "chip after %u s\n", i + 1u, (unsigned)t->job,
+		       ULE_TX_WAIT_MS / 1000u);
 	}
 	/* one window, one device, as for a handset; once its link is gone */
 	if (s->ule_enrolled && !s->base.main_link.active) {
