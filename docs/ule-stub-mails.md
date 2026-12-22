@@ -785,6 +785,10 @@ at least is open.
 only), bit 1 the key lock, bit 7 battery low; D4 the battery in percent, or, if it reported
 an interface version below `0x0105`, its voltage in 50 mV. D2, D3 and D5 open.
 
+**`0x07`, interface version, device to base** [CR 7590AX/A-0034 §6]: D1-D2 the version, D3-D6 function
+bits: `0x40` radiator controller, `0x100` temperature sensor. The Thermo 301 said `01 0a` and
+`00 00 01 40`.
+
 **How the stock base sends them** [CR 7590AX/A-0035], *analysed*:
 - One record per job, and one job at a time in the chip; the next after status `0x00`.
 - At each location registration all of them again, unless the last was at most about 1 s ago.

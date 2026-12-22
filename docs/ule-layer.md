@@ -400,25 +400,40 @@ it reports since step 2**; the first target was delivered but not taken, as it h
 (D8-D11 `0`) [CR 7590AX/A-0034 §8].
 
 **It is recognised by what it says**, so without a new registration:
-- a message with `0x92` or `0x90` makes a device of unknown kind a thermostat;
+- a message with `0x92` or `0x90`, or an interface version `0x07` with the function bit
+  `0x40` (radiator controller), makes a device of unknown kind a thermostat;
 - before that, a device of unknown kind whose message holds the sleep time `0x0004` and
   **nothing else** gets step 1 below. A Control 350 has always sent its state or a question
   for the time with it [CR 7590AX/A-0023, A-0025], a plug never sent `0x0004`. Devices known as
   plug or contact are treated as before.
-- The kind thermostat is **not stored yet**: an older `dect-stubd` would refuse the whole
-  device file. After a restart it is unknown until the device's next report. This version
-  already reads a file that has it.
 
-**What it is sent after its location registration**, in steps:
+**What it is sent after its location registration** (decision of the maintainer, 2026-12-22), one
+record per job, the next after the confirmation, as at the stock base [CR 7590AX/A-0035]:
 
 | Step | Records | When |
 |---|---|---|
-| 1 | `0x07` and the time `0x03`; then the queries `0x20` and `0x92` | by itself, once per location registration, and `ule-start id=N step=1` |
-| 2 | `0x90`: `02`, D1 with its key lock as last reported (else 0) | only `ule-start id=N step=2` |
+| 1 | `0x07`, the time `0x03`, the queries `0x20` and `0x92` | by itself, and `ule-start id=N step=1` |
+| 2 | `0x90`: `02`, D1 with its key lock as last reported | by itself if step 1 brings no values, and `ule-start id=N step=2` |
 | 3 | `0x92`: `02 00 FF FF FF 80 80 80`, rest 0, changes nothing | only `ule-start id=N step=3` |
 
-The language in `0x07` is sent as 0 (*assumed* harmless). Steps 2 and 3 go to a thermostat or
-to a device of unknown kind, never to a plug or contact.
+- **No repeats:** of step 1 and 2 nothing is sent by itself again within 10 minutes after its
+  confirmation, only the time if the device asks. It was seen to locate four times within 7 s.
+  This is ours, for its battery: the stock base starts over.
+- **Step 2 by itself** goes out 3 s after the query for `0x92` was confirmed, if neither `0x90` nor
+  `0x92` has come in the last 10 minutes, and only to a known thermostat. The stock base always
+  sends it; asking first is ours, as the lock may have been changed at the device while the base
+  was off.
+- **It must not undo a key lock.** The lock is taken over from the device's `0x90` and stored. A
+  device that registers here starts with it off, as at the stock base. If it is not known (a
+  device stored by an earlier version), step 2 is not sent by itself: the log says so, and
+  state.json has `"needs_start":true` until the device reports.
+- The language in `0x07` is sent as 0 (*assumed* harmless). Steps 2 and 3 go to a thermostat or
+  to a device of unknown kind, never to a plug or contact. `step=2` by hand sends the lock as
+  off if it is not known.
+
+**The device file** gets the format `DUL4`, with the lock as one more byte (0 not known, 1 off,
+2 on), **only if a thermostat is in it**; else it stays `DUL3`. `DUL1` to `DUL3` are read. An older
+`dect-stubd` cannot read `DUL4`; going back needs a copy of the old file.
 
 **The target:** `ule-target id=N temp=215`, in 0.1 °C like all temperatures here, 80 to 280 in
 steps of 5, else `bad-temp`. Only to a device known as a thermostat, only on this command.
@@ -456,21 +471,6 @@ raw data, also with `ulequiet`. A `0x90` that wants an answer is not answered ye
 says so. That D4 is percent and not a voltage is *assumed*.
 
 Bench card: [bench-7590ax-ule-thermo301.md](journals/bench-7590ax-ule-thermo301.md).
-**Next, proposed and not built** (after [CR 7590AX/A-0034 §6, §7, A-0035]):
-1. *One record per job*, the next after the confirmation, as at the stock base: `0x07`, `0x03`,
-   then the queries. Now two records share a job.
-2. *Step 2 by itself, without undoing a key lock.* The queries go out first. Only if that for
-   `0x92` is confirmed and no `0x90` or `0x92` follows within 10 s does step 2 go out, with the
-   lock last reported, or off for a device that has reported none; both values are the stock
-   base's. It sends step 2 each time; asking first is ours, as the lock may have been changed
-   at the device while the base was off. A query for `0x90` is not known.
-3. *No repeats when it locates again soon.* What was confirmed less than 10 minutes ago is not
-   sent again; the time only if it asks. This is ours, for the battery: the stock base starts
-   over unless the last time was about 1 s ago.
-4. *Its kind and its lock are stored*, the lock as at the stock base. The device file then holds
-   kind 3, which `dect-stubd` from `c0e03c1` on reads and an older one refuses. The lock needs a
-   place beside it.
-
 Home Assistant and LuCI follow once the values are confirmed on the device.
 
 ## Not planned
