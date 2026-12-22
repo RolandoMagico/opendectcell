@@ -624,6 +624,7 @@ struct stubd {
 		uint64_t want_until;
 		struct ule_fritz_thermo th;
 		unsigned sleep_min;	/* its sleep time, 0: not said */
+		uint8_t  fw_major, fw_minor;	/* both 0: not said */
 		int      start_due;	/* a thermostat gets its start records */
 		uint64_t th_seen;	/* its last 0x90 or 0x92, or 0 */
 		uint64_t asked;		/* its query was confirmed then, or 0 */

@@ -129,11 +129,12 @@ int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r)
 	const uint8_t *d = r->data;
 
 	if (r->type == ULE_FRITZ_RTEMP && r->len >= 3u) {
-		t->known &= ~(ULE_FRITZ_HAS_ROOM | ULE_FRITZ_HAS_TARGET);
+		t->known &= ULE_FRITZ_HAS_LOCK | ULE_FRITZ_HAS_CHARGE |
+			    ULE_FRITZ_HAS_VALVE;
 		if (d[1] < ULE_FRITZ_T_OFF) {
 			t->temp = (int16_t)(5 * d[1]);
 			/* the offset, its sign inverted */
-			if (r->len >= 6u && d[5] != 0x80u)
+			if (r->len >= 6u && d[5] != ULE_FRITZ_NONE)
 				t->temp = (int16_t)(t->temp -
 						    5 * (int8_t)d[5]);
 			t->known |= ULE_FRITZ_HAS_ROOM;
@@ -141,6 +142,22 @@ int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r)
 		if (d[2] != ULE_FRITZ_T_KEEP) {
 			t->target = d[2];
 			t->known |= ULE_FRITZ_HAS_TARGET;
+		}
+		if (r->len >= 5u && d[3] < ULE_FRITZ_T_OFF) {
+			t->economy = d[3];
+			t->known |= ULE_FRITZ_HAS_ECONOMY;
+		}
+		if (r->len >= 5u && d[4] < ULE_FRITZ_T_OFF) {
+			t->comfort = d[4];
+			t->known |= ULE_FRITZ_HAS_COMFORT;
+		}
+		if (r->len >= 8u && d[6] != ULE_FRITZ_NONE) {
+			t->window = d[6];
+			t->known |= ULE_FRITZ_HAS_WINDOW;
+		}
+		if (r->len >= 8u && d[7] != ULE_FRITZ_NONE) {
+			t->window_min = d[7];
+			t->known |= ULE_FRITZ_HAS_WMIN;
 		}
 		t->changed = r->len >= 12u ? be32(d + 8) : 0;
 		return 1;
@@ -165,6 +182,15 @@ int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r)
 		return 1;
 	}
 	return 0;
+}
+
+int ule_fritz_firmware(const struct ule_rec *r, uint8_t *major, uint8_t *minor)
+{
+	if (r->type != ULE_FRITZ_FIRMWARE || r->len < 2u || r->data[0] > 99u)
+		return 0;
+	*minor = r->data[0];
+	*major = r->data[1];
+	return 1;
 }
 
 int ule_fritz_is_radiator(const struct ule_rec *r)

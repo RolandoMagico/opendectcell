@@ -141,6 +141,52 @@ static void ctl_add_id(struct dect_ctl_out *o, unsigned number)
 	dect_ctl_add(o, "id", id);
 }
 
+/*
+ * What of device i seldom changes: a line of its own, as a line holds 16 values
+ * (docs/ule-layer.md). Not sent if nothing of it is known.
+ */
+static void ctl_ule_info(struct stubd *s, int c, unsigned i)
+{
+	const struct ule_state *st = &s->ule_state[i];
+	const struct ule_fritz_thermo *th = &st->th;
+	const uint8_t kind = s->ule_tab.dev[i].kind;
+	struct dect_ctl_out o;
+	char num[16];
+	int any = 0;
+
+	dect_ctl_begin(&o, "ule-info");
+	ctl_add_id(&o, s->ule_tab.dev[i].number);
+	if (kind == ULE_KIND_PLUG && st->rule != RULE_UNKNOWN) {
+		any = 1;
+		dect_ctl_add_uint(&o, "standby", st->rule == RULE_SET);
+		if (st->rule == RULE_SET) {
+			dect_ctl_add_uint(&o, "standby_power", st->rule_power);
+			dect_ctl_add_uint(&o, "standby_s", st->rule_s);
+		}
+	} else if (kind == ULE_KIND_THERMO) {
+		if (th->known & ULE_FRITZ_HAS_ECONOMY)
+			dect_ctl_add_uint(&o, "economy", 5u * th->economy);
+		if (th->known & ULE_FRITZ_HAS_COMFORT)
+			dect_ctl_add_uint(&o, "comfort", 5u * th->comfort);
+		if (th->known & ULE_FRITZ_HAS_WINDOW)
+			dect_ctl_add_uint(&o, "window", th->window);
+		if (th->known & ULE_FRITZ_HAS_WMIN)
+			dect_ctl_add_uint(&o, "window_min", th->window_min);
+		if (st->fw_major || st->fw_minor) {
+			snprintf(num, sizeof(num), "%u.%02u", st->fw_major,
+				 st->fw_minor);
+			dect_ctl_add(&o, "firmware", num);
+		}
+		any = (th->known & (ULE_FRITZ_HAS_ECONOMY |
+				    ULE_FRITZ_HAS_COMFORT |
+				    ULE_FRITZ_HAS_WINDOW |
+				    ULE_FRITZ_HAS_WMIN)) ||
+		      st->fw_major || st->fw_minor;
+	}
+	if (any)
+		ctl_ule_to(s, c, &o);
+}
+
 /* Device i's last readings. */
 void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now)
 {
@@ -152,6 +198,7 @@ void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now)
 	char num[16];
 	unsigned k;
 
+	ctl_ule_info(s, c, i);
 	dect_ctl_begin(&o, "ule");
 	dect_ctl_add_uint(&o, "device", i + 1u);
 	ctl_add_id(&o, s->ule_tab.dev[i].number);
@@ -175,6 +222,8 @@ void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now)
 			dect_ctl_add_uint(&o, "open", st->v.open);
 		if (st->v.known & ULE_FRITZ_HAS_BATTERY)
 			dect_ctl_add_uint(&o, "battery", st->v.battery);
+		if (st->sleep_min)
+			dect_ctl_add_uint(&o, "sleep", st->sleep_min);
 	} else if (kind == ULE_KIND_THERMO) {
 		if (st->th.known & ULE_FRITZ_HAS_ROOM) {
 			snprintf(num, sizeof(num), "%d", st->th.temp);

@@ -211,12 +211,18 @@ static void test_thermo(void)
 	uint8_t st[10] = { 0, 0x02, 0, 0, 70 };
 	struct ule_rec r = { 12, ULE_FRITZ_RTEMP, 0, d };
 	struct ule_rec q = { 10, ULE_FRITZ_RSTATE, 0, st };
-	uint8_t v[ULE_FRITZ_VERSION_LEN];
+	uint8_t v[ULE_FRITZ_VERSION_LEN], major = 0, minor = 0;
 	struct dect_time now;
 
 	memset(&t, 0, sizeof(t));
 	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
-	CHECK_EQ(t.known, ULE_FRITZ_HAS_ROOM | ULE_FRITZ_HAS_TARGET);
+	CHECK_EQ(t.known, ULE_FRITZ_HAS_ROOM | ULE_FRITZ_HAS_TARGET |
+		 ULE_FRITZ_HAS_ECONOMY | ULE_FRITZ_HAS_COMFORT |
+		 ULE_FRITZ_HAS_WINDOW | ULE_FRITZ_HAS_WMIN);
+	CHECK_EQ(t.economy, 0x20u);
+	CHECK_EQ(t.comfort, 0x2Au);
+	CHECK_EQ(t.window, 8u);
+	CHECK_EQ(t.window_min, 10u);
 	CHECK_EQ(t.temp, 215);
 	CHECK_EQ(t.target, 0x24u);
 	d[5] = 0xFE;			/* sign inverted: +1 degree */
@@ -225,6 +231,8 @@ static void test_thermo(void)
 	r.len = 5;			/* no offset in it */
 	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
 	CHECK_EQ(t.temp, 215);
+	CHECK_EQ(t.known, ULE_FRITZ_HAS_ROOM | ULE_FRITZ_HAS_TARGET |
+		 ULE_FRITZ_HAS_ECONOMY | ULE_FRITZ_HAS_COMFORT);
 	r.len = 12;
 	d[5] = 0x80;
 	d[2] = ULE_FRITZ_T_OFF;
@@ -233,6 +241,8 @@ static void test_thermo(void)
 	CHECK_EQ(t.target, ULE_FRITZ_T_OFF);
 	d[1] = 0xFD;			/* neither */
 	d[2] = 0xFF;
+	d[3] = d[4] = 0xFF;
+	d[6] = d[7] = 0x80;
 	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
 	CHECK_EQ(t.known, 0u);
 	r.len = 2;
@@ -277,6 +287,20 @@ static void test_thermo(void)
 	q.len = 15;
 	v[6] = 0x80;
 	CHECK_EQ(ule_fritz_is_radiator(&q), 0);
+
+	/* 5.35 [CR 7590AX/A-0040 §3] */
+	memcpy(v, "\x23\x05", 2);
+	q.type = ULE_FRITZ_FIRMWARE;
+	q.len = 2;
+	CHECK_EQ(ule_fritz_firmware(&q, &major, &minor), 1);
+	CHECK_EQ(major, 5u);
+	CHECK_EQ(minor, 35u);
+	v[0] = 100;
+	CHECK_EQ(ule_fritz_firmware(&q, &major, &minor), 0);
+	v[0] = 1;
+	q.len = 1;
+	CHECK_EQ(ule_fritz_firmware(&q, &major, &minor), 0);
+	CHECK_EQ(minor, 35u);
 
 	/* what the device itself wrote for this minute and second
 	 * [CR 7590AX/A-0034 §7] */

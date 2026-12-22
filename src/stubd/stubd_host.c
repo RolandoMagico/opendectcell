@@ -1323,6 +1323,8 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 			st->sleep_min = (unsigned)(r.data[0] << 8 | r.data[1]);
 			continue;
 		}
+		if (ule_fritz_firmware(&r, &st->fw_major, &st->fw_minor))
+			continue;
 		if ((!kind || kind == ULE_KIND_THERMO) &&
 		    ule_fritz_thermo(&st->th, &r)) {
 			kind = ULE_KIND_THERMO;

@@ -155,6 +155,20 @@ static void state_ule(const struct stubd *s, FILE *f, uint64_t now)
 					th->fault);
 			if (th->known & ULE_FRITZ_HAS_VALVE)
 				fprintf(f, ",\"valve\":%u", th->valve);
+			if (th->known & ULE_FRITZ_HAS_ECONOMY)
+				fprintf(f, ",\"economy\":%u",
+					5u * th->economy);
+			if (th->known & ULE_FRITZ_HAS_COMFORT)
+				fprintf(f, ",\"comfort\":%u",
+					5u * th->comfort);
+			if (th->known & ULE_FRITZ_HAS_WINDOW)
+				fprintf(f, ",\"window\":%u", th->window);
+			if (th->known & ULE_FRITZ_HAS_WMIN)
+				fprintf(f, ",\"window_min\":%u",
+					th->window_min);
+			if (st->fw_major || st->fw_minor)
+				fprintf(f, ",\"firmware\":\"%u.%02u\"",
+					st->fw_major, st->fw_minor);
 			if (s->ule_tx[i].q.order)
 				fprintf(f, ",\"order\":\"%s\"",
 					s->ule_tx[i].q.order);

@@ -35,6 +35,7 @@
 #define ULE_FRITZ_ASK_MAX	24u
 /* A radiator controller (docs/ule-stub-mails.md §22). */
 #define ULE_FRITZ_SLEEP		0x0004u	/* D0-D1: its sleep time, minutes */
+#define ULE_FRITZ_FIRMWARE	0x0006u	/* D0 minor, D1 major (assumed) */
 #define ULE_FRITZ_VERSION	0x0007u
 #define ULE_FRITZ_VERSION_LEN	15u
 #define ULE_FRITZ_FN_RADIATOR	0x40u	/* D3-D6, function bits */
@@ -42,7 +43,7 @@
 #define ULE_FRITZ_RSTATE_LEN	10u
 #define ULE_FRITZ_RTEMP		0x0092u	/* temperatures, unit 0.5 degrees C */
 #define ULE_FRITZ_RTEMP_LEN	12u
-#define ULE_FRITZ_T_OFF		0xFDu
+#define ULE_FRITZ_T_OFF		0xFDu	/* from here on no temperature */
 #define ULE_FRITZ_T_ON		0xFEu
 #define ULE_FRITZ_T_KEEP	0xFFu	/* to the device; from it: no value */
 #define ULE_FRITZ_TIME_OFF_S	120	/* a clock this much off gets set */
@@ -99,7 +100,12 @@ int ule_fritz_standby(const struct ule_rec *r, uint32_t *power, uint32_t *s);
 #define ULE_FRITZ_HAS_LOCK	0x04u	/* lock, low, confirm and fault */
 #define ULE_FRITZ_HAS_CHARGE	0x08u
 #define ULE_FRITZ_HAS_VALVE	0x10u
+#define ULE_FRITZ_HAS_ECONOMY	0x20u
+#define ULE_FRITZ_HAS_COMFORT	0x40u
+#define ULE_FRITZ_HAS_WINDOW	0x80u
+#define ULE_FRITZ_HAS_WMIN	0x100u
 #define ULE_FRITZ_VALVE_MAX	100u	/* above it: no position */
+#define ULE_FRITZ_NONE		0x80u	/* no offset, no window value */
 
 struct ule_fritz_thermo {
 	unsigned known;		/* those above */
@@ -111,11 +117,17 @@ struct ule_fritz_thermo {
 	uint8_t  battery;	/* percent (assumed: not a voltage) */
 	uint8_t  fault;		/* of its valve drive, 0 none; known with lock */
 	uint8_t  valve;		/* 0 closed, percent (assumed) */
+	uint8_t  economy, comfort;	/* 0.5 degrees C */
+	uint8_t  window;	/* open-window detection: sensitivity */
+	uint8_t  window_min;	/* ... minutes (assumed) */
 	uint32_t changed;	/* when the target was, as ule_fritz_local_s(); 0 not said */
 };
 
 /* 1 if r is a radiator controller's record, taken into t; else 0. */
 int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r);
+
+/* 1 if r is a firmware version; then *major and *minor. */
+int ule_fritz_firmware(const struct ule_rec *r, uint8_t *major, uint8_t *minor);
 
 /* 1 if r is an interface version that names a radiator controller. */
 int ule_fritz_is_radiator(const struct ule_rec *r);

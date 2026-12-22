@@ -32,8 +32,10 @@ chip 0152 00 01 02 00 40 00 00 00 14 00 23 00 00 00 01 d0 00 00 01 7d 00 03 86 9
 ev ule device=1 id=0010 kind=plug seen=0 switch=off power=464 current=381 voltage=231062 energy=854306 factor=532
 # it has no standby rule, so it is not asked for one
 chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 standby=0
 ev ule device=1 id=0010 kind=plug seen=0 switch=off power=464 current=381 voltage=231062 energy=854306 factor=532
 chip 0152 00 01 04 00 20 00 00 00 00 e6 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 standby=0
 ev ule device=1 id=0010 kind=plug seen=0 switch=off power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
 chip 0152 00 01 07 00 11 00 00 80 00 00 00 00 01 02 00 02 00 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 11
 ev ule device=2 id=0011 kind=contact seen=0 open=1 battery=90
@@ -50,10 +52,12 @@ ev ok verb=ule-switch job=1
 mail 015c 00 01 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 mail 0300 0a 00 10
 chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 standby=0
 ev ule device=1 id=0010 kind=plug seen=0 switch=off power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
 chip 015d 00 00 01 00 00 00 10
 ev ule-job id=0010 job=1 result=confirmed
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 standby=0
 ev ule device=1 id=0010 kind=plug seen=0 switch=on power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
 # not confirmed: woken again after 3 and 7 s, dropped after 20 s
 ctl ule-switch id=0010 state=off
@@ -77,6 +81,7 @@ ctl ule-switch device=1 state=off page=0
 ev ok verb=ule-switch job=3
 mail 015c 00 03 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 standby=0
 ev ule device=1 id=0010 kind=plug seen=0 switch=on power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
 tick 8000
 tick 13000
@@ -88,6 +93,7 @@ ev ok verb=ule-switch job=4
 mail 015c 00 04 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 mail 0300 0a 00 10
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 standby=0
 ev ule device=1 id=0010 kind=plug seen=0 switch=on power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
 chip 015d 00 04 04 00 00 00 10
 ev ule-job id=0010 job=4 result=retry
@@ -98,6 +104,7 @@ mail 015c 00 05 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 0
 mail 0300 0a 00 10
 mail 0300 0a 00 10
 ctl ule-watch
+ev ule-info id=0010 standby=0
 ev ule device=1 id=0010 kind=plug seen=5 switch=on power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
 ev ule device=2 id=0011 kind=contact seen=46 open=1 battery=90
 ev ok verb=ule-watch devices=2
