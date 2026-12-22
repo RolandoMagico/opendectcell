@@ -216,6 +216,10 @@ is open. So is whether the three devices use DSAA or DSAA2.
 
   What each field means to the STUB is *assumed* (the MAC cipher key).
 
+  **This is not the normal case** [CR 7590AX/A-0020 §0]: the host fills the
+  mail so only where it listens in on another device's messages. At a
+  location registration at its own base it is as in §17.
+
 ## 10. Confirming it, and what is open
 
 **Confirming the assumed fields** needs one device registered at the own base
@@ -415,8 +419,14 @@ nonce:
 9 bits. Each packet counts one; a message is encrypted with the counter of its
 **first** packet. If a sequence number does not fit, the host moves to the
 nearest counter that does. After a wrong MIC it drops the message and puts the
-counter back; after some of them in a row (3, *assumed*) it wants a reset. A
-successful authentication sets both counters to 0.
+counter back. A successful authentication sets both counters to 0.
+
+**Wrong MICs** [CR 7590AX/A-0020 §6]: after a start or a location registration
+the host lets 3 wrong messages pass; from the first right one on, every wrong
+one triggers a reset. For a vendor-format device that is **`0x015E`** with the
+PMID, **P3 = `0x20`** and the device number (P6-P7), and nothing else. What the
+STUB then sends is open; *assumed*: it makes the device locate again, which
+gives a new key and counters from 0.
 
 ## 17. The key: authentication at each location registration
 
@@ -424,11 +434,19 @@ From [CR 7590AX/A-0019 §C], *analysed*. The data's 16-byte key serves both
 directions. It is not the UAK: it comes from the authentication of the device
 when it locates, and is new each time.
 
-1. PT → FT: LOCATE-REQUEST of a known device.
+1. PT → FT: LOCATE-REQUEST of a known device. The host authenticates it if the
+   message came on link number 0, *assumed* the normal case for a ULE device;
+   on others it accepts at once [CR 7590AX/A-0020 §0].
 2. FT → PT: **AUTHENTICATION-REQUEST** with AUTH-TYPE `02 18 18` (DSAA2; UAK
    number 8; store the cipher key as number 8), RAND (8 bytes, RAND_F) and RS
-   (16 bytes). For some capabilities AUTH-TYPE is `02 18 58` and a 16-bit
-   index, little-endian; whether the Energy 200 gets that is open.
+   (16 bytes). AUTH-TYPE is `02 18 58` and a 16-bit index, little-endian, if
+   both hold [CR 7590AX/A-0020 §5]:
+   - `0xF602` has P12 bit 5 set (it is on the 7590 AX v2);
+   - in the device's TERMINAL-CAPABILITY (`0x63`), after the first octet group
+     (it ends with bit 7 set), the 7th octet has bit 4 set. Whether the Energy
+     200 sends that is open.
+
+   The index counts up with each such authentication, from 1 to `0xFEFF`.
 3. PT → FT: AUTHENTICATION-REPLY with RAND (RAND_P) and RES.
 4. The check and the key:
    - KS = E_UAK(E_UAK(RS));
@@ -436,6 +454,24 @@ when it locates, and is new each time.
    - **key = E_KS(T with bit 0 of its last byte inverted)**.
 5. FT → PT: LOCATE-ACCEPT (§15).
 
-Then the host sends `0x0208` (§9) with the first 8 bytes of the key. What the
-other fields hold for a ULE device, and whether the STUB needs the mail, is
-open (Q-0015): the Energy 200's data came in without it.
+**`0x0208`** goes to the STUB after the check of RES and **before**
+LOCATE-ACCEPT [CR 7590AX/A-0020 §1-3]:
+
+| Bytes | Content |
+|---|---|
+| P0 | link number (with an index: the device's place in the host + 1) |
+| P1-P8 | the first 8 bytes of the key |
+| P9-P23 | all `0`: no RES, no RAND, no PMID |
+| P24-P27 | `FF FF` and the base's PIN (2 bytes), so the base's AC |
+| P28-P30 | only with an index: `0x40`, then the index, big-endian |
+
+It is *assumed* to be the key for ciphering the link itself (MAC), not needed
+for ULE data: the host encrypts those, with all 16 bytes. Data from the device
+arrived without it (*observed*); for sending nothing is observed yet.
+
+**A failed authentication** [CR 7590AX/A-0020 §4]: a wrong or missing RES, a
+missing RAND, AUTHENTICATION-REJECT and 10 s of silence all end in
+LOCATE-REJECT with cause `0x10`; the link is then held as in §15. In some
+cases the host also prepares to deregister the device (the condition looks
+accidental). A second LOCATE-REQUEST during the authentication gets
+LOCATE-REJECT with cause `0x30`.

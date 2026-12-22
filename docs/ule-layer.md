@@ -177,11 +177,14 @@ answer is on its way `ops->ule_located()` lets the host send `0x015F`.
 **A device proves its UAK each time it locates** [CR 7590AX/A-0019 §C]:
 `dect_mm` sends AUTHENTICATION-REQUEST with DSAA2 and answers LOCATE-ACCEPT
 only after the right RES. A wrong one, a reject or 10 s of silence gets
-LOCATE-REJECT with cause `0x10`, as with a handset (what the stock base sends
-there is not known). The key of the device's data comes out of this step and
+LOCATE-REJECT with cause `0x10`, as at the stock base [CR 7590AX/A-0020 §4];
+we never deregister a device for it. A repeated LOCATE-REQUEST meanwhile is
+ignored, as a handset's, where the stock base rejects it. The key of the device's data comes out of this step and
 goes to the host with `ops->ule_located()`. We always send the 3-byte
 AUTH-TYPE `02 18 18`, not the variant with an index. We do not send `0x0208`:
-its other fields are open for ULE (Q-0015), and data arrives without it.
+it is *assumed* to be the key of the link's own cipher, which we do not start,
+and data arrives without it [CR 7590AX/A-0020 §3]. To be looked at again if
+sending does not work.
 
 **The data's encryption** is `src/stubd/ule_sec.[ch]`: packets, reassembly,
 AES-128-CCM, the receive counter (ule-stub-mails.md §16). It is the layer's
@@ -193,6 +196,10 @@ right MIC is logged as its records.
 - Key and counters are kept in RAM only. After a restart of the daemon the
   device has to locate before its data can be read; the Energy 200 did so by
   itself within seconds.
+- After wrong MICs we only log. The stock host resets the device with `0x015E`,
+  P3 = `0x20` [CR 7590AX/A-0020 §6]. That waits until the decryption is
+  confirmed on real data; before, a mistake of ours would reset the device
+  at every message.
 - Sending is not built yet (U5).
 
 **`-a uledump=PATH`** is a bench aid: it appends the keys, what they were
