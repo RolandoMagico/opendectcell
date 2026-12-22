@@ -290,16 +290,53 @@ again [CR 7590AX/A-0024 §3]. We do neither yet: no `0x015E`, no second try.
 The device asks again by itself. What to build is decided after the bench has
 shown which statuses really come.
 
-**Only devices without encryption so far** (DSAA). For the Energy 200 the
-message must be encrypted, with a send counter; its question is logged and
-left unanswered until that is built.
-
 **State (2026-12-22):** on the radio, the Control 350 got its answers, both
 confirmed with status `0x00` within a second, and asks no more
 ([bench-7590ax-ule-time.md](journals/bench-7590ax-ule-time.md)
 [CR 7590AX/A-0025]). It also reports on after a restart of the base. No other
 status has been seen, so `0x015E` and a second try stay unbuilt. Next:
 encrypted sending for the Energy 200, then queries and switching.
+
+## Encrypted sending, queries and switching (U5, second part)
+
+**Decision** (maintainer, 2026-12-22): built for the FRITZ! Energy plugs, which
+register with DSAA2. Same option, `-a ulesend`.
+
+**Encryption** (`ule_sec_tx()`, ule-stub-mails.md §16 [CR 7590AX/A-0019 §B]):
+the receive side turned round, with direction byte `0x07` and a send counter
+of its own, 0 after each location registration.
+- One message is one packet: at most 32 bytes of records and the 4-byte MIC.
+  Nothing we send is longer.
+- **A counter value is used once**, also if the mail could not be sent or was
+  not delivered. A second message under the same counter would give away both
+  plain texts. That the device follows a gap forwards is *assumed*, as the
+  stock host does it in the other direction.
+- The key lives in RAM only. After a restart of the daemon nothing can be sent
+  until the device has located again.
+- **A new key with a job still open:** the chip then holds a message that the
+  device can no longer decrypt. We drop it with `0x015E`, P3 `0x08`, before
+  the `0x015F` (order *assumed*, Q-0018).
+
+**Commands** on the control socket (bridge-interface.md §2.2), so also with
+`dect-stubd --ctl`:
+
+| Command | Record sent |
+|---|---|
+| `ule-query device=N` | `0x40`: `01 02`, "send me your switch state" |
+| `ule-switch device=N state=on` or `off` | `0x40`: `02 01` or `02 00` |
+
+- N is the number in the log's `ule: device N`.
+- `page=1` also sends `0x0300`, which wakes a sleeping device. Whether a plug
+  needs it is open (Q-0018); without it the job may wait until the device
+  reports, up to about 2 minutes.
+- **`ule-switch` only goes to a device that has reported a switch state since
+  the daemon started.** So a wrong number never sends a switch command to a
+  contact or a radiator controller. `ule-query` brings the report forward.
+- `ok … job=J` means that the chip has the job. Whether it arrived says the
+  log (`job J confirmed`), whether it switched says the device's next report
+  (`device N: switch on`).
+- No second try. A command that comes late can switch late; so it is not
+  repeated behind the user's back.
 
 ## Not planned
 

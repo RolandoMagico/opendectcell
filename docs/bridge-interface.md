@@ -72,6 +72,8 @@ handsets ~~ air ~~ chip ── dect-stubd ──(control socket)── baresip +
 | `calllog kind=missed number=0301234 name=Anna legs=1:1,2:2` | a SIP call to or from an account ended (incoming) or was placed (outgoing); kind `missed`, `accepted` or `outgoing`; `legs`, every handset that has the account as a line and which of its lines | an entry in the call lists (TS 102 527-3 §7.4.10.5.3-5, `dect_calls.h`), the Contact List's name before the network's; for a missed call the missed call notification (§7.4.1.3) to those handsets: at once on a link, else by a page |
 | `deregister hs=3` | the LuCI page | `dereg_begin()` (replaces SIGUSR2 + file) |
 | `register-window seconds=120 profile=gigaset-a540` | the LuCI page | `reg_window()` (replaces SIGUSR1); `profile=`, optional, is the model picked before registering: the handset that enrols in this window gets it as `<store>.profile` (`reg_profile_apply()`) |
+| `ule-query device=2` | a script, `--ctl` | asks a ULE device for its switch state (`-a ulesend`, [ule-layer.md](ule-layer.md)); answer `ok … job=J` |
+| `ule-switch device=2 state=on` (or `off`) | a script, `--ctl` | switches a ULE plug; `page=1`, optional for both, also wakes the device |
 
 Up to three calls (the chip's audio channels) run at once, each with
 its own `call` id. A Part 3 handset (call status) also runs parallel
@@ -90,7 +92,11 @@ conference are refused with "control code not supported".
 Every command is answered on the same connection: `ok verb=deregister hs=3`,
 `ok verb=register-window seconds=120`, or `error verb=X reason=R` with R one
 of `unknown`, `malformed`, `bad-hs`, `no-handset`, `bad-seconds`,
-`bad-profile` (no such file in the profile directory), `not-ready`. A second client gets `error reason=busy` and is closed.
+`bad-profile` (no such file in the profile directory), `not-ready`. The `ule-`
+commands add `disabled` (no `-a ulesend`), `bad-device`, `bad-state`,
+`no-switch` (it has reported no switch state yet), `no-key` (it has not located
+since the start), `waiting` (its last job is still open), `queue-full` and
+`not-sent`. A second client gets `error reason=busy` and is closed.
 `register-window` without `seconds` uses `regwindow=` (120 s).
 
 `dect-stubd --ctl LINE...` is a client for scripts and the bench (the box
