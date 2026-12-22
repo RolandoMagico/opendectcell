@@ -59,6 +59,21 @@ has them (unless it was renamed there); only the needed services restart.
 Pull the socket for a minute and put it back. Over 20 minutes the temperature changes
 or is confirmed about every 5 to 7 minutes, without anything pressed.
 
+## L.7: after A-0030
+
+- Status > DECT lists both devices with names and values.
+- After a restart of the box *Connection* names no time until NTP has set the clock,
+  then the right one; `last_report` in Home Assistant likewise.
+- What the socket has stored, one after the other, only with the maintainer's
+  agreement (it transmits, it sets nothing):
+
+```
+for w in standby countdown schedules default lock; do
+	dect-stubd --ctl "ule-query id=0012 what=$w"; sleep 5
+done
+logread | grep "record 0x"
+```
+
 ## Send back
 
 Pass or fail per step, the browser's console errors, and what reads badly or is
