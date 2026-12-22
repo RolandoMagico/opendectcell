@@ -15,7 +15,7 @@ FW7520  := work/7520/rootfs/lib/firmware
 export OPENDECTCELL_STUB_HEX ?= $(FW7520)/dectfw_secondlevel_441.hex
 export OPENDECTCELL_FL_HEX   ?= $(FW7520)/dectfw_firstlevel_441_slow.hex
 
-TESTS := $(BUILD)/test_fwimage $(BUILD)/test_mail $(BUILD)/test_session $(BUILD)/test_audio $(BUILD)/test_cs $(BUILD)/test_lc $(BUILD)/test_lapc $(BUILD)/test_nwk $(BUILD)/test_dsaa $(BUILD)/test_dsaa2 $(BUILD)/test_mm $(BUILD)/test_cc $(BUILD)/test_iwu $(BUILD)/test_g722 $(BUILD)/test_clip $(BUILD)/test_callinfo $(BUILD)/test_time $(BUILD)/test_link $(BUILD)/test_diag $(BUILD)/test_profile $(BUILD)/test_ctl $(BUILD)/test_ssc_align $(BUILD)/test_ule $(BUILD)/test_cell $(BUILD)/test_trace $(BUILD)/test_contacts $(BUILD)/test_calls $(BUILD)/test_stubd $(BUILD)/test_stubd_cell $(BUILD)/test_base $(BUILD)/test_peers
+TESTS := $(BUILD)/test_fwimage $(BUILD)/test_mail $(BUILD)/test_session $(BUILD)/test_audio $(BUILD)/test_cs $(BUILD)/test_lc $(BUILD)/test_lapc $(BUILD)/test_nwk $(BUILD)/test_dsaa $(BUILD)/test_dsaa2 $(BUILD)/test_mm $(BUILD)/test_cc $(BUILD)/test_iwu $(BUILD)/test_g722 $(BUILD)/test_clip $(BUILD)/test_callinfo $(BUILD)/test_time $(BUILD)/test_link $(BUILD)/test_diag $(BUILD)/test_profile $(BUILD)/test_ctl $(BUILD)/test_ssc_align $(BUILD)/test_ule $(BUILD)/test_cell $(BUILD)/test_trace $(BUILD)/test_contacts $(BUILD)/test_calls $(BUILD)/test_stubd $(BUILD)/test_stubd_cell $(BUILD)/test_base $(BUILD)/test_peers $(BUILD)/test_mqtt
 FWLOAD_SRC := src/fwload/dect-fwload.c src/fwload/loader.c src/fwload/fwimage.c
 
 # Cross build for the 7520 with the OpenWrt SDK (the release of tools/release/OPENWRT_VERSION, ipq40xx/generic).
@@ -38,7 +38,7 @@ STUBD_SRC := $(STUBD_C) src/stubd/ssc_align.c src/stubd/ule_mail.c src/stubd/ule
 	src/libopendectcell/dect_cell.c src/libopendectcell/dect_base.c
 STUBD_INC := -Ikernel/include/uapi -Isrc/libopendectcell
 
-.PHONY: all check check-cell cross clean baresip-mod dect-cell
+.PHONY: all check check-cell check-mqtt cross clean baresip-mod dect-cell dect-mqtt
 all: $(TESTS) $(BUILD)/dect-fwload $(BUILD)/dect-pcmcap $(BUILD)/dect-stubd $(BUILD)/dect-maildump
 
 $(BUILD)/dect-fwload: $(FWLOAD_SRC) src/fwload/loader.h src/fwload/fwimage.h
@@ -225,6 +225,26 @@ baresip-mod: src/baresip/opendectcell.c src/libopendectcell/dect_ctl.c src/libop
 	STAGING_DIR=$(dir $(TCBIN))/.. $(XCC) -std=gnu11 -Os -Wall -Wextra -Werror -fPIC -shared \
 		-DHAVE_INTTYPES_H -I$(RE_SRC)/include -I$(BARESIP_SRC)/include -Isrc/libopendectcell \
 		-o $(BUILD)/opendectcell.so src/baresip/opendectcell.c src/baresip/peers.c src/libopendectcell/dect_ctl.c
+
+# dect-mqtt, the ULE devices for Home Assistant (docs/home-assistant.md): needs
+# libmosquitto. Its translation is tested without (test_mqtt); check-mqtt runs
+# it against a mosquitto broker.
+MQTT_SRC := src/mqtt/dect-mqtt.c src/mqtt/ule_ha.c src/mqtt/mqtt_conf.c src/libopendectcell/dect_ctl.c
+MQTT_H   := src/mqtt/ule_ha.h src/mqtt/mqtt_conf.h src/libopendectcell/dect_ctl.h
+dect-mqtt: $(BUILD)/dect-mqtt
+$(BUILD)/dect-mqtt: $(MQTT_SRC) $(MQTT_H)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(DEFS) -Isrc/libopendectcell $(LDFLAGS) -o $@ $(MQTT_SRC) -lmosquitto
+
+$(BUILD)/test_mqtt: tests/test_mqtt.c src/mqtt/ule_ha.c src/mqtt/mqtt_conf.c src/libopendectcell/dect_ctl.c $(MQTT_H) tests/check.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(SAN) -Isrc/libopendectcell -Isrc/mqtt -DBUILD_DIR='"$(BUILD)"' -o $@ tests/test_mqtt.c src/mqtt/ule_ha.c src/mqtt/mqtt_conf.c src/libopendectcell/dect_ctl.c
+
+check-mqtt: $(BUILD)/dect-mqtt-test
+	python3 -I tests/test_mqtt_broker.py $(BUILD)/dect-mqtt-test
+$(BUILD)/dect-mqtt-test: $(MQTT_SRC) $(MQTT_H)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(SAN) $(DEFS) -Isrc/libopendectcell -o $@ $(MQTT_SRC) -lmosquitto
 
 # dect-cell, the link to an openDECTcell controller: needs mbedTLS 3.6, e.g. for
 # the 7412 with the OpenWrt SDK (MBEDTLS = its staging_dir/target-*/usr):

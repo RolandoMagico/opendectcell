@@ -1,0 +1,386 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * dect-mqtt's translation (src/mqtt/ule_ha.c) and its settings, without a
+ * broker: what goes out is noted in out[] and compared.
+ */
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "check.h"
+#include "mqtt_conf.h"
+#include "ule_ha.h"
+
+#define T0	1000000u
+#define EPOCH	1782122400	/* 2026-06-22 10:00:00 UTC */
+
+static struct ha h;
+static char out[64][HA_PAYLOAD_MAX + 128];
+static unsigned n_out;
+
+static void add(const char *a, const char *b, const char *c)
+{
+	if (n_out < 64u)
+		snprintf(out[n_out++], sizeof(out[0]), "%s%s%s", a, b, c);
+}
+
+static void t_publish(void *ctx, const char *topic, const char *payload,
+		      int retain)
+{
+	char head[HA_TOPIC_MAX + 8];
+
+	(void)ctx;
+	snprintf(head, sizeof(head), "%s %s ", retain ? "R" : "-", topic);
+	add(head, payload, "");
+}
+
+static void t_ctl(void *ctx, const char *line)
+{
+	(void)ctx;
+	add("ctl ", line, "");
+}
+
+static void t_log(void *ctx, const char *text)
+{
+	(void)ctx;
+	(void)text;
+}
+
+/* The next output is w (up to its end, or to '*'). */
+static unsigned at;
+
+static void expect_(const char *w, int line)
+{
+	const char *star = strchr(w, '*');
+	const char *got = at < n_out ? out[at] : "(nothing)";
+
+	at++;
+	check_count++;
+	if (star ? strncmp(got, w, (size_t)(star - w)) : strcmp(got, w)) {
+		check_failures++;
+		fprintf(stderr, "test_mqtt.c:%d:\n  want %s\n  got  %s\n",
+			line, w, got);
+	}
+}
+#define EXPECT(w)	expect_(w, __LINE__)
+#define EXPECT_END()	do { CHECK_EQ(n_out, at); n_out = at = 0; } while (0)
+
+static void ctl(const char *line, uint64_t now)
+{
+	ha_ctl_line(&h, line, strlen(line), now, EPOCH);
+}
+
+static void msg(const char *topic, const char *payload, int retained,
+		uint64_t now)
+{
+	ha_message(&h, topic, payload, strlen(payload), retained, now);
+}
+
+#define SET	"opendectcell/ab12/0012/set"
+#define PLUG	"ule device=2 id=0012 kind=plug seen=0 switch=off power=464 " \
+		"current=381 voltage=231058 energy=854306 factor=532 temp=230"
+#define CONTACT	"ule device=1 id=0011 kind=contact seen=40 open=1 battery=100"
+
+static void start(void)
+{
+	const struct ha_ops ops = { NULL, t_publish, t_ctl, t_log };
+
+	n_out = at = 0;
+	ha_init(&h, "ab12", "1.2", &ops);
+	snprintf(ha_dev(&h, "0011")->name, HA_NAME_MAX, "Door \"A\"\\");
+	snprintf(ha_dev(&h, "0011")->dev_class, 24, "door");
+}
+
+static void test_values(void)
+{
+	start();
+	/* before dect-stubd has listed its devices the base is offline */
+	ha_mqtt_up(&h, T0);
+	EXPECT("R opendectcell/ab12/status offline");
+	EXPECT_END();
+	ctl("hello api=165 lines=1 hs=1", T0);
+	ctl("hs hs=1 state=registered name=X", T0);
+	ctl(CONTACT, T0);
+	ctl("ule device=2 id=0012 kind=plug", T0);
+	ctl("ule device=3 id=0013", T0);	/* its kind is not known */
+	EXPECT_END();
+	ctl("ok verb=ule-watch devices=3", T0);
+	EXPECT("- homeassistant/device/odc_ab12_0011/config {\"device\":{"
+	       "\"identifiers\":[\"odc_ab12_0011\"],\"name\":"
+	       "\"Door \\\"A\\\"\\\\\",\"model\":\"DECT ULE contact\"},"
+	       "\"origin\":{\"name\":\"openDECTcell\",\"sw_version\":\"1.2\"},"
+	       "\"availability_mode\":\"all\",\"availability\":["
+	       "{\"topic\":\"opendectcell/ab12/status\"},"
+	       "{\"topic\":\"opendectcell/ab12/0011/availability\"}],"
+	       "\"state_topic\":\"opendectcell/ab12/0011/state\","
+	       "\"components\":{\"open\":{\"platform\":\"binary_sensor\","
+	       "\"unique_id\":\"odc_ab12_0011_open\",\"value_template\":"
+	       "\"{{ value_json.open }}\",\"name\":null,\"device_class\":"
+	       "\"door\"},\"battery\":*");
+	EXPECT("R opendectcell/ab12/0011/state {\"open\":\"ON\",\"battery\":100,"
+	       "\"last_report\":\"2026-06-22T09:59:20+00:00\"}");
+	EXPECT("R opendectcell/ab12/0011/availability online");
+	EXPECT("- homeassistant/device/odc_ab12_0012/config *");
+	CHECK(strstr(out[at - 1u], "\"name\":\"ULE plug 0012\"") != NULL);
+	CHECK(strstr(out[at - 1u], "\"platform\":\"switch\"") != NULL);
+	CHECK(strstr(out[at - 1u], "\"command_topic\":\"" SET "\"") != NULL);
+	/* nothing known after a start: unknown, and not there */
+	EXPECT("R opendectcell/ab12/0012/state {\"switch\":null,\"power\":null,"
+	       "\"current\":null,\"voltage\":null,\"power_factor\":null,"
+	       "\"energy\":null,\"temperature\":null,\"last_report\":null}");
+	EXPECT("R opendectcell/ab12/0012/availability offline");
+	EXPECT("R opendectcell/ab12/status online");
+	EXPECT_END();
+
+	ctl(PLUG, T0);
+	EXPECT("R opendectcell/ab12/0012/state {\"switch\":\"OFF\",\"power\":4.64,"
+	       "\"current\":0.0381,\"voltage\":231.058,\"power_factor\":0.532,"
+	       "\"energy\":854.306,\"temperature\":23.0,"
+	       "\"last_report\":\"2026-06-22T10:00:00+00:00\"}");
+	EXPECT("R opendectcell/ab12/0012/availability online");
+	EXPECT_END();
+	/* just plugged in: 0 V is no reading; below 0 degrees; a leap day */
+	{
+		static const char l[] = "ule device=2 id=0012 kind=plug seen=0 "
+			"switch=on power=0 current=0 voltage=0 energy=5 "
+			"factor=0 temp=-7";
+
+		ha_ctl_line(&h, l, sizeof(l) - 1u, T0, 1835481599);
+	}
+	EXPECT("R opendectcell/ab12/0012/state {\"switch\":\"ON\",\"power\":null,"
+	       "\"current\":null,\"voltage\":null,\"power_factor\":null,"
+	       "\"energy\":0.005,\"temperature\":-0.7,"
+	       "\"last_report\":\"2028-02-29T23:59:59+00:00\"}");
+	EXPECT_END();
+
+	/* silent for 5 minutes: offline once; the contact stays */
+	ha_tick(&h, T0 + 299999u);
+	EXPECT_END();
+	ha_tick(&h, T0 + 300000u);
+	ha_tick(&h, T0 + 301000u);
+	EXPECT("R opendectcell/ab12/0012/availability offline");
+	EXPECT_END();
+	ctl(PLUG, T0 + 400000u);
+	EXPECT("R opendectcell/ab12/0012/state *");
+	EXPECT("R opendectcell/ab12/0012/availability online");
+	EXPECT_END();
+
+	/* Home Assistant starts: all again, within 5 s; not for an old birth */
+	msg("homeassistant/status", "online", 1, T0 + 400000u);
+	msg("homeassistant/status", "offline", 0, T0 + 400000u);
+	ha_tick(&h, T0 + 406000u);
+	EXPECT_END();
+	msg("homeassistant/status", "online", 0, T0 + 410000u);
+	ha_tick(&h, T0 + 415100u);
+	CHECK_EQ(n_out, 7);
+	n_out = at = 0;
+
+	/* removed: nothing of it stays */
+	ctl("ule-gone id=0012", T0 + 420000u);
+	EXPECT("R homeassistant/device/odc_ab12_0012/config ");
+	EXPECT("R opendectcell/ab12/0012/state ");
+	EXPECT("R opendectcell/ab12/0012/availability ");
+	EXPECT_END();
+
+	/* dect-stubd goes and comes back, now without knowing the door */
+	ha_ctl_down(&h);
+	EXPECT("R opendectcell/ab12/status offline");
+	EXPECT("R opendectcell/ab12/0011/availability offline");
+	EXPECT_END();
+	ctl("ule device=1 id=0011 kind=contact", T0 + 430000u);
+	ctl("ok verb=ule-watch devices=1", T0 + 430000u);
+	EXPECT("- homeassistant/device/odc_ab12_0011/config *");
+	EXPECT("R opendectcell/ab12/0011/state {\"open\":null,\"battery\":null,"
+	       "\"last_report\":null}");
+	EXPECT("R opendectcell/ab12/0011/availability online");
+	EXPECT("R opendectcell/ab12/status online");
+	EXPECT_END();
+
+	/* without the broker nothing is sent; all comes after it is back */
+	ha_mqtt_down(&h);
+	ctl(CONTACT, T0 + 440000u);
+	EXPECT_END();
+	ha_mqtt_up(&h, T0 + 450000u);
+	CHECK_EQ(n_out, 4);
+}
+
+static void test_switch(void)
+{
+	start();
+	ha_mqtt_up(&h, T0);
+	ctl(PLUG, T0);
+	msg(SET, "ON", 0, T0);			/* not ready yet */
+	ctl("ok verb=ule-watch devices=1", T0);
+	n_out = at = 0;
+
+	msg(SET, "ON", 1, T0);			/* retained */
+	msg(SET, "on", 0, T0);
+	msg(SET, "", 0, T0);
+	msg("opendectcell/ab12/0011/set", "ON", 0, T0);	/* the contact */
+	msg("opendectcell/ab12/0099/set", "ON", 0, T0);
+	EXPECT_END();
+
+	msg(SET, "ON", 0, T0);
+	EXPECT("ctl ule-switch id=0012 state=on");
+	/* while that is under way, only the last one counts */
+	msg(SET, "OFF", 0, T0);
+	msg(SET, "ON", 0, T0);
+	msg(SET, "OFF", 0, T0);
+	EXPECT_END();
+	ctl("ok verb=ule-switch job=1", T0);
+	EXPECT_END();
+	ctl("ule-job id=0012 job=1 result=confirmed", T0 + 900u);
+	EXPECT("ctl ule-switch id=0012 state=off");
+	EXPECT_END();
+	/* dect-stubd still has a job: again after that one's end */
+	ctl("error verb=ule-switch reason=waiting", T0 + 900u);
+	EXPECT_END();
+	ctl("ule-job id=0012 job=2 result=confirmed", T0 + 5000u);
+	EXPECT("ctl ule-switch id=0012 state=off");
+	ctl("ok verb=ule-switch job=3", T0 + 5000u);
+	EXPECT_END();
+	/* a failed job: the state is said again */
+	ctl("ule-job id=0012 job=3 result=expired", T0 + 25000u);
+	EXPECT("R opendectcell/ab12/0012/state {\"switch\":\"OFF\"*");
+	EXPECT_END();
+
+	/* never late: a waiting command is dropped after 20 s */
+	msg(SET, "ON", 0, T0 + 30000u);
+	EXPECT("ctl ule-switch id=0012 state=on");
+	ctl("error verb=ule-switch reason=waiting", T0 + 30000u);
+	ha_tick(&h, T0 + 49999u);
+	EXPECT_END();
+	ha_tick(&h, T0 + 50000u);
+	EXPECT("R opendectcell/ab12/0012/state *");
+	ctl("ule-job id=0012 job=4 result=confirmed", T0 + 50001u);
+	EXPECT_END();
+
+	/* refused: not tried again */
+	msg(SET, "ON", 0, T0 + 60000u);
+	EXPECT("ctl ule-switch id=0012 state=on");
+	ctl("error verb=ule-switch reason=no-key", T0 + 60000u);
+	EXPECT("R opendectcell/ab12/0012/state *");
+	ha_tick(&h, T0 + 61000u);
+	EXPECT_END();
+
+	/* a job whose end never comes blocks for 25 s only */
+	msg(SET, "ON", 0, T0 + 70000u);
+	EXPECT("ctl ule-switch id=0012 state=on");
+	ctl("ok verb=ule-switch job=5", T0 + 70000u);
+	msg(SET, "OFF", 0, T0 + 80000u);
+	EXPECT_END();
+	ha_tick(&h, T0 + 95000u);
+	EXPECT("ctl ule-switch id=0012 state=off");
+	EXPECT_END();
+
+	/* dect-stubd restarts: the command is not carried out afterwards */
+	ha_ctl_down(&h);
+	n_out = at = 0;
+	ctl(PLUG, T0 + 96000u);
+	ctl("ok verb=ule-watch devices=1", T0 + 96000u);
+	ha_tick(&h, T0 + 97000u);
+	CHECK_EQ(n_out, 4);
+	n_out = at = 0;
+
+	/* a plug that is only shown */
+	ha_dev(&h, "0012")->read_only = 1;
+	msg(SET, "ON", 0, T0 + 98000u);
+	EXPECT_END();
+	ha_mqtt_up(&h, T0 + 98000u);
+	EXPECT("- homeassistant/device/odc_ab12_0012/config *");
+	CHECK(strstr(out[0], "command_topic") == NULL);
+	CHECK(strstr(out[0], "\"platform\":\"switch\"") == NULL);
+}
+
+static int load(struct mqtt_conf *c, const char *text, char *err, size_t cap)
+{
+	static const char path[] = BUILD_DIR "/test_mqtt.conf";
+	FILE *f = fopen(path, "w");
+	int r;
+
+	CHECK(f != NULL);
+	if (!f)
+		return -2;
+	fputs(text, f);
+	fclose(f);
+	r = mqtt_conf_load(c, path, err, cap);
+	(void)unlink(path);
+	return r;
+}
+
+static void test_conf(void)
+{
+	static struct mqtt_conf c;
+	char err[320] = "";
+
+	CHECK_EQ(load(&c, "host broker.example\nuser u\npassword p w#\"\\ \n"
+		      "base 00ff\ntls 1\nca_file /etc/x.pem\nport 8883\n"
+		      "device 0011\nname The door\nclass door\n"
+		      "device 0012\nreadonly 1\n", err, sizeof(err)), 0);
+	CHECK(!strcmp(c.password, "p w#\"\\ "));
+	CHECK_EQ(c.port, 8883);
+	CHECK_EQ(c.tls, 1);
+	CHECK_EQ(c.n, 2);
+	CHECK(!strcmp(c.dev[0].name, "The door"));
+	CHECK(!strcmp(c.dev[0].dev_class, "door"));
+	CHECK_EQ(c.dev[0].read_only, 0);
+	CHECK_EQ(c.dev[1].read_only, 1);
+	CHECK_EQ(load(&c, "host b\nbase 1\n", err, sizeof(err)), 0);
+	CHECK_EQ(c.port, 1883);
+
+	CHECK_EQ(load(&c, "base 1\n", err, sizeof(err)), -1);
+	CHECK(strstr(err, "host") != NULL);
+	CHECK_EQ(load(&c, "host b\n", err, sizeof(err)), -1);
+	CHECK(strstr(err, "base") != NULL);
+	CHECK_EQ(load(&c, "host b\nbase 1\npassword secret\n", err,
+		      sizeof(err)), -1);
+	CHECK(strstr(err, "secret") == NULL);
+	/* a line that is none, a value never in the message */
+	CHECK_EQ(load(&c, "host b\nsecret\nbase 1\n", err, sizeof(err)), -1);
+	CHECK(strstr(err, "secret") == NULL && strstr(err, "line 2") != NULL);
+	CHECK_EQ(load(&c, "host b\nbase 1/#\n", err, sizeof(err)), -1);
+	CHECK_EQ(load(&c, "host b\nbase 1\nport 0\n", err, sizeof(err)), -1);
+	CHECK_EQ(load(&c, "host b\nbase 1\nname x\n", err, sizeof(err)), -1);
+	CHECK_EQ(load(&c, "host b\nbase 1\ndevice 12\n", err, sizeof(err)), -1);
+	CHECK_EQ(load(&c, "host b\nbase 1\ndevice 0011\nclass a\"b\n", err,
+		      sizeof(err)), -1);
+	CHECK_EQ(load(&c, "host b\nbase 1", err, sizeof(err)), -1);
+	CHECK_EQ(mqtt_conf_load(&c, BUILD_DIR "/no-such-file", err,
+				sizeof(err)), -1);
+}
+
+/* 32 devices with the longest names: every description fits. */
+static void test_size(void)
+{
+	char id[5], line[64];
+	unsigned i, k;
+
+	start();
+	for (i = 1; i < HA_DEV_MAX; i++) {
+		snprintf(id, sizeof(id), "%04x", 0x100u + i);
+		CHECK(ha_dev(&h, id) != NULL);
+		for (k = 0; k + 1u < HA_NAME_MAX; k++)
+			ha_dev(&h, id)->name[k] = '"';
+		snprintf(line, sizeof(line), "ule device=1 id=%s kind=plug",
+			 id);
+		ctl(line, T0);
+	}
+	CHECK(ha_dev(&h, "0fff") == NULL);
+	CHECK(ha_dev(&h, "12") == NULL);
+	CHECK(ha_dev(&h, "001G") == NULL);
+	ha_mqtt_up(&h, T0);
+	n_out = at = 0;
+	ctl("ok verb=ule-watch devices=31", T0);
+	EXPECT("- homeassistant/device/odc_ab12_0101/config *");
+	CHECK(strlen(out[0]) > 1500u && strcmp(out[0] + strlen(out[0]) - 3,
+					       "}}}") == 0);
+}
+
+int main(void)
+{
+	test_values();
+	test_switch();
+	test_conf();
+	test_size();
+	return CHECK_DONE();
+}
