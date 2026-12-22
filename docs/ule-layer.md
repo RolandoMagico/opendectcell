@@ -366,6 +366,15 @@ device=N what=` `standby` (`0x60`), `countdown` (`0x61`), `schedules` (`0x81`),
 `ulequiet`: `ule: device 2, record 0x0060, 24 bytes: …`. `schedules` needs our clock
 to be set (`no-clock`), as at the stock base.
 
+**The standby rule is asked for by itself** (`0x60` only), so that LuCI can show why
+a socket switches itself off: once after `dect-stubd` starts and once after a socket
+locates, 3 s after a report of its own and woken, like the temperature. Without an
+answer again at a report 5 minutes later, three times in all. state.json then has
+`"standby":{"active":true,"power":200,"seconds":1800}` for the socket (0.01 W, s), or
+`"standby":{"active":false}` when it has no active rule, or no `standby` while that is
+not known. A rule changed elsewhere meanwhile shows only after the next of these
+queries. Nothing is ever set. Only with `-a ulesend`.
+
 **The device file** has the format `DUL3` with one more byte per device, its kind
 (0 not known, 1 plug, 2 contact), written once, at its first report. `DUL1` and
 `DUL2` are read. **A `dect-stubd` from before this cannot read `DUL3`** and then

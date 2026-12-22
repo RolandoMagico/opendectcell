@@ -373,6 +373,7 @@ Assistant. Only on boxes whose DECT chip offers it: the FRITZ!Box 7590 AX v2.
 |---|---|
 | **Use smart home devices** | Switches the service on. It needs the DECT base, which then transmits all the time, so the page asks first and ticks *Enable the DECT base* with it |
 | **Devices** | State, readings and last report of each device, refreshed every few seconds. A contact is *not known yet* after a restart until it is opened or closed. **Edit** sets the name and the kind of a contact (door, window) for Home Assistant and counts after *Save & Apply*. **Remove** deletes the device's key for good |
+| **Switches itself off** (at a socket, under its state) | Whether the socket holds a standby rule of its own, for example *after 30 min below 2 W*. The socket then switches off with no command from the box or Home Assistant. *Not known yet* until it has answered, a few seconds after its first report. Only shown: the page cannot change it |
 | **Register a device** | Opens the registration, as for a handset. Then start the registration at the device; it asks for no PIN |
 
 With the package `opendectcell-mqtt` also:
@@ -423,7 +424,7 @@ in a call the radio figures: carrier, field strength and quality.
 
 **Smart home devices.** Only while that service runs ([section 2.7](#27-smart-home)):
 name, state, readings and last report of each socket and contact, below the
-connections. They are set up under Network > DECT, *Smart home*.
+connections, and a socket's own standby rule if it has one. They are set up under Network > DECT, *Smart home*.
 
 **Connection.** For each handset with a connection, a section of its own:
 

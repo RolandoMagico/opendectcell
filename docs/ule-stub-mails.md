@@ -581,8 +581,13 @@ it answered [CR 7590AX/A-0030 §3], D0 `00`:
 
 **So the socket's own standby rule explains it**: the load had been below 0.3 W for at
 least 25 min. The rule survived the enrolment at our base; where it came from is not
-known. Open: D4, D5-D6, D15-D18, which field switches the rule on, and how it is
-deleted. Nothing here sets or deletes it.
+known.
+
+`0x60` in the answer [CR 7590AX/A-0031]: D0 `00`; D1-D4 the kind of rule, always `0x14`;
+D7-D10 the power in 0.01 W and D11-D14 the time in seconds (units *analysed*, their
+places *assumed* from the one answer observed). **No rule is active when power or time is
+0 or `0xFFFF`** (*analysed*). Open: D5-D6, D15-D18, D19-D22. Nothing here sets or
+deletes a rule.
 
 So it sets nothing about the switching, it only asks. (With metering it also
 looks at the statistics and the firmware version; not analysed. The Control
