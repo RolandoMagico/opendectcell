@@ -114,7 +114,8 @@ Set the target from before again.
 | A.4 | passed: delivered after 2 min 3 s, taken after 4 min 9 s |
 | A.5 | passed: delivered after 31 s, taken after 2 min 52 s; Home Assistant showed it as `waiting` |
 | A.6 | passed with `a1f0f82`: 15, 18 and 22 °C within one second, only 22 delivered and taken [CR 7590AX/A-0039 §5] |
-| A.7 to A.11 | not tested |
+| A.7 to A.10 | not tested |
+| A.11 | in part, with `60c3451`: an open valve passed, see the last section |
 
 After the box restarted, all three devices were back by themselves (`DUL4` read, MQTT connected).
 
@@ -144,3 +145,13 @@ location the next round came after 16 min 2 s. So each location needs its start 
 - So a target takes as long as the wait for the next round, up to about 16 minutes. The times
   of A.4 and A.5 above came from the short interval of `3355d3f`.
 - Open: why the device locates four times in a round, and which of the four records it needs.
+
+### A.11 with `60c3451`
+
+2026-12-22, full image [CR 7590AX/A-0039 §8].
+
+- **Open valve: passed.** Target 22 °C at 21.5 °C: Home Assistant shows 54 %, status `ok` and
+  heating, LuCI 54 % open. While the room warmed up the position went 60, 57, 54.
+- **Not moved since it was mounted** (`fd`): the position is unknown, the status `ok`, as meant.
+- Closed valve: the control line says `valve=0 fault=0`. Not checked in Home Assistant and LuCI.
+- Not checked: the device "off", and a fully open valve, so percent stays *assumed*.

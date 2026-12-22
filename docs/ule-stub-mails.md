@@ -796,6 +796,8 @@ valve [CR 7590AX/A-0034 §4] [CR 7590AX/A-0039 §3]; D5 is open. The rest [CR 75
 - D6 to D9 only count in a record of 10 bytes from a radiator controller.
 - D9 seen: `00`, `39`, `3c`, and `fd` from devices whose valve has not moved since they adapted
   to it. So above 100 it is no position. The value of a fully open valve has not been seen.
+- D8 is no reliable counter while D9 is `fd`: one device sent 21, then 17 again within a second
+  [CR 7590AX/A-0039 §7].
 - D3 was `5` before a device was mounted, then `0`.
 - It comes once per round, at the first location, and once more about a minute after the
   valve has moved for a new target (*observed* once).
