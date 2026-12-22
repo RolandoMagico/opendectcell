@@ -716,10 +716,6 @@ const char *ule_forget(struct stubd *s, const struct dect_ctl_msg *m)
 	return NULL;
 }
 
-/*
- * The control socket's ule-query and ule-switch (docs/ule-layer.md). NULL and
- * the job's id, or the reason why not.
- */
 /* What ule-query can ask for, as the stock base does [CR 7590AX/A-0022]. */
 static const struct ule_ask {
 	const char *what;
@@ -739,6 +735,10 @@ static const struct ule_ask {
 #define ULE_ASK_STORED	2u		/* from here on */
 #define ULE_ASKS	(sizeof(ule_asks) / sizeof(ule_asks[0]))
 
+/*
+ * The control socket's ule-query and ule-switch (docs/ule-layer.md). NULL and
+ * the job's id, or the reason why not.
+ */
 const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 			uint64_t now, unsigned *job)
 {
@@ -928,7 +928,6 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 	ctl_ule_state(s, -1, i, now);
 }
 
-/* A readable message of device i: its question for the time. */
 /* What device i has stored, after a query for it: raw, as its meaning is open. */
 static void ule_stored(unsigned i, const uint8_t *p, size_t n)
 {
@@ -955,6 +954,7 @@ static void ule_stored(unsigned i, const uint8_t *p, size_t n)
 	}
 }
 
+/* A readable message of device i: its question for the time. */
 static void ule_answer(struct stubd *s, unsigned i, const uint8_t *p,
 		       size_t n, uint64_t now)
 {
