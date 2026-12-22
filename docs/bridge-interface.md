@@ -74,6 +74,7 @@ handsets ~~ air ~~ chip ── dect-stubd ──(control socket)── baresip +
 | `register-window seconds=120 profile=gigaset-a540` | the LuCI page | `reg_window()` (replaces SIGUSR1); `profile=`, optional, is the model picked before registering: the handset that enrols in this window gets it as `<store>.profile` (`reg_profile_apply()`) |
 | `ule-query device=2` | a script, `--ctl` | asks a ULE device for its switch state (`-a ulesend`, [ule-layer.md](ule-layer.md)); answer `ok … job=J` |
 | `ule-switch device=2 state=on` (or `off`) | a script, `--ctl` | switches a ULE plug; a plug is woken for both; `page=0` or `1`, optional, says otherwise |
+| `ule-watch`, `ule-forget device=2` | a program, `--ctl` | the ULE devices' readings as they come; removes a device. These and the lines `ule`, `ule-job`, `ule-gone`: [home-assistant.md](home-assistant.md) §2. All `ule-` commands take `id=0011`, the device number, instead of `device=` |
 
 Up to three calls (the chip's audio channels) run at once, each with
 its own `call` id. A Part 3 handset (call status) also runs parallel
@@ -96,7 +97,8 @@ of `unknown`, `malformed`, `bad-hs`, `no-handset`, `bad-seconds`,
 commands add `disabled` (no `-a ulesend`), `bad-device`, `bad-state`,
 `no-switch` (it has reported no switch state yet), `no-key` (it has not located
 since the start), `waiting` (its last job is still open), `queue-full` and
-`not-sent`. A second client gets `error reason=busy` and is closed.
+`not-sent`, `ule-forget` `not-stored`; `not-allowed` is for a connection that said
+`ule-watch`. A second client gets `error reason=busy` and is closed.
 `register-window` without `seconds` uses `regwindow=` (120 s).
 
 `dect-stubd --ctl LINE...` is a client for scripts and the bench (the box

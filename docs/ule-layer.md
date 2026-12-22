@@ -330,14 +330,24 @@ of its own, 0 after each location registration.
   `0x015C`), as the stock base does [CR 7590AX/A-0026 §3]. `page=0` leaves that
   out: the job then waits for the plug's report, up to 2 minutes. `page=1` wakes
   any device.
-- **`ule-switch` only goes to a device that has reported a switch state since
-  the daemon started.** So a wrong number never sends a switch command to a
+- **`ule-switch` only goes to a device that has reported a switch state**, now
+  or before (it is stored as a plug, see below). So a wrong number never sends a switch command to a
   contact or a radiator controller. `ule-query` brings the report forward.
 - `ok … job=J` means that the chip has the job. Whether it arrived says the
   log (`job J confirmed`), whether it switched says the device's next report
   (`device N: switch on`).
-- No second try. A command that comes late can switch late; so it is not
-  repeated behind the user's back.
+- **A command ends after 20 s:** a job that is not confirmed by then is dropped
+  in the chip (`0x015E`, P3 `0x08`), so it cannot switch late. Before that a
+  woken device is woken again after 3 and 7 s, with `0x0300` alone; the stock
+  base also sends a `0x015E` with P3 bit 2, whose meaning is *assumed*. With
+  `page=0` most commands therefore expire, unless the plug reports within 20 s.
+- No second try. A failed or expired command is not repeated behind the user's
+  back.
+
+**The device file** has the format `DUL3` with one more byte per device, its kind
+(0 not known, 1 plug, 2 contact), written once, at its first report. `DUL1` and
+`DUL2` are read. **A `dect-stubd` from before this cannot read `DUL3`** and then
+offers no enrolment; going back needs a copy of the old file.
 
 **Unencrypted data of an encrypted device** is logged but not used: anyone
 could send it. An Energy 200 sends some right after its enrolment

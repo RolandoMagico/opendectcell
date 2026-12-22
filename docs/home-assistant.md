@@ -1,7 +1,8 @@
-# ULE devices in Home Assistant over MQTT (design, 2026-12-22)
+# ULE devices in Home Assistant over MQTT (design)
 
-**Not built.** The maintainer asked for the design first; section 10 lists what
-is to be decided before any code. Devices so far: the FRITZ!Smart Control 350
+The maintainer agreed to this design on 2026-12-22 (section 10). It is built in
+the steps of section 11; **step 1** (`dect-stubd`) is built, the rest is not.
+Devices so far: the FRITZ!Smart Control 350
 (contact) and the Energy 200 (plug); their records are in
 [ule-stub-mails.md](ule-stub-mails.md) §7, §19-§21 [CR 7590AX/A-0023, A-0027].
 What the base does with them today is in [ule-layer.md](ule-layer.md).
@@ -42,16 +43,27 @@ know, so baresip is not affected.
 
 | Message | Direction | When |
 |---|---|---|
-| `ule-watch` | client → stubd | asks for the messages below from now on; only a client that asks gets them |
-| `ule device=3 id=0012 kind=plug seen=12 switch=on power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230` | stubd → client | after `ule-watch` once per device, then at each report. Raw integers in the devices' units; a value not known since the start is left out |
-| `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100` | stubd → client | the same for a contact |
-| `ule-job device=3 job=7 result=confirmed` (or `failed`, `expired`) | stubd → client | the end of a job |
+| `ule-watch` | client to stubd | asks for the messages below from now on; only a client that asks gets them. First comes a `ule` line per device, then `ok verb=ule-watch devices=N` |
+| `ule device=3 id=0012 kind=plug seen=0 switch=on power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230` | stubd to client | at each readable report. Raw integers in the devices' units; a value not known since the start is left out |
+| `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100` | stubd to client | the same for a contact |
+| `ule-job id=0012 job=7 result=confirmed` (or `failed`, `expired`) | stubd to client | the end of a job, also of one that `dect-stubd` sent by itself (the time) |
+| `ule-gone id=0010` | stubd to client | the device was removed |
+| `ule-forget id=0010` | client to stubd | removes a device |
 
-- `id` is the device number in hex. It stays the same while the device is
-  registered, also after it registers again. `device=N` is the place in the table.
+- `id` is the device number in hex, four digits. It stays the same while the
+  device is registered, also after it registers again. `device=N` is the place
+  in the table, and **changes for the devices behind one that is removed**. So
+  the `ule-` commands also take `id=` instead of `device=`, and a program uses
+  only that.
 - `kind` follows from what the device has reported (`0x40`: plug, `0x11`:
-  contact) and is stored, so that it is known right after a start.
-- `seen` is seconds since its last message.
+  contact) and is stored, so that it is known right after a start. A device that
+  has reported neither has no `kind`.
+- `seen` is seconds since its last message that we could read, left out if there
+  was none since the start. An unencrypted message of an encrypted device
+  does not count.
+- A connection that said `ule-watch` gets no `hs` lines any more and may only
+  use `ule-watch`, `ule-query` and `ule-switch`; all else is answered with
+  `not-allowed`. The bridge cannot become one (`busy`).
 
 ## 3. What Home Assistant shows
 
@@ -67,7 +79,7 @@ with all components).
 | | sensor, kWh | value 4 / 1000 | energy, `total_increasing`; **meaning and unit *assumed***, to be checked over a day against the power |
 | | sensor | value 5 / 1000 | power factor |
 | | sensor, degrees C | `0x20` / 10 | *assumed* unit |
-| Control 350 | binary sensor | `0x11` D6, 1 is open | `device_class` window or door |
+| Control 350 | binary sensor | `0x11` D6, 1 is open | `device_class` door (a setting) |
 | | sensor, % | `0x02` D0 | battery, *assumed* |
 
 A value marked *assumed* is published all the same, but as a diagnostic entity,
@@ -105,15 +117,19 @@ after the click is worse than one that does not come on. So:
   session, so the broker holds no commands back for it;
 - a command is dropped if the base is not ready or the plug has no key; it is
   not queued;
-- a job is woken again after 3 and 7 s if it is not confirmed. After 20 s
-  `dect-stubd` drops it in the chip (`0x015E`, P3 `0x08`) and reports `expired`.
-  Home Assistant then still shows the old state. That this drop works on the radio
-  is **not yet observed**;
-- of several commands within a job's time only the last one counts.
+- a job from the control socket is woken again (`0x0300`) after 3 and 7 s if it
+  is not confirmed. After 20 s `dect-stubd` drops it in the chip (`0x015E`, P3
+  `0x08`, which drops all of the device's jobs) and reports `expired`. Home
+  Assistant then still shows the old state. That this drop works on the radio is
+  **not yet observed**;
+- one job per device at a time: until it ends, `ule-switch` answers `waiting`.
+  `dect-mqtt` keeps only the last command and sends it after the `ule-job` line,
+  if it is not older than 20 s by then.
 
 **A crossing report:** if a job meets the plug's regular report, that report
-still holds the old state [CR 7590AX/A-0027]. While a switch job is open, the state
-from a report is held back until the job is done, at most 20 s.
+still holds the old state [CR 7590AX/A-0027]. After a switch command `dect-stubd`
+therefore holds back a report of the other state until the plug reports the
+wanted one, the job fails, or 20 s have passed; then what it reported last counts.
 
 Only a plug can be switched (`ule-switch` refuses others). `option switch '0'`
 per device makes a plug read-only, for example for a freezer.
@@ -162,8 +178,8 @@ Today the ULE options are switched on by hand for each test. New:
   only changes, errors and commands are logged; the rest with `verbose`.
 - **Flash:** nothing is written regularly. The device file changes only at an
   enrolment.
-- **Removing a device** does not exist yet and is needed: `ule-forget device=N`
-  (`0x015E`, `0x015F` with P3 `0`, then the file), after which `dect-mqtt` clears its
+- **Removing a device:** `ule-forget id=…`
+  (the file, then `0x015E` and `0x015F` with P3 `0`), after which `dect-mqtt` clears its
   topics. The first Energy 200, with the fault, is still registered.
 
 Before this is called finished it runs for several days: memory, reconnects, the
@@ -224,21 +240,21 @@ Not needed: the broker `mosquitto`, `mosquitto-client`. For the first test
 This stage changes more than `dect-stubd`: the init script, the package's
 Makefile and a new package. So it needs a **full image**.
 
-## 10. Decisions
+## 10. Decisions (maintainer, 2026-12-22)
 
-| | Question | Recommendation |
+| | Question | Decision |
 |---|---|---|
-| 1 | Which broker? | **settled 2026-12-22:** the maintainer's existing one, at a fixed LAN address; ports 1883 and 8883 are open and reachable from the box. The address is set on the box only |
-| 2 | TLS to the broker? | without, if box and broker are in the same trusted LAN; with, otherwise. Space does not speak against TLS (section 9); it takes one more entry on the box, because the box does not resolve the server's public name today. It can be changed later without a new image |
-| 3 | The contact after a restart of the base: "unknown", or the last known state? | "unknown" until it reports. The last state may be wrong, and a window shown as closed that is open is the worse mistake |
-| 4 | May the base run, and transmit, all the time from boot? | yes, else Home Assistant has nothing to show; switched on by the maintainer after the first test |
-| 5 | Names, and is the Control 350 on a window or a door? | names in the configuration, Home Assistant can rename them |
+| 1 | Which broker? | the existing one, at a fixed LAN address; the address is set on the box only |
+| 2 | TLS to the broker? | without at first; a setting, to be changed later without a new image |
+| 3 | The contact after a restart of the base | "unknown" until it reports. The last state may be wrong, and a window shown as closed that is open is the worse mistake |
+| 4 | The base runs, and transmits, all the time from boot | wanted in principle. Delivered with `enabled '0'`; switched on only after the tests and with the maintainer's own yes |
+| 5 | Names, window or door | names in the configuration; the contact is on a door: `device_class` door |
 
 ## 11. Order of work
 
 Each step is of use alone and has its own test:
 
-1. `dect-stubd`: decode the readings, last values, `ule-watch`, `ule-job`, retries
+1. **Built.** `dect-stubd`: decode the readings, last values, `ule-watch`, `ule-job`, retries
    and expiry, `ule-forget`. Unit tests and golden traces; on the bench by exchanging
    `dect-stubd` alone.
 2. `dect-mqtt` against a broker on a computer; no radio needed, a fake
