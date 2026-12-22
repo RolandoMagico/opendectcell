@@ -159,6 +159,14 @@ observation (section 9).
 - Type `0x23` holds five 32-bit values: power, current, voltage and two more
   (energy, *assumed*). The units are open.
 
+- *Observed* [CR 7590AX/A-0021 §A]:
+  - type `0x40`, L 2: `D1` `01` is on, `00` off; `D0` was `00`;
+  - type `0x23`, five values: the third lies at 232072-232794, *assumed* the
+    mains voltage in mV; the others need a load to be told apart;
+  - both come every 2 minutes, and `0x40` at each change;
+  - type `0x03`, L 6, `01 00 00 01 01 00`, twice after the start; whether it
+    asks for the time is open (Q-0016).
+
 **FRITZ!Smart Thermo 301**
 - Type `0x20`: `D0-D3` the reading (unit open; the host adds a set offset).
 - Set-points: type `0x92`, L 12.
@@ -386,8 +394,9 @@ Still open: which STUB mail the link release is (`0x0202` *assumed*).
 
 ## 16. Short data: packets and encryption
 
-From [CR 7590AX/A-0019 §B], *analysed*; the packet header is *observed* on the
-Energy 200, the encryption is not yet checked on real data.
+From [CR 7590AX/A-0019 §B], *analysed*, and confirmed for the receive
+direction on the Energy 200: 14 messages, every MIC right [CR 7590AX/A-0021
+§A]. Devices that registered with DSAA are different, see §18.
 
 **One packet** is the 40-byte payload of `0x0152` or `0x015C`:
 
@@ -430,7 +439,8 @@ gives a new key and counters from 0.
 
 ## 17. The key: authentication at each location registration
 
-From [CR 7590AX/A-0019 §C], *analysed*. The data's 16-byte key serves both
+From [CR 7590AX/A-0019 §C], *analysed*, and confirmed on the Energy 200
+[CR 7590AX/A-0021 §A]. The data's 16-byte key serves both
 directions. It is not the UAK: it comes from the authentication of the device
 when it locates, and is new each time.
 
@@ -443,8 +453,8 @@ when it locates, and is new each time.
    both hold [CR 7590AX/A-0020 §5]:
    - `0xF602` has P12 bit 5 set (it is on the 7590 AX v2);
    - in the device's TERMINAL-CAPABILITY (`0x63`), after the first octet group
-     (it ends with bit 7 set), the 7th octet has bit 4 set. Whether the Energy
-     200 sends that is open.
+     (it ends with bit 7 set), the 7th octet has bit 4 set. Neither the
+     Energy 200 nor the Control 350 sets it [CR 7590AX/A-0021 §B].
 
    The index counts up with each such authentication, from 1 to `0xFEFF`.
 3. PT → FT: AUTHENTICATION-REPLY with RAND (RAND_P) and RES.
@@ -475,3 +485,32 @@ LOCATE-REJECT with cause `0x10`; the link is then held as in §15. In some
 cases the host also prepares to deregister the device (the condition looks
 accidental). A second LOCATE-REQUEST during the authentication gets
 LOCATE-REJECT with cause `0x30`.
+
+## 18. Devices that register with DSAA
+
+From [CR 7590AX/A-0021]. The FRITZ!Smart Control 350 proposes DSAA
+(*observed*); what the stock base does with it is *analysed*.
+
+**What the Control 350 sends** in ACCESS-RIGHTS-REQUEST: AUTH-TYPE `01 48 00`,
+MODEL-IDENTIFIER `0B 74 06` (the Energy 200: `0B 74 07`), and in
+ESCAPE-TO-PROPRIETARY, after `81 0B 74`, sub-element `05` with `10 00 40 00`
+and sub-element `03` with `0D 06 3A 03`. Its RAND_P was 8 zero bytes.
+
+**How the stock base knows a ULE device:** manufacturer code `0x0B74` in
+ESCAPE-TO-PROPRIETARY and sub-element `05` with at least 4 bytes. The algorithm
+does not matter. The AC is the one of §11; for the 350 `00 00 00 00`, which its
+RES confirms.
+
+**The registration** is a handset's, with that AC for the PIN: KEY-ALLOCATE
+`01 88` with 8 bytes each of RAND and RS, AUTHENTICATION-REPLY with RES alone.
+The UAK is stored. ACCESS-RIGHTS-ACCEPT, the hold of the link and the device
+number are as with DSAA2.
+
+**The location registration:** AUTHENTICATION-REQUEST with `01 18 18` and 8
+bytes each of RAND and RS; then LOCATE-ACCEPT and `0x015F` as in §15.
+
+**The data:** the record of such a device has no room for a CCM key or
+counters. The host reads the 40 bytes of `0x0152` directly as the records of
+§7, without the packet header of §16 and unencrypted. That this holds for
+every DSAA device is *assumed*. Open: whether the chip needs `0x0208` before
+data comes from one.
