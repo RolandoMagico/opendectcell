@@ -480,8 +480,8 @@ state.json has the same names. The valve is not stored: after a restart it is un
 next report.
 
 **What seldom changes** has a line of its own, `ule-info`, sent right before the `ule` line, as one line
-holds at most 16 values. Unknown values are left out, and nothing of it is stored
-[CR 7590AX/A-0040 §3]. state.json has the thermostat's values in the device's object:
+holds at most 16 values. Unknown values are left out, and the whole line if there is none: a `ule`
+line without it means that nothing is known. Nothing of it is stored [CR 7590AX/A-0040 §3]. state.json has the thermostat's values in the device's object:
 
 | Device | Value | From |
 |---|---|---|

@@ -104,11 +104,19 @@ New after `44b01b8`; needs all three packages. Compare with what is set at the d
   without: off, and both unknown.
 - After a restart of the base all of these are unknown until reported, none is 0.
 
+## A.13: a silent contact
+
+- Take the battery out of a contact, or carry it out of range. 95 minutes after its last report it
+  is unavailable in Home Assistant, not "closed". With the battery back, it is there again at its
+  next report.
+- A contact left alone for some hours stays available.
+- After a restart of the base it is unknown until it reports, 33 minutes at most as a rule.
+
 Set the target from before again.
 
 ## Send back
 
-- The results of A.1 to A.12, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
+- The results of A.1 to A.13, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
   addresses and names.
 - **not** the broker's login, `/etc/opendectcell/ule/devices` or any retained topic with a real name.
 
@@ -126,7 +134,7 @@ Set the target from before again.
 | A.6 | passed with `a1f0f82`: 15, 18 and 22 °C within one second, only 22 delivered and taken [CR 7590AX/A-0039 §5] |
 | A.7 to A.10 | not tested |
 | A.11 | in part, with `60c3451`: an open valve passed, see the last section |
-| A.12 | not tested |
+| A.12, A.13 | not tested |
 
 After the box restarted, all three devices were back by themselves (`DUL4` read, MQTT connected).
 

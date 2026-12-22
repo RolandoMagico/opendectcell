@@ -45,7 +45,7 @@ know, so baresip is not affected.
 |---|---|---|
 | `ule-watch` | client to stubd | asks for the messages below from now on; only a client that asks gets them. First comes a `ule` line per device, then `ok verb=ule-watch devices=N` |
 | `ule device=3 id=0012 kind=plug seen=0 switch=on power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230` | stubd to client | at each readable report. Raw integers in the devices' units; a value not known since the start is left out |
-| `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100` | stubd to client | the same for a contact |
+| `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100 sleep=30` | stubd to client | the same for a contact; `sleep` once it has said it |
 | `ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=57 fault=0 sleep=15 order=waiting wanted=190` | stubd to client | the same for a radiator controller, also when `order` changes; `target` can be `off` or `on`. §13 |
 | `ule-info id=0010 economy=160 comfort=210 window=8 window_min=10 firmware=5.35` | stubd to client | what seldom changes, right before the `ule` line of the same device; a plug has `standby=1 standby_power=200 standby_s=1800`. Not for a contact. ule-layer.md |
 | `ule-target id=0010 temp=190` | client to stubd | its new target, 80 to 280 in steps of 5; answer `ok … queued=1` |
@@ -163,9 +163,11 @@ per device makes a plug read-only, for example for a freezer.
   is `offline`.
 - **The contact** reports by itself about every 32 minutes, also if nothing changes; a single
   report can be missing [CR 7590AX/A-0040 §1]. (Earlier text here said that it sends nothing.)
-  It is still always `online`, so **a contact with an empty battery or out of range looks like
-  a closed window.** `seen` is published as "last report", so an automation can watch it.
-  Whether it goes `offline` after a longer silence is not decided yet.
+  It is `offline` after three times its sleep time and 5 minutes, so 95 minutes with its 30:
+  otherwise **one with an empty battery or out of range would look like a closed window.** One
+  that has not said its sleep time counts as 30 minutes. A contact not heard since the base or
+  `dect-mqtt` started is unknown, not closed, and `offline` too once that time has passed
+  (decision 6).
 
 An entity needs both, base and device (`availability_mode: all`).
 
@@ -291,6 +293,7 @@ password and `enabled '1'` in `/etc/config/opendectcell-mqtt`.
 | 3 | The contact after a restart of the base | "unknown" until it reports. The last state may be wrong, and a window shown as closed that is open is the worse mistake |
 | 4 | The base runs, and transmits, all the time from boot | wanted in principle. Delivered with `enabled '0'`; switched on only after the tests and with the maintainer's own yes |
 | 5 | Names, window or door | names in the configuration; the contact is on a door: `device_class` door |
+| 6 | A contact that is silent for long | `offline`, by the rule of the thermostat [CR 7590AX/A-0040 §5] |
 
 ## 11. Order of work
 
