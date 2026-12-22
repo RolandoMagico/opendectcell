@@ -212,11 +212,26 @@ def main():
             f.write('host 127.0.0.1\nport %d\nuser box\npassword %s\nbase %s\n'
                     'device 0011\nname Example\nclass door\n' % (p or port, password, BASE))
         log = open(os.path.join(d, 'log'), 'a')
-        return subprocess.Popen([sys.argv[1], '-c', c, '-s', sock], stdout=log, stderr=log)
+        return subprocess.Popen([sys.argv[1], '-c', c, '-s', sock, '-f', os.path.join(d, 'status')], stdout=log, stderr=log)
 
     def log():
         with open(os.path.join(d, 'log')) as f:
             return f.read()
+
+    def status(want, secs=5):
+        end = time.time() + secs
+        while True:
+            try:
+                with open(os.path.join(d, 'status')) as f:
+                    st = json.loads(f.read())
+            except (OSError, ValueError):
+                st = {}
+            if all(st.get(k) == v for k, v in want.items()):
+                return st
+            if time.time() > end:
+                print('status:', st)
+                return None
+            time.sleep(0.1)
 
     def ha():
         return Client(port, 'ha', 'pw-ha', ['opendectcell/#', 'homeassistant/#'])
@@ -232,6 +247,8 @@ def main():
             time.sleep(4)
             check(log().count('no connection to the broker') == 1, 'a refused login is said once: ' + log())
             check('pw-wrong' not in log(), 'the password is in the log')
+            st = status({'connected': False, 'base': False})
+            check(st and st['error'] and 'pw-' not in json.dumps(st), 'the status says why: %r' % st)
             box.send_signal(signal.SIGTERM)
             check(box.wait(5) == 0, 'it ends on SIGTERM while refused')
 
@@ -239,6 +256,8 @@ def main():
         c = ha()
         box = start_box()
         check(c.wait(TOP + 'status', lambda p: p == 'offline'), 'without dect-stubd: offline')
+        st = status({'connected': True, 'base': False, 'error': ''})
+        check(st and abs(st['since'] - time.time()) < 60, 'the status: connected')
         ps = subprocess.run(['ps', '-ax', '-o', 'args'], capture_output=True, text=True).stdout
         mine = [x for x in ps.split('\n') if x.startswith(sys.argv[1])]
         check(len(mine) == 2 and not any('pw-' in x for x in mine), 'two processes, no password: %r' % mine)
@@ -251,6 +270,7 @@ def main():
         m = c.wait('homeassistant/device/odc_%s_0012/config' % BASE)
         check(m and json.loads(m[1])['components']['switch']['command_topic'] == SET, 'the plug is described')
         check(c.wait(TOP + 'status', lambda p: p == 'online'), 'the base is online')
+        check(status({'connected': True, 'base': True}), 'the status: the base is there')
         st = json.loads(c.last[TOP + '0012/state'][1])
         check(st['switch'] == 'OFF' and st['power'] == 4.64 and st['voltage'] == 231.058, 'the plug: %r' % st)
 
@@ -287,6 +307,7 @@ def main():
         b.terminate()
         b.wait()
         time.sleep(2)
+        check(status({'connected': False, 'base': True}), 'the status: the broker is gone')
         b = start_broker()
         c = ha()
         c.publish(SET, 'OFF', True)
@@ -312,6 +333,7 @@ def main():
         box.send_signal(signal.SIGTERM)
         check(c.wait(TOP + 'status', lambda p: p == 'offline', 5), 'a clean end: offline')
         check(box.wait(5) == 0, 'it ends on SIGTERM')
+        check(status({'connected': False, 'base': False}, 1), 'the status after the end')
         box = start_box()
         stubd.accept([CONTACT % 0], 10)
         check(c.wait(TOP + 'status', lambda p: p == 'online'), 'started again')

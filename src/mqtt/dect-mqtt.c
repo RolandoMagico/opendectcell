@@ -46,6 +46,7 @@
 #define CTL_RETRY_MS	5000u
 #define MQTT_RETRY_MAX_MS 60000u
 #define CONNACK_MS	15000u
+#define STATUS_LEN	320u
 #define EPOCH_MIN	1767225600	/* 2026-01-01: before, the clock is not set */
 
 static uint64_t mono_ms(void)
@@ -148,7 +149,7 @@ static int fd_recv(int from, int *fd)
 static int parent_run(int pair, pid_t child, const char *ctl)
 {
 	struct sigaction sa;
-	int st = 0, i;
+	int st = 0, i, fd = -1;
 	char c;
 
 	memset(&sa, 0, sizeof(sa));
@@ -156,13 +157,21 @@ static int parent_run(int pair, pid_t child, const char *ctl)
 	sigaction(SIGTERM, &sa, NULL);
 	sigaction(SIGINT, &sa, NULL);
 	while (!parent_stop && read(pair, &c, 1) == 1) {
-		int fd = ctl_connect(ctl), bad = fd_send(pair, fd);
-
+		/*
+		 * 'k': the child has it. Not closed before: macOS drops a
+		 * socket that is only under way.
+		 */
 		if (fd >= 0)
 			close(fd);
-		if (bad)
+		fd = -1;
+		if (c == 'k')
+			continue;
+		fd = ctl_connect(ctl);
+		if (fd_send(pair, fd))
 			break;
 	}
+	if (fd >= 0)
+		close(fd);
 	/* the child sees the end of the pair and says good-bye */
 	close(pair);
 	for (i = 0; i < 30; i++) {
@@ -192,7 +201,43 @@ struct worker {
 	uint64_t mqtt_at;	/* connect (again) then; up 1: give up then */
 	unsigned wait;		/* before the next attempt, ms */
 	int said;		/* the last failure is in the log */
+	char err[160];		/* it, for the status file */
+	int64_t since;		/* connected since, 0: no clock */
+	int status;		/* the status file, -1 */
+	char status_is[STATUS_LEN + 1u];
 };
+
+static int64_t epoch_now(void)
+{
+	const time_t t = time(NULL);
+
+	return t >= EPOCH_MIN ? (int64_t)t : 0;
+}
+
+/*
+ * How it stands, for the page in LuCI: always the same length, so one write
+ * replaces it whole.
+ */
+static void w_status(struct worker *w)
+{
+	char b[STATUS_LEN + 1u];
+	int n;
+
+	n = snprintf(b, sizeof(b), "{\"connected\":%s,\"since\":%lld,"
+		     "\"base\":%s,\"error\":\"%s\"}",
+		     w->up == 2 ? "true" : "false",
+		     w->up == 2 ? (long long)w->since : 0LL,
+		     w->ha.ready ? "true" : "false", w->err);
+	if (w->status < 0 || n < 0 || (size_t)n >= STATUS_LEN)
+		return;
+	memset(b + n, ' ', STATUS_LEN - (size_t)n);
+	b[STATUS_LEN - 1u] = '\n';
+	b[STATUS_LEN] = 0;
+	if (!strcmp(b, w->status_is))
+		return;
+	if (pwrite(w->status, b, STATUS_LEN, 0) == (ssize_t)STATUS_LEN)
+		memcpy(w->status_is, b, sizeof(b));
+}
 
 static void w_log(void *ctx, const char *text)
 {
@@ -232,8 +277,7 @@ static void w_ctl(void *ctx, const char *line)
 
 static void w_ctl_read(struct worker *w, uint64_t now)
 {
-	const time_t t = time(NULL);
-	const int64_t epoch = t >= EPOCH_MIN ? (int64_t)t : 0;
+	const int64_t epoch = epoch_now();
 	const ssize_t n = recv(w->ctl, w->in + w->in_len,
 			       sizeof(w->in) - w->in_len, MSG_DONTWAIT);
 	char *nl;
@@ -268,6 +312,8 @@ static void on_connect(struct mosquitto *m, void *ctx, int rc)
 	w->up = 2;
 	w->wait = 0;
 	w->said = 0;
+	w->err[0] = 0;
+	w->since = epoch_now();
 	printf("mqtt: connected to the broker\n");
 	ha_set_pattern(w->ha.base, topic, sizeof(topic));
 	(void)mosquitto_subscribe(m, NULL, topic, 0);
@@ -289,8 +335,16 @@ static void on_message(struct mosquitto *m, void *ctx,
 /* No connection: try again after 1 s, doubling to 60 s, for ever. */
 static void w_mqtt_down(struct worker *w, const char *why, uint64_t now)
 {
+	size_t i;
+
 	if (w->up == 2)
 		ha_mqtt_down(&w->ha);
+	/* it goes into JSON */
+	snprintf(w->err, sizeof(w->err), "%s", why);
+	for (i = 0; w->err[i]; i++)
+		if ((unsigned char)w->err[i] < 0x20u || w->err[i] == '"' ||
+		    w->err[i] == '\\')
+			w->err[i] = '\'';
 	/* once per outage, not every minute */
 	if (!w->said)
 		printf("mqtt: no connection to the broker: %s\n", why);
@@ -337,7 +391,7 @@ static void w_mqtt_loop(struct worker *w, const struct mqtt_conf *c, int events,
 		w_mqtt_down(w, "it does not answer", now);
 }
 
-static int child_run(int pair, const struct mqtt_conf *c)
+static int child_run(int pair, const struct mqtt_conf *c, int status)
 {
 	static struct worker w;
 	const struct ha_ops ops = { &w, w_publish, w_ctl, w_log };
@@ -346,6 +400,7 @@ static int child_run(int pair, const struct mqtt_conf *c)
 	int rc;
 
 	w.pair = pair;
+	w.status = status;
 	w.ctl = -1;
 	ha_init(&w.ha, c->base, OPENDECTCELL_VERSION, &ops);
 	for (i = 0; i < c->n; i++) {
@@ -404,6 +459,8 @@ static int child_run(int pair, const struct mqtt_conf *c)
 			if (r < 0)
 				break;		/* the parent stops */
 			w.asked = 0;
+			if (r > 0 && write(pair, "k", 1) != 1)
+				break;
 			if (r > 0)
 				w.ctl = fd;
 			else
@@ -418,6 +475,7 @@ static int child_run(int pair, const struct mqtt_conf *c)
 		}
 		w_mqtt_loop(&w, c, p[2].revents, now);
 		ha_tick(&w.ha, mono_ms());
+		w_status(&w);
 		fflush(stdout);
 	}
 	if (w.up == 2) {
@@ -430,6 +488,9 @@ static int child_run(int pair, const struct mqtt_conf *c)
 			poll(NULL, 0, 20);
 		}
 	}
+	w.up = 0;
+	w.ha.ready = 0;
+	w_status(&w);
 	mosquitto_destroy(w.m);
 	mosquitto_lib_cleanup();
 	printf("mqtt: stopped\n");
@@ -460,14 +521,18 @@ int main(int argc, char **argv)
 {
 	static struct mqtt_conf conf;
 	const char *path = NULL, *ctl = CTL_PATH, *user = RUN_USER;
+	const char *status = NULL;
 	char err[320];
 	int pair[2], opt;
 	pid_t pid;
 
-	while ((opt = getopt(argc, argv, "c:s:u:V")) != -1) {
+	while ((opt = getopt(argc, argv, "c:f:s:u:V")) != -1) {
 		switch (opt) {
 		case 'c':
 			path = optarg;
+			break;
+		case 'f':
+			status = optarg;
 			break;
 		case 's':
 			ctl = optarg;
@@ -485,8 +550,8 @@ int main(int argc, char **argv)
 		}
 	}
 	if (!path || optind < argc) {
-		fprintf(stderr, "usage: dect-mqtt -c CONF [-s SOCKET] "
-			"[-u USER]\n"
+		fprintf(stderr, "usage: dect-mqtt -c CONF [-f STATUS] "
+			"[-s SOCKET] [-u USER]\n"
 			"dect-stubd's ULE devices for Home Assistant, over "
 			"MQTT (docs/home-assistant.md)\n");
 		return 2;
@@ -509,9 +574,14 @@ int main(int argc, char **argv)
 		signal(SIGTERM, SIG_IGN);	/* the parent tells it */
 		signal(SIGINT, SIG_IGN);
 		signal(SIGPIPE, SIG_IGN);
+		/* in root's directory, so before it gives root up */
+		opt = !status ? -1 : open(status, O_WRONLY | O_CREAT |
+					  O_TRUNC | O_NOFOLLOW, 0644);
+		if (status && opt < 0)
+			perror("mqtt: the status file");
 		if (drop_root(user))
 			_exit(1);
-		opt = child_run(pair[1], &conf);
+		opt = child_run(pair[1], &conf, opt);
 		fflush(stdout);
 		_exit(opt);
 	}
