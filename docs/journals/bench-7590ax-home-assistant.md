@@ -65,6 +65,12 @@ Off and on from Home Assistant, three times.
 - Pass: the lamp follows within about 1 s and the switch in Home Assistant stays where
   it was put.
 - Off, on, off quickly one after the other: the lamp ends **off**, and so does the switch.
+  `dect-stubd` logs a job given back as `not delivered (status 0x04)`; the next job
+  follows after 1 s, if no newer command came [CR 7590AX/A-0029]. Repeat the quick
+  sequence ten times; note how often that happened and whether the end was right.
+- Temperature: pull the plug for a minute and put it back. After it has located and
+  reported, `a query for the temperature sent` follows once within some seconds.
+  Note the answer, and whether `temp=` is in the regular reports from then on.
 - Pull the plug, switch in Home Assistant at once, wait 30 s, put it back: the command
   is **not** carried out. After 5 minutes unplugged it is unavailable.
 
