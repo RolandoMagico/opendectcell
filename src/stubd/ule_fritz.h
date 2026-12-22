@@ -33,6 +33,17 @@
 #define ULE_FRITZ_COUNTDOWN	0x0061u
 #define ULE_FRITZ_SCHEDULES	0x0081u
 #define ULE_FRITZ_ASK_MAX	24u
+/* A radiator controller (docs/ule-stub-mails.md §22). */
+#define ULE_FRITZ_SLEEP		0x0004u	/* D0-D1: its sleep time, minutes */
+#define ULE_FRITZ_VERSION	0x0007u
+#define ULE_FRITZ_VERSION_LEN	15u
+#define ULE_FRITZ_RSTATE	0x0090u
+#define ULE_FRITZ_RSTATE_LEN	10u
+#define ULE_FRITZ_RTEMP		0x0092u	/* temperatures, unit 0.5 degrees C */
+#define ULE_FRITZ_RTEMP_LEN	12u
+#define ULE_FRITZ_T_OFF		0xFDu
+#define ULE_FRITZ_T_ON		0xFEu
+#define ULE_FRITZ_T_KEEP	0xFFu	/* to the device; from it: no value */
 #define ULE_FRITZ_TIME_OFF_S	120	/* a clock this much off gets set */
 
 /* What a device's date-time record asks for. */
@@ -80,6 +91,31 @@ struct ule_fritz_values {
  * -1 r is no such answer.
  */
 int ule_fritz_standby(const struct ule_rec *r, uint32_t *power, uint32_t *s);
+
+/* The last readings of a radiator controller. */
+#define ULE_FRITZ_HAS_ROOM	0x01u
+#define ULE_FRITZ_HAS_TARGET	0x02u
+#define ULE_FRITZ_HAS_LOCK	0x04u	/* lock, low and confirm */
+#define ULE_FRITZ_HAS_CHARGE	0x08u
+
+struct ule_fritz_thermo {
+	unsigned known;		/* the four above */
+	int16_t  temp;		/* 0.1 degrees C, its offset included */
+	uint8_t  target;	/* 0.5 degrees C, or ULE_FRITZ_T_OFF, _ON */
+	uint8_t  lock;
+	uint8_t  low;		/* battery */
+	uint8_t  confirm;	/* it wants an answer to its state */
+	uint8_t  battery;	/* percent (assumed: not a voltage) */
+};
+
+/* 1 if r is a radiator controller's record, taken into t; else 0. */
+int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r);
+
+/* Data that set the target, or with ULE_FRITZ_T_KEEP nothing. */
+void ule_fritz_target_set(uint8_t d[ULE_FRITZ_RTEMP_LEN], uint8_t target);
+
+/* The base's interface version, as the stock base says it. */
+void ule_fritz_version_set(uint8_t d[ULE_FRITZ_VERSION_LEN]);
 
 /* Take what record r holds into v: the ULE_FRITZ_HAS_ bit, 0 if nothing. */
 unsigned ule_fritz_read(struct ule_fritz_values *v, const struct ule_rec *r);

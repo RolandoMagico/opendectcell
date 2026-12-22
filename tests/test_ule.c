@@ -203,6 +203,62 @@ static void test_encode(void)
 	CHECK(!memcmp(m.param, "\x0a\x01\x02", 3));	/* big-endian */
 }
 
+static void test_thermo(void)
+{
+	struct ule_fritz_thermo t;
+	/* 21.5 measured, target 18, economy 16, comfort 21, offset 0 */
+	uint8_t d[12] = { 0, 0x2B, 0x24, 0x20, 0x2A, 0, 8, 10 };
+	uint8_t st[10] = { 0, 0x02, 0, 0, 70 };
+	struct ule_rec r = { 12, ULE_FRITZ_RTEMP, 0, d };
+	struct ule_rec q = { 10, ULE_FRITZ_RSTATE, 0, st };
+	uint8_t v[ULE_FRITZ_VERSION_LEN];
+
+	memset(&t, 0, sizeof(t));
+	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
+	CHECK_EQ(t.known, ULE_FRITZ_HAS_ROOM | ULE_FRITZ_HAS_TARGET);
+	CHECK_EQ(t.temp, 215);
+	CHECK_EQ(t.target, 0x24u);
+	d[5] = 0xFE;			/* sign inverted: +1 degree */
+	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
+	CHECK_EQ(t.temp, 225);
+	r.len = 5;			/* no offset in it */
+	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
+	CHECK_EQ(t.temp, 215);
+	r.len = 12;
+	d[5] = 0x80;
+	d[2] = ULE_FRITZ_T_OFF;
+	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
+	CHECK_EQ(t.temp, 215);
+	CHECK_EQ(t.target, ULE_FRITZ_T_OFF);
+	d[1] = 0xFD;			/* neither */
+	d[2] = 0xFF;
+	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
+	CHECK_EQ(t.known, 0u);
+	r.len = 2;
+	CHECK_EQ(ule_fritz_thermo(&t, &r), 0);
+	CHECK_EQ(ule_fritz_thermo(&t, &q), 1);
+	CHECK_EQ(t.known, ULE_FRITZ_HAS_LOCK | ULE_FRITZ_HAS_CHARGE);
+	CHECK_EQ(t.battery, 70u);
+	CHECK_EQ(t.lock, 1u);
+	CHECK_EQ(t.low, 0u);
+	CHECK_EQ(t.confirm, 0u);
+	st[1] = 0x81;
+	st[4] = 101;
+	CHECK_EQ(ule_fritz_thermo(&t, &q), 1);
+	CHECK_EQ(t.known, ULE_FRITZ_HAS_LOCK);
+	CHECK_EQ(t.lock, 0u);
+	CHECK_EQ(t.low, 1u);
+	CHECK_EQ(t.confirm, 1u);
+	r.type = ULE_FRITZ_TEMP;
+	r.len = 4;
+	CHECK_EQ(ule_fritz_thermo(&t, &r), 0);
+
+	ule_fritz_target_set(d, 43);
+	CHECK(!memcmp(d, "\x02\x00\x2b\xff\xff\x80\x80\x80\0\0\0\0", 12));
+	ule_fritz_version_set(v);
+	CHECK(!memcmp(v, "\x01\x01\x0c\x00\xff\xff\xff\0\0\0\0\0\0\0\0", 15));
+}
+
 static void test_standby(void)
 {
 	/* the answer observed [CR 7590AX/A-0030 §3], then made up */
@@ -635,6 +691,7 @@ int main(void)
 	test_sec();
 	test_store();
 	test_standby();
+	test_thermo();
 	test_readings();
 	test_caps();
 	test_records();

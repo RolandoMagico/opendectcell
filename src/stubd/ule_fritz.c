@@ -2,6 +2,8 @@
 /* The FRITZ!Smart ULE devices' records: see ule_fritz.h. */
 #include "ule_fritz.h"
 
+#include <string.h>
+
 /* Minutes since 2000-01-01 00:00, or -1 if that is no date. */
 static int32_t minutes(unsigned year, unsigned month, unsigned day,
 		       unsigned hour, unsigned minute)
@@ -120,4 +122,58 @@ int ule_fritz_standby(const struct ule_rec *r, uint32_t *power, uint32_t *s)
 	*s = be32(r->data + 11);
 	/* [CR 7590AX/A-0031] */
 	return *power && *power != 0xFFFFu && *s && *s != 0xFFFFu;
+}
+
+int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r)
+{
+	const uint8_t *d = r->data;
+
+	if (r->type == ULE_FRITZ_RTEMP && r->len >= 3u) {
+		t->known &= ~(ULE_FRITZ_HAS_ROOM | ULE_FRITZ_HAS_TARGET);
+		if (d[1] < ULE_FRITZ_T_OFF) {
+			t->temp = (int16_t)(5 * d[1]);
+			/* the offset, its sign inverted */
+			if (r->len >= 6u && d[5] != 0x80u)
+				t->temp = (int16_t)(t->temp -
+						    5 * (int8_t)d[5]);
+			t->known |= ULE_FRITZ_HAS_ROOM;
+		}
+		if (d[2] != ULE_FRITZ_T_KEEP) {
+			t->target = d[2];
+			t->known |= ULE_FRITZ_HAS_TARGET;
+		}
+		return 1;
+	}
+	if (r->type == ULE_FRITZ_RSTATE && r->len >= 5u) {
+		t->confirm = d[1] & 1u;
+		t->lock = d[1] >> 1 & 1u;
+		t->low = d[1] >> 7;
+		t->known |= ULE_FRITZ_HAS_LOCK;
+		t->known &= ~ULE_FRITZ_HAS_CHARGE;
+		if (d[4] <= 100u) {
+			t->battery = d[4];
+			t->known |= ULE_FRITZ_HAS_CHARGE;
+		}
+		return 1;
+	}
+	return 0;
+}
+
+void ule_fritz_target_set(uint8_t d[ULE_FRITZ_RTEMP_LEN], uint8_t target)
+{
+	memset(d, 0, ULE_FRITZ_RTEMP_LEN);
+	d[0] = ULE_FRITZ_SET;
+	d[2] = target;
+	d[3] = d[4] = ULE_FRITZ_T_KEEP;
+	d[5] = d[6] = d[7] = 0x80u;	/* leave as they are */
+}
+
+void ule_fritz_version_set(uint8_t d[ULE_FRITZ_VERSION_LEN])
+{
+	static const uint8_t v[7] = { 0x01, 0x01, 0x0C, 0x00,
+				      0xFF, 0xFF, 0xFF };
+
+	/* D7, the language, stays 0: which number is which is not known */
+	memset(d, 0, ULE_FRITZ_VERSION_LEN);
+	memcpy(d, v, sizeof(v));
 }

@@ -18,6 +18,7 @@
 #define ULE_KIND_NONE	0u
 #define ULE_KIND_PLUG	1u
 #define ULE_KIND_CONTACT 2u
+#define ULE_KIND_THERMO	3u	/* read from a file, but not yet written to one */
 #define ULE_STORE_PATH	"/etc/opendectcell/ule/devices"
 
 struct ule_dev {
@@ -33,6 +34,9 @@ struct ule_table {
 	struct ule_dev dev[ULE_DEV_MAX];
 	unsigned n;
 };
+
+/* "plug", "contact", "thermostat", or NULL. */
+const char *ule_kind_name(uint8_t kind);
 
 /* The device with this identity: its index, or -1. */
 int ule_table_find(const struct ule_table *t, const uint8_t *id, size_t len);

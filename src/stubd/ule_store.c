@@ -76,6 +76,13 @@ int ule_table_put(struct ule_table *t, const struct ule_dev *d)
 	return i;
 }
 
+const char *ule_kind_name(uint8_t kind)
+{
+	return kind == ULE_KIND_PLUG ? "plug" :
+	       kind == ULE_KIND_CONTACT ? "contact" :
+	       kind == ULE_KIND_THERMO ? "thermostat" : NULL;
+}
+
 void ule_table_del(struct ule_table *t, unsigned i)
 {
 	if (i >= t->n)
@@ -118,7 +125,7 @@ int ule_table_load(struct ule_table *t, const char *path)
 
 		if (!p[0] || p[0] > ULE_ID_MAX ||
 		    (alg != ULE_ALG_DSAA && alg != ULE_ALG_DSAA2) ||
-		    kind > ULE_KIND_CONTACT) {
+		    kind > ULE_KIND_THERMO) {
 			memset(t, 0, sizeof(*t));
 			return -1;
 		}
@@ -155,7 +162,8 @@ int ule_table_save(const struct ule_table *t, const char *path)
 		p[37] = (uint8_t)(d->number >> 8);
 		p[38] = (uint8_t)d->number;
 		p[39] = d->alg;
-		p[40] = d->kind;
+		/* an older dect-stubd would refuse the whole file */
+		p[40] = d->kind == ULE_KIND_THERMO ? ULE_KIND_NONE : d->kind;
 	}
 	snprintf(dir, sizeof(dir), "%s", path);
 	slash = strrchr(dir, '/');
