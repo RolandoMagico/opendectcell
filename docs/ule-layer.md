@@ -160,9 +160,12 @@ it is the window: closed by default, opened by the user.
 ACCESS-RIGHTS-ACCEPT goes out. If the host cannot store it, the device gets
 ACCESS-RIGHTS-REJECT.
 
-**The link is released** with `0x0202` once the outcome, accept or reject, is
-acknowledged, as the stock base clears it [CR 7590AX/A-0017 §4]. That
-`0x0202` is the mail for it is what we know from handsets [CR A-0127].
+**The link is held** for 10.5 s after ACCESS-RIGHTS-ACCEPT, so that the device
+can locate on it; then `dect_base` releases it with `0x0202`, unless a
+procedure still runs, and then once that has ended [CR 7590AX/A-0018 §A]. The
+stock base keeps the link in that last case; when it clears it then is not
+known. After a reject the link is released as soon as the device acknowledged
+it. That `0x0202` is the mail for it is what we know from handsets [CR A-0127].
 
 **The PMID is ours** [CR 7590AX/A-0017 §1]. Each device has a number from the
 vendor range of `0xF602`; its TPUI and PMID are `00` and that number. When the
@@ -186,9 +189,10 @@ temporary file and renamed. It is not `/etc/opendectcell-sub.*`: the init
 script passes every file of that name to the daemon as a handset. After each
 start the daemon sends `0x015F` for every stored device.
 
-**State (2026-12-21):** built and tested off the box (`test_dsaa2`, `test_mm`,
-`test_base`, `test_ule`, the golden traces `register-ule` and `restore-ule`);
-not run on the radio. The card is
+**State (2026-12-22):** the Energy 200 registered with DSAA2 on the radio, the
+first try [CR 7590AX/A-0018 §B]. It did not locate, because we released the
+link at once (*assumed* cause). Holding the link is tested off the box only
+(`test_base`, the golden trace `register-ule`). The card is
 [bench-7590ax-ule-u4.md](journals/bench-7590ax-ule-u4.md).
 
 ## Not planned

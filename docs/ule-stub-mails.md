@@ -280,8 +280,8 @@ without key allocation.
    - **UAK = E_K(E_K(RS′))**, stored whole (16 bytes);
    - RES′ = the first 4 bytes of E_UAK(RAND_P ‖ RAND_F′);
    - the message carries RAND (RAND_F′), RES (RES′) and RS (RS′).
-5. The host stores the record, sends **ACCESS-RIGHTS-ACCEPT**, then clears
-   the link at once. No `0x015F` here: that comes after LOCATE-ACCEPT (§15;
+5. The host stores the record, sends **ACCESS-RIGHTS-ACCEPT**, then keeps
+   the link for about 10.5 s (§15). No `0x015F` here: that comes after LOCATE-ACCEPT (§15;
    A-0017 §0 corrects A-0016 §6).
 
 Further points:
@@ -326,8 +326,11 @@ From [CR 7590AX/A-0017], *analysed* except where noted.
 
 **The PMID is the TPUI the base assigns.** It comes neither from a STUB mail
 of the link nor from the device's IPUI. The order (*assumed*, not observed):
-1. After ACCESS-RIGHTS-ACCEPT the base clears the link itself, at once.
-2. The device comes back with **LOCATE-REQUEST** (`0x54`).
+1. After ACCESS-RIGHTS-ACCEPT the base **keeps the link**, for 10500 timer
+   units (*assumed* 1 ms each, so about 10.5 s). If no procedure runs when the
+   timer expires, it clears the link; if one does, the link stays
+   [CR 7590AX/A-0018 §A, correcting A-0017 §4].
+2. The device sends **LOCATE-REQUEST** (`0x54`) on the same link.
 3. The base answers **LOCATE-ACCEPT** (`0x55`) and stores the TPUI in it as
    the device's PMID.
 4. Then it sends `0x015F` with that PMID and `1`. That this holds for every
@@ -360,5 +363,14 @@ cleared.
 `0x020B` (P1-P3 PMID, P4-P19 a key, P20 one byte). The DSAA2 registration does
 not use it.
 
-Still open: which STUB mail the link release is (`0x0202` *assumed*), and the
-two kinds of release request the host makes.
+**Two kinds of release request** go from the host's MM to its link layer
+[CR 7590AX/A-0018 §A]: kind 0 ends the procedure, and the link is cleared if
+nothing else runs or holds it; kind 1 ends the procedure and holds the link as
+in step 1. ACCESS-RIGHTS-ACCEPT uses kind 1, also with DSAA2.
+
+**Observed** with a FRITZ!Smart Energy 200 [CR 7590AX/A-0018 §B]: the DSAA2
+computation and the fixed code `00 00 00 00` are right (its RES matched). With
+the link cleared at once it did not locate, neither then nor after being
+unplugged.
+
+Still open: which STUB mail the link release is (`0x0202` *assumed*).
