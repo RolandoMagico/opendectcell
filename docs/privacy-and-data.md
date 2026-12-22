@@ -25,6 +25,8 @@ openDECTcell runs as root. Every protection below is a file mode or a root-only 
 | **Registration PIN** | The access code a handset must enter to register | UCI `opendectcell.main.pin` in `/etc/config/opendectcell`; a random one is made at install (`opendectcell.uci-defaults`) | kept | Default (see UCI below). Shown on Network > DECT, Handsets | `uci delete opendectcell.main.pin`; the init script then makes a new random one at the next start |
 | **SIP account credentials** (`user`, `authuser`, `password`, `domain`, STUN/TURN user and password) | To register the lines with the provider | UCI `config voip` sections in `/etc/config/opendectcell` | kept | Default (see UCI below) | `uci delete opendectcell.voipN` (section names are in `uci show opendectcell`), then `uci commit opendectcell` |
 | **CardDAV credentials** (`url`, `username`, `password`) and the books chosen | To read and write the address book | UCI `config carddav` in `/etc/config/opendectcell` | kept | Default (see UCI below) | `uci delete opendectcell.carddav` |
+| **ULE devices**: per device its key (UAK), identity, number and kind | As for a handset: without it the device must be registered again | `/etc/opendectcell/ule/devices` | kept (`/etc/opendectcell/ule/`) | 0600 in a 0700 directory, written by `dect-stubd` (`fchmod(fd, 0600)`) | `dect-stubd --ctl 'ule-forget id=NNNN'`, at once and for good |
+| **MQTT broker credentials** (`host`, `username`, `password`) and the ULE devices' names (package `opendectcell-mqtt`) | To show the devices in Home Assistant | `/etc/config/opendectcell-mqtt` | kept (conffile) | installed 0600; a file of its own, so the LuCI ACL for `opendectcell` does not cover it. Password in clear text | `uci delete opendectcell-mqtt.mqtt.password`, then `uci commit opendectcell-mqtt` |
 | **Handset settings and lines** (slot, `line1`, `line2`, `override` list) | Which VoIP profile rings which handset; per-handset options | UCI `config handset` sections | kept | Default (see UCI below) | `/etc/init.d/opendectcell forget N` (removes the section) or the Remove button on a row the base no longer holds |
 | **Generated per-handset files**: overrides, line names | The daemon reads them; written afresh at every start from UCI | `/etc/opendectcell/handsetN.override`, `handsetN.lines` | not in the keep lists; rebuilt at the next start | The init script sets no mode (default) | `forget N`, or the next start (`rm -f handset*.override handset*.lines`, then rewritten from UCI) |
 | **Cell credentials** (cell mode): the cell's private key `key.pem`, `cert.der`, `ca.der`, the enrolment string `enrollment`, and the controller-set identity `rfpi`, `rfpi.tried` | The TLS link to the controller | `/etc/opendectcell/cell/` | kept (`/etc/opendectcell/cell/`) | Directory 0700 (`mkdir(dir, 0700)`), each file 0600 (`file_put(..., 0600)`) in `src/cell/dect-cell.c` | `/etc/init.d/opendectcell cell_leave`, section 2.3 |
@@ -47,6 +49,7 @@ All of these are in `/var/run/opendectcell/`, a directory the init script create
 |---|---|---|---|---|
 | **The PIN, as the daemon reads it** | So the PIN is not on a command line where every local user could read it | `pin` | 0600 (`umask 077`) | reboot; rewritten at each start |
 | **Baresip accounts**, with the SIP password in clear | baresip needs them | `baresip/accounts`, `baresip/config` | `accounts` 0600 in a 0700 directory | reboot; rewritten at each start |
+| **dect-mqtt's settings**, with the broker's password in clear | `dect-mqtt` needs them | `/var/run/opendectcell-mqtt/conf` | 0600 in a 0700 directory of its own | reboot; or `enabled '0'` and a restart of `opendectcell-mqtt`; rewritten at each start |
 | **Line map** (handset, line, SIP address) | The baresip module routes calls with it | `lines` | default, inside the 0700 directory | reboot; rewritten at each start |
 | **Call lists**: missed, outgoing, accepted calls, 40 per list, each with number, name, time and the handset lines | The handsets' call lists | `calls` | 0600 (`fopen_private`, `O_NOFOLLOW`) | reboot; or stop the service, `rm /var/run/opendectcell/calls`, start; a handset's "delete list"; older entries drop out at 40 |
 | **Contact cache** from CardDAV: name, first name, numbers of up to 500 contacts | The handsets' phonebook | `contacts` (written by `carddav.uc`) | default, inside the 0700 directory | reboot; the next sync rebuilds it |
@@ -63,6 +66,11 @@ All of these are in `/var/run/opendectcell/`, a directory the init script create
 "Default, inside the 0700 directory" means the code sets no mode on the file itself; other local users are kept out by
 the directory. If `carddav.uc` ran before the init script made the directory, it would create it with the default mode
 (`fs.mkdir(DIR)`); the init script creates it first.
+
+**What leaves the box** with `opendectcell-mqtt` enabled: whether doors and windows are open, the sockets' state and power,
+and the time of each report. They say when somebody is at home. They go to the broker you name, which keeps the last
+values (retained) also after the box is switched off; without `tls '1'` they cross the network in clear, and so does the
+password. No key, IPUI, RFPI or serial number is sent.
 
 ### 1.3 Temporary files of the web interface (in `/tmp`)
 

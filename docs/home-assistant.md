@@ -260,6 +260,10 @@ Not needed: the broker `mosquitto`, `mosquitto-client`. For the first test
 This stage changes more than `dect-stubd`: the init script, the package's
 Makefile and a new package. So it needs a **full image**.
 
+**Switching it on**, after the tests: `config ule`, `enabled '1'` and `config
+opendectcell 'main'`, `enabled '1'` in `/etc/config/opendectcell`; then host, user,
+password and `enabled '1'` in `/etc/config/opendectcell-mqtt`.
+
 ## 10. Decisions (maintainer, 2026-12-22)
 
 | | Question | Decision |
