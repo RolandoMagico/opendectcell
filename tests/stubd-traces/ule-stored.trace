@@ -1,0 +1,55 @@
+# Asking a plug for what it has stored (docs/ule-layer.md, after
+# [CR 7590AX/A-0030 2]): the stock base's queries [CR 7590AX/A-0022], nothing is
+# set. The answer goes to the log. Made-up identities.
+store 1
+ulek 00 10 80 a8 03 11 22 33 44
+ule 00 11 80 a8 03 11 22 55 66
+args -a ulesend,ulequiet,ulestore=build/stubd-test-run/ule-devices
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+mail 015f 00 00 11 01
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 1000
+ctl ule-query id=0010 what=standby
+ev ok verb=ule-query job=1
+mail 015c 00 01 00 00 00 00 00 18 00 60 00 01 00 00 00 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 01 00 00 00 10
+ctl ule-query id=0010 what=countdown
+ev ok verb=ule-query job=2
+mail 015c 00 02 00 00 00 00 00 18 00 61 00 01 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 02 00 00 00 10
+ctl ule-query id=0010 what=schedules
+ev ok verb=ule-query job=3
+mail 015c 00 03 00 00 00 00 00 04 00 81 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 03 00 00 00 10
+ctl ule-query id=0010 what=default
+ev ok verb=ule-query job=4
+mail 015c 00 04 00 00 00 00 00 02 00 50 00 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 04 00 00 00 10
+ctl ule-query id=0010 what=lock
+ev ok verb=ule-query job=5
+mail 015c 00 05 00 00 00 00 00 05 00 52 00 01 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 05 00 00 00 10
+ctl ule-query id=0010 what=switch
+ev ok verb=ule-query job=6
+mail 015c 00 06 00 00 00 00 00 02 00 40 00 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 06 00 00 00 10
+# an answer (made up)
+chip 0152 00 01 18 00 60 00 00 01 02 03 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+# only a plug, and only what is known
+ctl ule-query id=0011 what=standby
+ev error verb=ule-query reason=no-switch
+ctl ule-query id=0010 what=rules
+ev error verb=ule-query reason=bad-what

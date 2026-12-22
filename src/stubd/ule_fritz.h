@@ -26,6 +26,13 @@
 #define ULE_FRITZ_TEMP		0x0020u	/* D0-D3, 0.1 degrees C (assumed) */
 #define ULE_FRITZ_METER		0x0023u	/* five 32-bit values */
 #define ULE_FRITZ_METERS	5u
+/* What a plug has stored; only asked for (docs/ule-stub-mails.md §19). */
+#define ULE_FRITZ_DEFAULT	0x0050u	/* the switch after a power cut */
+#define ULE_FRITZ_LOCK		0x0052u
+#define ULE_FRITZ_STANDBY	0x0060u
+#define ULE_FRITZ_COUNTDOWN	0x0061u
+#define ULE_FRITZ_SCHEDULES	0x0081u
+#define ULE_FRITZ_ASK_MAX	24u
 #define ULE_FRITZ_TIME_OFF_S	120	/* a clock this much off gets set */
 
 /* What a device's date-time record asks for. */

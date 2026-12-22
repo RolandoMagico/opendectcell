@@ -720,16 +720,37 @@ const char *ule_forget(struct stubd *s, const struct dect_ctl_msg *m)
  * The control socket's ule-query and ule-switch (docs/ule-layer.md). NULL and
  * the job's id, or the reason why not.
  */
+/* What ule-query can ask for, as the stock base does [CR 7590AX/A-0022]. */
+static const struct ule_ask {
+	const char *what;
+	uint16_t type;
+	uint8_t  n;			/* the rest of the n bytes is 0 */
+	uint8_t  d[5];
+} ule_asks[] = {
+	{ "switch",	 ULE_FRITZ_SWITCH,	2,  { 0x01, 0x02 } },
+	{ "temperature", ULE_FRITZ_TEMP,	1,  { 0x01 } },
+	/* its answer is only logged: ule_stored() */
+	{ "default",	 ULE_FRITZ_DEFAULT,	2,  { 0x01, 0x02 } },
+	{ "lock",	 ULE_FRITZ_LOCK,	5,  { 0x01, 0, 0, 0, 0x02 } },
+	{ "standby",	 ULE_FRITZ_STANDBY,	24, { 0x01, 0, 0, 0, 0x14 } },
+	{ "countdown",	 ULE_FRITZ_COUNTDOWN,	24, { 0x01, 0, 0, 0, 0x01 } },
+	{ "schedules",	 ULE_FRITZ_SCHEDULES,	4,  { 0x01 } },
+};
+#define ULE_ASK_STORED	2u		/* from here on */
+#define ULE_ASKS	(sizeof(ule_asks) / sizeof(ule_asks[0]))
+
 const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 			uint64_t now, unsigned *job)
 {
 	const int set = !strcmp(m->verb, "ule-switch");
 	const char *state = dect_ctl_get(m, "state"), *why;
-	uint8_t d[ULE_FRITZ_SWITCH_LEN];
+	uint8_t d[ULE_FRITZ_ASK_MAX];
 	uint16_t type = ULE_FRITZ_SWITCH;
-	uint8_t n = sizeof(d);
+	uint8_t n = ULE_FRITZ_SWITCH_LEN;
 	const char *what;
-	unsigned i, page;
+	struct dect_time dt;
+	unsigned i, k, page;
+	long off_s;
 	int on = -1;
 
 	if (!s->audio.ule_send)
@@ -749,16 +770,24 @@ const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 	/* a plug is woken, as at the stock base [CR 7590AX/A-0026 §3] */
 	page = s->ule_tab.dev[i].kind == ULE_KIND_PLUG ? 1u : 0u;
 	(void)dect_ctl_get_uint(m, "page", 0, 1, &page);
+	memset(d, 0, sizeof(d));
 	ule_fritz_switch_set(d, on);
 	what = dect_ctl_get(m, "what");
 	if (!set && what) {
-		if (strcmp(what, "temperature") && strcmp(what, "switch"))
+		for (k = 0; k < ULE_ASKS && strcmp(what, ule_asks[k].what); k++)
+			;
+		if (k == ULE_ASKS)
 			return "bad-what";
-		if (!strcmp(what, "temperature")) {
-			type = ULE_FRITZ_TEMP;
-			d[0] = ULE_FRITZ_GET;
-			n = 1;
-		}
+		if (k >= ULE_ASK_STORED &&
+		    s->ule_tab.dev[i].kind != ULE_KIND_PLUG)
+			return "no-switch";
+		if (ule_asks[k].type == ULE_FRITZ_SCHEDULES &&
+		    !clock_now(s->audio.timesync, &dt, &off_s))
+			return "no-clock";
+		type = ule_asks[k].type;
+		n = ule_asks[k].n;
+		memset(d, 0, sizeof(d));
+		memcpy(d, ule_asks[k].d, sizeof(ule_asks[k].d));
 	}
 	/* a switch command replaces one to be sent again, a query does not */
 	if (!set && s->ule_tx[i].c.again)
@@ -900,6 +929,32 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 }
 
 /* A readable message of device i: its question for the time. */
+/* What device i has stored, after a query for it: raw, as its meaning is open. */
+static void ule_stored(unsigned i, const uint8_t *p, size_t n)
+{
+	struct ule_rec r;
+	size_t off = 0;
+	unsigned k;
+
+	while (ule_rec_next(p, n, &off, &r)) {
+		switch (r.type) {
+		case ULE_FRITZ_DEFAULT:
+		case ULE_FRITZ_LOCK:
+		case ULE_FRITZ_STANDBY:
+		case ULE_FRITZ_COUNTDOWN:
+		case ULE_FRITZ_SCHEDULES:
+			break;
+		default:
+			continue;
+		}
+		printf("ule: device %u, record 0x%04x, %u bytes:", i + 1u,
+		       (unsigned)r.type, (unsigned)r.len);
+		for (k = 0; k < r.len; k++)
+			printf(" %02x", r.data[k]);
+		printf("\n");
+	}
+}
+
 static void ule_answer(struct stubd *s, unsigned i, const uint8_t *p,
 		       size_t n, uint64_t now)
 {
@@ -974,6 +1029,7 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 		off = 0;
 		if (ule_rec_next(r.payload, ULE_PAYLOAD_LEN, &off, &rec))
 			ule_readings(s, i, r.payload, ULE_PAYLOAD_LEN, now);
+		ule_stored(i, r.payload, ULE_PAYLOAD_LEN);
 		ule_answer(s, i, r.payload, ULE_PAYLOAD_LEN, now);
 		fflush(stdout);
 		return;
@@ -993,6 +1049,7 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 			printf("ule: device %u says, %u bytes:%s\n", i + 1u,
 			       (unsigned)n, line);
 		ule_readings(s, i, s->ule_sec[i].buf, n, now);
+		ule_stored(i, s->ule_sec[i].buf, n);
 		ule_answer(s, i, s->ule_sec[i].buf, n, now);
 		break;
 	case ULE_SEC_MIC:

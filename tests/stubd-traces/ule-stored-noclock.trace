@@ -1,0 +1,17 @@
+# The schedules are asked for only with a clock that is set.
+store 1
+ulek 00 10 80 a8 03 11 22 33 44
+clock unsync
+args -a ulesend,ulestore=build/stubd-test-run/ule-devices
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 1000
+ctl ule-query id=0010 what=schedules
+ev error verb=ule-query reason=no-clock
