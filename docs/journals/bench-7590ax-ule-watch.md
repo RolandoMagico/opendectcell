@@ -13,7 +13,7 @@ The card answers:
 
 ## Before
 
-- `dect-stubd` from opendectcell `209eb77` or later. Only this program changes; init
+- `dect-stubd` from opendectcell `69dbecf` or later. Only this program changes; init
   script, library packages and kernel module stay.
   `dect-stubd --help 2>&1 | grep ule-watch` must print a line.
 - **Copy the device file.** The new program writes it in a new format that the

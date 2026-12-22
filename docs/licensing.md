@@ -60,7 +60,7 @@ from the repository.
 |---|---|---|
 | baresip | `opendectcell-baresip` builds `opendectcell.so` from `src/baresip/opendectcell.c` and `src/libopendectcell/dect_ctl.c`; baresip loads it as a module. The package depends on `baresip` and four `baresip-mod-*` packages (`openwrt/net/opendectcell/Makefile`) | not stated in the repository: see the baresip package |
 | mbedTLS | `dect-cell` is linked with `-lmbedtls -lmbedx509 -lmbedcrypto`; the package depends on `libmbedtls`; the top-level `Makefile` says it needs mbedTLS 3.6 | not stated in the repository: see the mbedtls package |
-| libmosquitto (Eclipse Mosquitto) | `opendectcell-mqtt`: `dect-mqtt` links it dynamically | `PKG_LICENSE` in OpenWrt: EPL-2.0. Its source files say EPL-2.0 OR BSD-3-Clause (from memory, to be checked in the source): the latter is compatible with the GPL |
+| libmosquitto (Eclipse Mosquitto) | `opendectcell-mqtt`: `dect-mqtt` links it dynamically | `PKG_LICENSE` in OpenWrt: EPL-2.0. Its source files say EPL-2.0 OR BSD-3-Clause: the latter is compatible with the GPL |
 | ucode and its modules | `opendectcell-carddav` runs `carddav.uc` with `ucode`, `ucode-mod-fs`, `-uci`, `-uloop` | not stated: see the ucode package |
 | uclient | the CardDAV sync uses a patched copy, packaged as `ucode-mod-opendectcell-uclient`, built from the commit the base feed packages | `PKG_LICENSE:=ISC` in its Makefile; the patches are by the project and carry no header |
 | LuCI | `luci-app-opendectcell` depends on `luci-base`; `openwrt/luci.mk` includes the LuCI feed's own `luci.mk` | not stated: see the luci packages |
