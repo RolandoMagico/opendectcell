@@ -395,9 +395,9 @@ Expiring commands and `ule-forget` passed on the radio too
 
 ## The radiator controller (Thermo 301)
 
-Facts: ule-stub-mails.md §22 [CR 7590AX/A-0034]. Only with `-a ulesend`. **On the radio
-it reports since step 2**; the first target was delivered but not taken, as it had no time
-(D8-D11 `0`) [CR 7590AX/A-0034 §8].
+Facts: ule-stub-mails.md §22 [CR 7590AX/A-0034]. Only with `-a ulesend`. **On the radio it
+reports, also after a restart of the base, and takes a target** [CR 7590AX/A-0036].
+Locked keys are not tested yet.
 
 **It is recognised by what it says**, so without a new registration:
 - a message with `0x92` or `0x90`, or an interface version `0x07` with the function bit
@@ -471,7 +471,13 @@ raw data, also with `ulequiet`. A `0x90` that wants an answer is not answered ye
 says so. That D4 is percent and not a voltage is *assumed*.
 
 Bench card: [bench-7590ax-ule-thermo301.md](journals/bench-7590ax-ule-thermo301.md).
-Home Assistant and LuCI follow once the values are confirmed on the device.
+
+**Proposed, not built:** the time ready at each location. The device fetches a job only if one
+lies in the chip when it locates, and asks for the time at its second location, 1 to 2 s after
+the first [CR 7590AX/A-0036 §2]. So the time would be handed over at the first one, without
+waiting for the question, unless it was confirmed within the last minute.
+
+Home Assistant and LuCI are next.
 
 ## Not planned
 

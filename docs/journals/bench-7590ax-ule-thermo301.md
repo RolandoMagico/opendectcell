@@ -189,3 +189,19 @@ logger -t bench "H.9"; date; dect-stubd --ctl 'ule-target id=0010 temp=190'
 - Then a command, and the wheel turned right after it, before the device wakes. Pass: the
   wheel's value stays, the log says `replaced` or `reports another`.
 - `temp=75` and `temp=203` give `reason=bad-temp`. Set the old target again. Tidy up as in H.6.
+
+### Results of the second round
+
+**2026-12-22, `94f92ec`** [CR 7590AX/A-0036]: **H.7 and H.9 passed, H.8 in part.**
+- H.7: 6 minutes after the restart it woke by itself and reported `0x90` and `0x92` in its first
+  message, before anything was sent. Step 2 stayed away. The file is `DUL4`; contact and plug
+  report as before.
+- H.8: it locates twice, no more four times, 1 to 2 s apart. Our version, the time and both
+  queries went out once each. At each second location it asks for the time again, also
+  4 minutes after `0x03` was confirmed, but the times it reports are right.
+- A job that lay in the chip when it located was fetched, and those after it on the same
+  link. If none lay there, the answer to its question was not fetched.
+- H.9: 19.0 °C, delivered after 3 min 22 s, reported by the device after 5 min 22 s. Its display
+  showed the new target only after a press of its OK key.
+- Not tested: locked keys, a second restart with the stored kind, two targets shortly
+  after each other, a target and then the wheel.
