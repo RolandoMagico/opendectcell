@@ -108,6 +108,35 @@ function readings(d) {
 	return out.join(', ') || '-';
 }
 
+function span(s) {
+	return s % 3600 == 0 ? _('%d h').format(s / 3600) :
+		s % 60 == 0 ? _('%d min').format(s / 60) : _('%d s').format(s);
+}
+
+/*
+ * A socket's own standby rule: it switches off by itself, with no command from
+ * here. all: say also that there is none, or that it has not answered yet.
+ */
+function standbyText(d, all) {
+	var r = d.standby;
+
+	if (d.kind != 'plug')
+		return null;
+	if (r && r.active)
+		return _('switches itself off after %s below %s W').format(span(r.seconds),
+			String(r.power / 100));
+	if (!all)
+		return null;
+	return r ? _('does not switch itself off') : _('switching itself off: not known yet');
+}
+
+function stateCell(d, all) {
+	var t = standbyText(d, all);
+
+	return E('td', { 'class': 'td' }, [ stateText(d),
+		t ? E('div', { 'class': 'cbi-value-description' }, [ t ]) : '' ]);
+}
+
 function buttons(list) {
 	return E('div', { 'class': 'right', 'style': 'margin-top:1em' }, list);
 }
@@ -154,7 +183,7 @@ return baseclass.extend({
 			].concat(list.map(function(d) {
 				return E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td' }, [ deviceName(d, true) ]),
-					E('td', { 'class': 'td' }, [ stateText(d) ]),
+					stateCell(d, false),
 					E('td', { 'class': 'td' }, [ readings(d) ]),
 					E('td', { 'class': 'td' }, [ ago(d.seen_ms_ago) ])
 				]);
@@ -284,7 +313,7 @@ return baseclass.extend({
 				return E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td' }, [ E('strong', {}, [ deviceName(d, mqtt) ]), E('br'),
 						E('small', {}, [ '%s, %s'.format(kindName(d), d.id) ]) ]),
-					E('td', { 'class': 'td' }, [ stateText(d) ]),
+					stateCell(d, true),
 					E('td', { 'class': 'td' }, [ readings(d) ]),
 					E('td', { 'class': 'td' }, [ env.ago(d.seen_ms_ago) ]),
 					E('td', { 'class': 'td right' }, [
