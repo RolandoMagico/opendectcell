@@ -366,7 +366,7 @@ On a FRITZ!Box 7520, 7530 or 7412, leave all of these empty.
 
 ### 2.7 Smart home
 
-FRITZ!Smart sockets and door or window contacts (DECT-ULE), and their way to Home
+FRITZ!Smart sockets, door or window contacts and radiator controllers (DECT-ULE), and their way to Home
 Assistant. Only on boxes whose DECT chip offers it: the FRITZ!Box 7590 AX v2.
 
 | Field | What it does |
@@ -374,13 +374,15 @@ Assistant. Only on boxes whose DECT chip offers it: the FRITZ!Box 7590 AX v2.
 | **Use smart home devices** | Switches the service on. It needs the DECT base, which then transmits all the time, so the page asks first and ticks *Enable the DECT base* with it |
 | **Devices** | State, readings and last report of each device, refreshed every few seconds. A contact is *not known yet* after a restart until it is opened or closed. **Edit** sets the name and the kind of a contact (door, window) for Home Assistant and counts after *Save & Apply*. **Remove** deletes the device's key for good |
 | **Switches itself off** (at a socket, under its state) | Whether the socket holds a standby rule of its own, for example *after 30 min below 2 W*. The socket then switches off with no command from the box or Home Assistant. *Not known yet* until it has answered, a few seconds after its first report. Only shown: the page cannot change it |
+| **Set…** (at a radiator controller) | Its target, 8 to 28 °C. The device sleeps and fetches it at its next report, usually within 16 minutes, 31 at most. Until it has reported the new target, the page shows the old one and *waits for the radiator controller*. Its display may show the old value until a key is pressed. A turn of its wheel after that counts as newer. *Off* and *always on* are shown, but can only be set at the device |
+| *Gives no values yet* (at a radiator controller) | It needs one more message from the base, which could switch off locked keys and is therefore not sent by itself: see [ule-layer.md](ule-layer.md), step 2 |
 | **Register a device** | Opens the registration, as for a handset. Then start the registration at the device; it asks for no PIN |
 
 With the package `opendectcell-mqtt` also:
 
 | Field | What it does |
 |---|---|
-| **Show them in Home Assistant** | Sends the devices to an MQTT broker that Home Assistant uses too. They appear there by themselves, and sockets can be switched from there |
+| **Show them in Home Assistant** | Sends the devices to an MQTT broker that Home Assistant uses too. They appear there by themselves, sockets can be switched and radiator controllers set from there |
 | **Connection** | Whether the broker is connected, or why not |
 | **Broker**, **Port** | The broker's address or name; 1883, with TLS usually 8883 |
 | **User name** | A user of its own on the broker |
@@ -423,7 +425,7 @@ refreshed. Nothing on this page changes a setting.
 in a call the radio figures: carrier, field strength and quality.
 
 **Smart home devices.** Only while that service runs ([section 2.7](#27-smart-home)):
-name, state, readings and last report of each socket and contact, below the
+name, state, readings and last report of each device, below the
 connections, and a socket's own standby rule if it has one. They are set up under Network > DECT, *Smart home*.
 
 **Connection.** For each handset with a connection, a section of its own:

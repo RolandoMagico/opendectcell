@@ -417,7 +417,7 @@ record per job, the next after the confirmation, as at the stock base [CR 7590AX
 | 3 | `0x92`: `02 00 FF FF FF 80 80 80`, rest 0, changes nothing | only `ule-start id=N step=3` |
 
 - **No repeats:** of step 1 and 2 nothing is sent by itself again within 10 minutes after its
-  confirmation, only the time if the device asks. It was seen to locate four times within 7 s.
+  confirmation, only the time after 1 minute. It was seen to locate four times within 7 s.
   This is ours, for its battery: the stock base starts over.
 - **Step 2 by itself** goes out 3 s after the query for `0x92` was confirmed, if neither `0x90` nor
   `0x92` has come in the last 10 minutes, and only to a known thermostat. The stock base always
@@ -472,12 +472,13 @@ says so. That D4 is percent and not a voltage is *assumed*.
 
 Bench card: [bench-7590ax-ule-thermo301.md](journals/bench-7590ax-ule-thermo301.md).
 
-**Proposed, not built:** the time ready at each location. The device fetches a job only if one
-lies in the chip when it locates, and asks for the time at its second location, 1 to 2 s after
-the first [CR 7590AX/A-0036 §2]. So the time would be handed over at the first one, without
-waiting for the question, unless it was confirmed within the last minute.
+**The time is ready at each location** (decision of the maintainer, 2026-12-22). The device
+fetches a job only if one lies in the chip when it locates, and asks for the time at its second
+location, 1 to 2 s after the first [CR 7590AX/A-0036 §2]. So the time is handed over at the first
+one, without waiting for the question, unless it was confirmed within the last minute; a
+question in that minute is not answered again.
 
-Home Assistant and LuCI are next.
+**In Home Assistant and LuCI:** [home-assistant.md](home-assistant.md) §13.
 
 ## Not planned
 

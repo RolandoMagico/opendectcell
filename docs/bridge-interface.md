@@ -74,7 +74,7 @@ handsets ~~ air ~~ chip ── dect-stubd ──(control socket)── baresip +
 | `register-window seconds=120 profile=gigaset-a540` | the LuCI page | `reg_window()` (replaces SIGUSR1); `profile=`, optional, is the model picked before registering: the handset that enrols in this window gets it as `<store>.profile` (`reg_profile_apply()`) |
 | `ule-query device=2` | a script, `--ctl` | asks a ULE device for its switch state, or with `what=` for its `temperature` or for what it has stored (`standby`, `countdown`, `schedules`, `default`, `lock`; the answer is in the log) (`-a ulesend`, [ule-layer.md](ule-layer.md)); answer `ok … job=J` |
 | `ule-switch device=2 state=on` (or `off`) | a script, `--ctl` | switches a ULE plug; a plug is woken for both; `page=0` or `1`, optional, says otherwise |
-| `ule-start id=0010 step=1`, `ule-target id=0010 temp=215` | a script, `--ctl` | a ULE radiator controller: the records it gets after it located, in steps 1 to 3; its target in 0.1 °C ([ule-layer.md](ule-layer.md)); answer `ok … queued=1`, it sleeps up to 15 minutes |
+| `ule-start id=0010 step=1`, `ule-target id=0010 temp=215` | a script, `--ctl` | a ULE radiator controller: the records it gets after it located, in steps 1 to 3; its target in 0.1 °C ([ule-layer.md](ule-layer.md)); answer `ok … queued=1`, it sleeps about 16 minutes |
 | `ule-watch`, `ule-forget device=2` | a program, `--ctl` | the ULE devices' readings as they come; removes a device. These and the lines `ule`, `ule-job`, `ule-gone`: [home-assistant.md](home-assistant.md) §2. All `ule-` commands take `id=0011`, the device number, instead of `device=` |
 
 Up to three calls (the chip's audio channels) run at once, each with

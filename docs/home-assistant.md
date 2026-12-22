@@ -46,6 +46,8 @@ know, so baresip is not affected.
 | `ule-watch` | client to stubd | asks for the messages below from now on; only a client that asks gets them. First comes a `ule` line per device, then `ok verb=ule-watch devices=N` |
 | `ule device=3 id=0012 kind=plug seen=0 switch=on power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230` | stubd to client | at each readable report. Raw integers in the devices' units; a value not known since the start is left out |
 | `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100` | stubd to client | the same for a contact |
+| `ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 sleep=15 order=waiting wanted=190` | stubd to client | the same for a radiator controller, also when `order` changes; `target` can be `off` or `on`. §13 |
+| `ule-target id=0010 temp=190` | client to stubd | its new target, 80 to 280 in steps of 5; answer `ok … queued=1` |
 | `ule-job id=0012 job=7 result=confirmed` (or `failed`, `expired`, `retry`, `replaced`, and `delivered` before a thermostat's `confirmed`) | stubd to client | the end of a job, also of one that `dect-stubd` sent by itself (the time) |
 | `ule-gone id=0010` | stubd to client | the device was removed |
 | `ule-forget id=0010` | client to stubd | removes a device |
@@ -62,7 +64,7 @@ know, so baresip is not affected.
   was none since the start. An unencrypted message of an encrypted device
   does not count.
 - A connection that said `ule-watch` gets no `hs` lines any more and may only
-  use `ule-watch`, `ule-query` and `ule-switch`; all else is answered with
+  use `ule-watch`, `ule-query`, `ule-switch` and `ule-target`; all else is answered with
   `not-allowed`. The bridge cannot become one (`busy`).
 
 ## 3. What Home Assistant shows
@@ -302,7 +304,7 @@ Each step is of use alone and has its own test:
 5. A run of several days, then `ule` and MQTT switched on for good.
 6. **Built.** The page in LuCI, section 12. Not yet run on a box.
 
-Later: the Thermo 301.
+7. **Built.** The Thermo 301, section 13. Not yet run on a box.
 
 ## 12. The page in LuCI
 
@@ -350,3 +352,59 @@ still load the value into the browser.
   time [CR 7590AX/A-0030 §1]. Once it is set, or moved, `last_report` is sent again
   with the right date. It opens the file before it
   drops root. The page trusts it only while the service runs.
+
+## 13. The radiator controller (Thermo 301)
+
+Wanted by the maintainer (2026-12-22). What the device does: ule-layer.md, "The radiator
+controller". It sleeps about 16 minutes between two reports, so a new target needs that long at
+most as a rule; on the bench 5 minutes [CR 7590AX/A-0036 §3]. `dect-stubd` gives up after 31.
+
+**A target that waits must not look like one that is set.** `dect-stubd` keeps the order, not
+`dect-mqtt` or the page, so that all see the same, whoever gave it:
+
+| `order` | Means | `wanted` |
+|---|---|---|
+| (left out) | none since the start | |
+| `waiting` | the device has not fetched it yet | the target |
+| `delivered` | fetched, not yet reported back | the target |
+| `taken` | the device reported it | |
+| `failed` | it reported another one, or nothing | |
+| `expired` | not fetched in twice its sleep time and 1 minute | |
+| `replaced` | its wheel was turned later | |
+
+A restart of `dect-stubd` forgets an order that waits; `order` is then left out.
+
+**Home Assistant**, one device as the others:
+
+| Component | From | Notes |
+|---|---|---|
+| climate | `temp`, `target` | heating, 8 to 28 °C in steps of 0.5; **shows the target the device has**, not the one that waits (not optimistic) |
+| sensor, degrees C | `temp` | room temperature |
+| sensor, degrees C, "Requested target" | `wanted` | unknown if none waits |
+| sensor, "Target request" | `order` | `none` or one of the above |
+| sensor, "Heating setting" | `target` | `temperature`, `off`, `always on` |
+| sensor, % | `battery` | diagnostic |
+| binary sensor | `low` | battery low, diagnostic |
+| binary sensor | `lock` | keys locked, diagnostic |
+| last report | `seen` | diagnostic |
+
+- The device "off" is shown as mode `off`, "always on" as `heat` without a target. **Neither can
+  be set.** Home Assistant offers the modes as buttons all the same; without a
+  `mode_command_topic` they send nothing, and the shown mode stays.
+- `…/set` takes a number, 8 to 28 in steps of 0.5. A retained one is ignored, as for the
+  sockets. Anything else is ignored and logged.
+- The 20 s rule of §4 only counts until `dect-stubd` has taken the order. After that it may
+  arrive minutes later: that is what a radiator controller needs, and it cannot overtake a
+  newer one or a later turn of the wheel.
+- **Availability** follows its own sleep time: offline after three times that and 5 minutes, so
+  50 minutes, not after a socket's 5. After a restart of the base it is offline until its
+  first report.
+- `option switch '0'` for the device: shown, not to be set.
+- The sockets' and contacts' descriptions, topics and `unique_id` stay as they are.
+
+**LuCI:** Network > DECT, Smart home shows target, room temperature, battery, locked keys, and
+under the target "waits for the radiator controller" with the wanted value while an order is
+open, or that the last one failed. "Set…" opens a dialog with the 41 values. `needs_start` is
+shown as a sentence; nothing is offered to press, as step 2 by hand could undo a key lock.
+Status > DECT shows the same without the button. The page's rights allow `ule-target` with a number
+and nothing else.
