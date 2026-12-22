@@ -74,6 +74,14 @@ done
 logread | grep "record 0x"
 ```
 
+## L.8: the socket's own standby rule
+
+- A few seconds after the socket's first report, Smart home shows *switches itself off
+  after 30 min below 2 W* under its state [CR 7590AX/A-0031], before that *not known
+  yet*. Status > DECT shows it too.
+- The log has one query for the standby rule after a start, and none in the hour after
+  its answer.
+
 ## Send back
 
 Pass or fail per step, the browser's console errors, and what reads badly or is
