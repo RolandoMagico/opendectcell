@@ -463,8 +463,8 @@ static int check_res(const struct dect_mm *mm, const uint8_t *ies,
 
 /*
  * A ULE device's: <<RAND>> (RAND_P) and <<RES>>, checked with DSAA2
- * [CR 7590AX/A-0019 §C]; or <<RES>> alone, with DSAA [CR 7590AX/A-0021 §C]. 1 if it holds the UAK; mm->ule_key then is the key
- * of its data.
+ * [CR 7590AX/A-0019 §C]; or <<RES>> alone, with DSAA [CR 7590AX/A-0021 §C].
+ * 1 if it holds the UAK; mm->ule_key then is the key derived with it.
  */
 static int check_ule_res(struct dect_mm *mm, const uint8_t *ies,
 			 size_t ies_len)
