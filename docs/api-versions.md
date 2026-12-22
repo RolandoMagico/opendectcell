@@ -1202,4 +1202,4 @@ data; `struct dect_mm` gains `ule_auth_len`, `ule_tpui`, `ule_codecs`, `ule_rand
 the vendor sub-element that tells such a device from a handset (0: DSAA stays the handsets'); `DECT_MM_ULE_DSAA`, `DECT_MM_ULE_DSAA2`; the ULE store and find callbacks,
 `ops->ule_find`, `struct dect_ule_rec` and `struct dect_ule_loc` carry the algorithm, the last also the link's handle; `mm->ule` now holds the algorithm, `ule_alg` that
 of the location registration; new optional `ops->nwk_in` for a capture. Off by default: with `cfg.ule` all zero, or `mark` 0, every DSAA request is a handset's as before.
-Tests: `test_mm.c`, `test_ule.c`, the daemon's `register-ule-dsaa` trace. Not yet confirmed on the radio.
+Tests: `test_mm.c`, `test_ule.c`, the daemon's `register-ule-dsaa` trace. Confirmed on the radio with a Control 350 [CR 7590AX/A-0023].

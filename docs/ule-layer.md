@@ -238,10 +238,13 @@ start the daemon sends `0x015F` for every stored device.
 its key, and its data is decrypted, every MIC right
 ([bench-7590ax-ule-u4.md](journals/bench-7590ax-ule-u4.md),
 [bench-7590ax-ule-data.md](journals/bench-7590ax-ule-data.md)
-[CR 7590AX/A-0019, A-0021]). The Control 350 was refused, because it proposes
-DSAA. Its path is tested off the box only (`test_mm`, `test_ule`, the golden
-trace `register-ule-dsaa`); the card is
-[bench-7590ax-ule-control350.md](journals/bench-7590ax-ule-control350.md).
+[CR 7590AX/A-0019, A-0021]). The Control 350 registers with
+DSAA, locates, and reports open and closed; its data is not encrypted and
+comes without `0x0208`
+([bench-7590ax-ule-control350.md](journals/bench-7590ax-ule-control350.md)
+[CR 7590AX/A-0023]). Nothing is sent to the devices yet, so their question for
+the time stays unanswered. Open: the Control 350 after a restart of the base
+and over a long rest; the Thermo 301.
 
 ## Not planned
 

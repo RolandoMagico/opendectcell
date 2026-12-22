@@ -146,6 +146,7 @@ A-0014):
 | `0x23` | meter readings |
 | `0x40` | 230 V switch |
 | `0x90`, `0x92` | radiator controller: state, temperatures |
+| `0x11` | device data; the Control 350's contact |
 | `0x95` | push-button state |
 | `0x97`, `0x99`, `0x9A` | push-button display |
 
@@ -177,13 +178,22 @@ observation (section 9).
   - Which byte is which temperature, and the unit: open.
 - State: type `0x90` (layout open).
 
-**FRITZ!Smart Control 350**
-- Type `0x95`:
-  - `D1-D2` the key or event;
-  - `D3` bit 7 a switch flag;
-  - `D4` the battery;
-  - `D5`/`D6` a time (`D5` × 1000 + `D6` × 10 ms).
-- Display: types `0x97`, `0x99`, `0x9A` (layout open).
+**FRITZ!Smart Control 350**: a door and window contact without keys
+[CR 7590AX/A-0023]; earlier text here took it for a push-button. *Observed*:
+- Type `0x11`, L 7: `D6` `00` closed, `01` open. `D0-D5` were always
+  `00 80 00 00 00 00`, meaning open.
+- Type `0x02`, L 2, in the same message: `D0` was `5A`, later `64`, *assumed*
+  the battery in percent.
+- One message per change, not repeated, although we answer nothing.
+- After it locates: type `0x04` with `00 1E` (sleep time, unit open), and type
+  `0x03`, which asks for the time (§19).
+- Then 10 packets of 40 zero bytes, one a second, flags `0x08`. *Assumed*: it
+  stays awake for about 10 s and fetches waiting jobs.
+- 2 minutes after it registered it located again by itself, with the stored
+  key. Why is open.
+
+**Push-buttons**, none at hand: type `0x95` (§19) and the display types `0x97`,
+`0x99`, `0x9A` (layout open).
 
 Under AGENTS.md §1a this format belongs in a device profile, not in the
 general library.
@@ -236,11 +246,11 @@ is open. So is whether the three devices use DSAA or DSAA2.
 and logged. Then:
 - switching the plug and changing its load maps `0x40` and `0x23`;
 - turning the radiator controller maps `0x20` and `0x92`;
-- presses on the push-button map `0x95`.
+- the Control 350's contact maps `0x11` (done, §7).
 
 **Open:**
 - the units of the readings;
-- the byte layout of `0x92`, `0x90` and the 350's display types;
+- the byte layout of `0x92`, `0x90` and the display types;
 - the range choice at registration, and DSAA or DSAA2 per device;
 - the time limits for sleeping devices;
 - the meaning of `0x015C` P3-P6 and of the long paging value.
@@ -512,9 +522,11 @@ bytes each of RAND and RS; then LOCATE-ACCEPT and `0x015F` as in §15.
 
 **The data:** the record of such a device has no room for a CCM key or
 counters. The host reads the 40 bytes of `0x0152` directly as the records of
-§7, without the packet header of §16 and unencrypted. That this holds for
-every DSAA device is *assumed*. Open: whether the chip needs `0x0208` before
-data comes from one.
+§7, without the packet header of §16 and unencrypted.
+
+*Observed* on the Control 350 [CR 7590AX/A-0023]: it registers and locates this
+way, its data is as described, and it comes without `0x0208`. That every DSAA
+device does the same is *assumed*.
 
 ## 19. What the stock base sends to the devices
 
@@ -550,8 +562,9 @@ not `0`, and the device's clock is more than 120 s off.
 | Control 350 | `0x29` environment | `01` |
 
 So it sets nothing about the switching, it only asks. (With metering it also
-looks at the statistics and the firmware version; not analysed. That the 350
-is handled as a push-button is *assumed*.)
+looks at the statistics and the firmware version; not analysed. The Control
+350's rows were found on the assumption that it is a push-button. It is a
+contact, so whether it gets `0x95` is open [CR 7590AX/A-0023].)
 
 **Switching:** type `0x40`, L 2: `02 01` on, `02 00` off.
 

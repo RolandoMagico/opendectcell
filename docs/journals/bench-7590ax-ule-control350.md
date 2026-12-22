@@ -11,6 +11,9 @@ The card answers:
 - whether the chip needs `0x0208` first;
 - what a key press looks like.
 
+**Correction:** the Control 350 is a door and window contact and has no keys.
+For C.3 hold the magnet to it and take it away instead (see Results).
+
 ## Before
 
 - An image with opendectcell from `cfff6a1` or later.
@@ -111,4 +114,20 @@ uci set opendectcell.main.enabled=0; uci commit opendectcell
 
 ## Results
 
-Not run yet.
+**2026-12-22, `54ee616`** [CR 7590AX/A-0023]: **passed.**
+- C.1: the device file in the old format was read.
+- C.2: registered at the first try, code 1 of 2; registered, located and its
+  PMID entered within 2 s.
+- C.3, with the magnet: every change came once, `[0011: 00 80 00 00 00 00 0s]`
+  with `s` 1 open, 0 closed, and `[0002: 5a 00]`. The data is not encrypted.
+  The user did not note the single times; the meaning of `s` follows from the
+  order they were asked to keep.
+- C.4 was not needed: the data comes without `0x0208`.
+- C.5: `parked` is there, no `RADIO MAY STILL TRANSMIT`.
+
+Seen besides:
+- After each of the two location registrations 10 packets of zeros, 1 s apart. The log
+  called them `no readable records`; it now says `sent an empty packet`.
+- The device located again by itself at 09:23:58; reason open.
+
+Left for later: the device after a restart of the base, and over a long rest.
