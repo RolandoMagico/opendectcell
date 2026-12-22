@@ -242,9 +242,9 @@ its key, and its data is decrypted, every MIC right
 DSAA, locates, and reports open and closed; its data is not encrypted and
 comes without `0x0208`
 ([bench-7590ax-ule-control350.md](journals/bench-7590ax-ule-control350.md)
-[CR 7590AX/A-0023]). Nothing is sent to the devices yet, so their question for
-the time stays unanswered. Open: the Control 350 after a restart of the base
-and over a long rest; the Thermo 301.
+[CR 7590AX/A-0023]). What is sent to
+the devices is in the next section. Open: the Control 350 over a rest of hours;
+the Thermo 301.
 
 ## Sending to the devices (U5, first part: the time)
 
@@ -268,8 +268,7 @@ time if:
 
 The numbers are plain binary, and our clock is taken 30 s ahead, so that the
 minute is rounded, as at the stock base [CR 7590AX/A-0024 §1]. The device shows
-on the bench whether that is right: its next question holds the clock it was
-given.
+whether that is right only if it asks again; the Control 350 did not.
 
 **One job at a time per device** (`0x015C`):
 - The job ids run per device, from 1. `0x015D` names the job and the PMID; the
@@ -295,9 +294,12 @@ shown which statuses really come.
 message must be encrypted, with a send counter; its question is logged and
 left unanswered until that is built.
 
-**State (2026-12-22):** built, tested off the box only (`test_ule`, the golden trace
-`ule-time`); the card is
-[bench-7590ax-ule-time.md](journals/bench-7590ax-ule-time.md).
+**State (2026-12-22):** on the radio, the Control 350 got its answers, both
+confirmed with status `0x00` within a second, and asks no more
+([bench-7590ax-ule-time.md](journals/bench-7590ax-ule-time.md)
+[CR 7590AX/A-0025]). It also reports on after a restart of the base. No other
+status has been seen, so `0x015E` and a second try stay unbuilt. Next:
+encrypted sending for the Energy 200, then queries and switching.
 
 ## Not planned
 

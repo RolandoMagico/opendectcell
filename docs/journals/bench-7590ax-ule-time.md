@@ -106,4 +106,20 @@ Pass: `parked` exists, no `RADIO MAY STILL TRANSMIT`.
 
 ## Results
 
-Not run yet.
+**2026-12-22, `8e7759c`** [CR 7590AX/A-0025]: **passed.**
+- T.1: after a restart of the base (box and chip too) the device located again
+  by itself at the first change of the contact, and then reported it. No
+  change was lost.
+- T.2: two questions, two answers, both confirmed with status `0x00` within the
+  same second of the log.
+- T.3: after 5 1/2 minutes of rest it located again and asked no more for the
+  time, as it had done with each location registration before (four times). So it
+  took the clock (*assumed*, a strong hint). Whether the time it holds is right
+  was not seen, because it asked no more.
+- T.4: `parked` is there, no `RADIO MAY STILL TRANSMIT`.
+
+Seen besides:
+- About 10 empty packets still come after each location registration, answered
+  or not, with or without a question.
+- The LED now flashes at each change; before, it stayed dark. Why is open.
+- No sign of life came in 5 1/2 minutes without a change.

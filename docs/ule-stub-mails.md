@@ -187,10 +187,15 @@ observation (section 9).
 - One message per change, not repeated, although we answer nothing.
 - After it locates: type `0x04` with `00 1E` (sleep time, unit open), and type
   `0x03`, which asks for the time (§19).
-- Then 10 packets of 40 zero bytes, one a second, flags `0x08`. *Assumed*: it
-  stays awake for about 10 s and fetches waiting jobs.
-- 2 minutes after it registered it located again by itself, with the stored
-  key. Why is open.
+- Then 10 packets of 40 zero bytes, one a second, flags `0x08`. They come
+  after every location registration, whether we answer or not
+  [CR 7590AX/A-0025]: it stays awake for about 10 s.
+- It locates again by itself, with the stored key: after a restart of the base,
+  and at a change after some minutes of rest (seen after 5 1/2 min; after pauses
+  up to about 40 s mostly not). The report then comes about 1 s later
+  [CR 7590AX/A-0025].
+- It takes a time sent with `0x015C` (status `0x00`), and then asks no more.
+- No sign of life was seen in 5 1/2 minutes without a change.
 
 **Push-buttons**, none at hand: type `0x95` (§19) and the display types `0x97`,
 `0x99`, `0x9A` (layout open).
