@@ -294,8 +294,7 @@ shown which statuses really come.
 confirmed with status `0x00` within a second, and asks no more
 ([bench-7590ax-ule-time.md](journals/bench-7590ax-ule-time.md)
 [CR 7590AX/A-0025]). It also reports on after a restart of the base. No other
-status has been seen, so `0x015E` and a second try stay unbuilt. Next:
-encrypted sending for the Energy 200, then queries and switching.
+status has been seen, so a second try stays unbuilt.
 
 ## Encrypted sending, queries and switching (U5, second part)
 
@@ -337,6 +336,10 @@ of its own, 0 after each location registration.
   (`device N: switch on`).
 - No second try. A command that comes late can switch late; so it is not
   repeated behind the user's back.
+
+**State (2026-12-22):** built, tested off the box only (`test_ule`, the golden
+trace `ule-switch`, whose cipher texts were checked with an independent CCM);
+the card is [bench-7590ax-ule-switch.md](journals/bench-7590ax-ule-switch.md).
 
 ## Not planned
 
