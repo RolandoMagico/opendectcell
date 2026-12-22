@@ -130,3 +130,62 @@ needed, H.5 still to do.
 - Within 7 s it located four times and got all of step 1 each time. It asked for the time again
   although that had been confirmed, and was quiet after `0x03` was confirmed **alone**. Whether
   that was the reason is open.
+- H.5: **failed.** 19.0 °C was delivered (`0x00`) 15 minutes later, but the device stayed at
+  18.0 °C. The record had no time in D8-D11 [CR 7590AX/A-0034 §8].
+- It woke by itself after 16 minutes, and again located four times, 2 s apart. So the wheel is
+  not the reason.
+
+## Second round: H.7 to H.9
+
+For `dect-stubd` with the start by itself, the stored lock and the time in the target
+([ule-layer.md](../ule-layer.md)). It replaces H.2 to H.5.
+
+**Copy the device file first**; the new program writes `DUL4` as soon as it knows the
+thermostat, and the older ones cannot read that. The copy holds keys and stays on the box:
+
+```
+cp -p /etc/opendectcell/ule/devices /etc/opendectcell/ule/devices.dul3
+```
+
+### H.7: a restart, hands off
+
+Lock the device's keys at the device, if that is possible, and note it. Start as in H.1 with
+`logger -t bench "H.7 start"`. **Do not touch the device**, wait 20 minutes, then:
+
+```
+logread | sed -n '/H.7 start/,$p' | grep "ule:"
+dect-stubd --ctl 'ule-watch'
+```
+
+- Pass: `id=0010 kind=thermostat` with `temp`, `target`, `battery` and `lock` as at the device,
+  without a command. The keys are still locked. The contact and the plug work as before.
+- `its state (step 2) sent` should not be there, as the device reports by itself.
+- `its key lock is not known`: it reported nothing. Note it; `ule-start id=0010 step=2` by hand
+  switches a lock off.
+- Then restart the service once more: `kind=thermostat` is there at once.
+
+### H.8: how often it locates
+
+In the same log, for each time it woke:
+- how many `located` lines, and how far apart (before: four, 2 s apart);
+- our version, the time and the queries went out **once** each, in jobs of their own;
+- whether it still asks for the time (`date-time: 01 00 00 01 01 00`) after `0x03` was confirmed.
+
+One location instead of four: that `0x07` and `0x03` shared a job was probably the reason.
+
+### H.9: a target (needs its own agreement)
+
+Choose a value 1 °C beside the present one. Nobody turns the wheel.
+
+```
+logger -t bench "H.9"; date; dect-stubd --ctl 'ule-target id=0010 temp=190'
+```
+
+- At its next wake: `the target sent`, `job J delivered`, then `has taken the target`.
+  **Pass** only with that line, and with 19.0 °C on the device.
+- `was delivered, but it reports another`: failed. Note the raw `0x0092` lines before and
+  after, with D8-D11.
+- Then two, 5 s apart: `temp=200`, `temp=185`. Pass: 18.5 at the device, also 35 minutes later.
+- Then a command, and the wheel turned right after it, before the device wakes. Pass: the
+  wheel's value stays, the log says `replaced` or `reports another`.
+- `temp=75` and `temp=203` give `reason=bad-temp`. Set the old target again. Tidy up as in H.6.
