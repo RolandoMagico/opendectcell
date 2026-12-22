@@ -1,0 +1,112 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-or-later
+# dect-mqtt: the ULE devices of the DECT base in Home Assistant
+# (docs/home-assistant.md). A service of its own, so that new settings here do
+# not restart the base; it waits for dect-stubd by itself.
+
+USE_PROCD=1
+START=96
+STOP=9
+
+PROG=/usr/sbin/dect-mqtt
+RUN=/var/run/opendectcell-mqtt
+CONF="$RUN/conf"
+
+log() { logger -t opendectcell-mqtt "$*"; echo "opendectcell-mqtt: $*" >&2; }
+
+# One line of dect-mqtt's settings: a value ends at the end of the line, so it
+# must not hold a line break, which would add a setting.
+conf_put() {
+	case "$2" in
+	*"$NL"*)
+		log "option $1 has a line break; not started"
+		CONF_BAD=1
+		return
+		;;
+	esac
+	printf '%s %s\n' "$1" "$2" >> "$CONF.new"
+}
+
+conf_device() {
+	local sec="$1" id name class sw
+	config_get id "$sec" id ''
+	case "$id" in
+	[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;;
+	*)
+		log "a device without a usable id ('$sec') left out"
+		return
+		;;
+	esac
+	conf_put device "$(echo "$id" | tr A-F a-f)"
+	config_get name "$sec" name ''
+	[ -n "$name" ] && conf_put name "$name"
+	config_get class "$sec" class ''
+	case "$class" in
+	'') ;;
+	*[!a-z_]*) log "device $id: class '$class' ignored" ;;
+	*) conf_put class "$class" ;;
+	esac
+	config_get_bool sw "$sec" switch 1
+	[ "$sw" = 1 ] || conf_put readonly 1
+}
+
+# What dect-mqtt reads: root's alone, never on a command line.
+conf_write() {
+	local v host base tls
+	NL='
+'
+	CONF_BAD=0
+	config_get host mqtt host ''
+	[ -n "$host" ] || { log "option host is missing; not started"; return 1; }
+	config_get base mqtt base ''
+	case "$base" in
+	''|*[!0-9a-f]*)
+		base=$(head -c 4 /dev/urandom | hexdump -v -e '1/1 "%02x"')
+		uci -q set opendectcell-mqtt.mqtt.base="$base" &&
+			uci -q commit opendectcell-mqtt
+		;;
+	esac
+	mkdir -p "$RUN" && chmod 700 "$RUN" || return 1
+	rm -f "$CONF.new"
+	( umask 077; : > "$CONF.new" ) || return 1
+	conf_put host "$host"
+	config_get v mqtt port 1883
+	conf_put port "${v:-1883}"
+	conf_put base "$base"
+	config_get v mqtt username ''
+	[ -n "$v" ] && conf_put user "$v"
+	config_get v mqtt password ''
+	[ -n "$v" ] && conf_put password "$v"
+	config_get_bool tls mqtt tls 0
+	conf_put tls "$tls"
+	config_get v mqtt ca_file ''
+	[ -n "$v" ] && conf_put ca_file "$v"
+	config_foreach conf_device device
+	if [ "$CONF_BAD" = 1 ]; then
+		rm -f "$CONF.new"
+		return 1
+	fi
+	mv "$CONF.new" "$CONF"
+}
+
+start_service() {
+	local enabled
+	config_load opendectcell-mqtt
+	config_get_bool enabled mqtt enabled 0
+	[ "$enabled" = 1 ] || { rm -f "$CONF"; return 0; }
+	conf_write || return 1
+	procd_open_instance
+	procd_set_param command "$PROG" -c "$CONF"
+	# the command line stays the same: procd restarts it for new settings
+	procd_set_param file "$CONF"
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param term_timeout 5
+	# 0: it never gives up
+	procd_set_param respawn 3600 10 0
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger "opendectcell-mqtt"
+}

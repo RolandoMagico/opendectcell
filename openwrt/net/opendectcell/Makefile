@@ -14,8 +14,10 @@ PKG_LICENSE:=GPL-2.0-or-later GPL-2.0-only
 PKG_LICENSE_FILES:=LICENSE
 PKG_MAINTAINER:=ctandi <amo@ct.de>
 
-PKG_BUILD_DEPENDS:=PACKAGE_opendectcell-baresip:baresip PACKAGE_opendectcell-cell:mbedtls
-PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_opendectcell-baresip CONFIG_PACKAGE_opendectcell-cell
+PKG_BUILD_DEPENDS:=PACKAGE_opendectcell-baresip:baresip PACKAGE_opendectcell-cell:mbedtls \
+	PACKAGE_opendectcell-mqtt:mosquitto
+PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_opendectcell-baresip CONFIG_PACKAGE_opendectcell-cell \
+	CONFIG_PACKAGE_opendectcell-mqtt
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
@@ -113,6 +115,26 @@ define Package/opendectcell-carddav/description
   (config carddav) or in LuCI, Network > DECT.
 endef
 
+# libmosquitto-ssl also connects without TLS: one package for both settings.
+define Package/opendectcell-mqtt
+  USERID:=opendectcell-mqtt:opendectcell-mqtt
+  $(call Package/opendectcell/Default)
+  TITLE:=opendectcell ULE devices in Home Assistant (MQTT)
+  DEPENDS:=+opendectcell +libmosquitto-ssl
+endef
+
+define Package/opendectcell-mqtt/description
+  dect-mqtt: shows the DECT base's ULE devices (FRITZ!Smart sockets and
+  contacts) in Home Assistant through an MQTT broker, and switches the
+  sockets. Disabled after installation; configured in
+  /etc/config/opendectcell-mqtt. For a certificate of a public authority
+  also install ca-bundle.
+endef
+
+define Package/opendectcell-mqtt/conffiles
+/etc/config/opendectcell-mqtt
+endef
+
 define KernelPackage/opendectcell-ipq40xx
   SUBMENU:=Voice over IP
   TITLE:=FRITZ!Box 7520/7530 DECT chip control and PCM/TDM
@@ -187,6 +209,11 @@ define Build/Compile
 		CFLAGS="$(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra" \
 		LDFLAGS="$(TARGET_LDFLAGS)" VERSION="$(PKG_VERSION)" \
 		MBEDTLS="$(STAGING_DIR)/usr" build/dect-cell)
+	$(if $(CONFIG_PACKAGE_opendectcell-mqtt),+$(MAKE) -C $(PKG_BUILD_DIR) \
+		CC="$(TARGET_CC)" \
+		CFLAGS="$(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra" \
+		LDFLAGS="$(TARGET_LDFLAGS)" VERSION="$(PKG_VERSION)" \
+		build/dect-mqtt)
 	+$(KERNEL_MAKE) $(PKG_JOBS) M="$(PKG_BUILD_DIR)/kernel" \
 		$(OPENDECTCELL_KMOD_ARGS) modules
 endef
@@ -245,9 +272,17 @@ define Package/opendectcell-carddav/install
 	$(INSTALL_BIN) ./files/carddav.uc $(1)/usr/share/opendectcell/carddav.uc
 endef
 
+define Package/opendectcell-mqtt/install
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/build/dect-mqtt $(1)/usr/sbin/
+	$(INSTALL_BIN) ./files/opendectcell-mqtt.init $(1)/etc/init.d/opendectcell-mqtt
+	$(INSTALL_CONF) ./files/opendectcell-mqtt.config $(1)/etc/config/opendectcell-mqtt
+endef
+
 $(eval $(call BuildPackage,opendectcell-baresip))
 $(eval $(call BuildPackage,opendectcell-cell))
 $(eval $(call BuildPackage,opendectcell-carddav))
+$(eval $(call BuildPackage,opendectcell-mqtt))
 $(eval $(call BuildPackage,opendectcell-fritz7362sl))
 $(eval $(call KernelPackage,opendectcell-ipq40xx))
 $(eval $(call KernelPackage,opendectcell-lantiq))

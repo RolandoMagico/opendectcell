@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""opendectcell-mqtt's init script: what it writes for dect-mqtt, with stand-ins for the UCI and procd
+helpers. And opendectcell.init: when it passes ulesend."""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'openwrt', 'net', 'opendectcell', 'files')
+failed = 0
+
+
+def check(cond, what):
+    global failed
+    if not cond:
+        failed += 1
+        print('FAIL:', what)
+
+
+def read(name):
+    with open(os.path.join(FILES, name), encoding='utf-8') as f:
+        return f.read()
+
+
+STUBS = r'''
+config_load() { :; }
+config_get() { eval "$1=\"\${CFG_$2_$3-\$4}\""; }
+config_get_bool() { eval "$1=\"\${CFG_$2_$3-\$4}\""; }
+config_foreach() { local d; for d in $DEVS; do "$1" "$d"; done; }
+hexdump() { printf 0badcafe; }
+logger() { :; }
+uci() { echo "uci $*" >&2; }
+procd_open_instance() { :; }
+procd_close_instance() { echo started; }
+procd_set_param() { echo "procd $*"; }
+'''
+mqtt = read('opendectcell-mqtt.init')
+
+
+def run(**env):
+    with tempfile.TemporaryDirectory() as d:
+        src = mqtt.replace('/var/run/opendectcell-mqtt', d + '/run')
+        e = dict(os.environ, **{('CFG_' + k if k != 'DEVS' else k): v for k, v in env.items()})
+        r = subprocess.run(['sh', '-c', STUBS + src + '\nstart_service'], capture_output=True, text=True, env=e)
+        conf = d + '/run/conf'
+        if not os.path.exists(conf):
+            return None, 0, r
+        with open(conf, encoding='utf-8') as f:
+            return f.read(), os.stat(conf).st_mode & 0o777, r
+
+
+conf, _, r = run(mqtt_host='b')
+check(conf is None and 'started' not in r.stdout, 'off unless enabled')
+conf, _, r = run(mqtt_enabled='1')
+check(conf is None and 'host is missing' in r.stderr and 'started' not in r.stdout, 'no host: not started')
+
+conf, mode, r = run(mqtt_enabled='1', mqtt_host='broker.example', mqtt_port='8883', mqtt_username='box',
+                    mqtt_password='a "b\' $x \\ #', mqtt_tls='1', mqtt_ca_file='/etc/ca.pem', mqtt_base='00ff',
+                    DEVS='d1 d2 d3', d1_id='0011', d1_name='Example door', d1_class='door',
+                    d2_id='00AB', d2_switch='0', d2_class='a"b', d3_id='12')
+check(conf == 'host broker.example\nport 8883\nbase 00ff\nuser box\npassword a "b\' $x \\ #\ntls 1\nca_file /etc/ca.pem\n'
+      'device 0011\nname Example door\nclass door\ndevice 00ab\nreadonly 1\n', 'the settings: %r' % conf)
+check(mode == 0o600, 'mode %o' % mode)
+check('started' in r.stdout, 'started: ' + r.stdout)
+check('a "b' not in r.stdout + r.stderr, 'the password is in a command line or the log')
+
+conf, _, r = run(mqtt_enabled='1', mqtt_host='b')
+check(conf == 'host b\nport 1883\nbase 0badcafe\ntls 0\n', 'defaults: %r' % conf)
+check('opendectcell-mqtt.mqtt.base=0badcafe' in r.stderr, 'the made-up base is stored')
+conf, _, r = run(mqtt_enabled='1', mqtt_host='b', mqtt_password='x\ntls 0')
+check(conf is None and 'started' not in r.stdout, 'a line break adds no setting')
+
+# the base's side: only with ule=1 in the board profile, and only when switched on
+m = re.search(r'^\tif \[ "\$\{ule:-0\}" = 1 \]; then\n.*?^\tfi\n', read('opendectcell.init'), re.M | re.S)
+check(m is not None, 'opendectcell.init has its ULE part')
+
+
+def options(**env):
+    e = dict(os.environ, **env)
+    code = STUBS + 'options="x=1${O:+,$O}"\nf() {\n' + (m.group(0) if m else ':') + '}\nf\necho "$options"'
+    return subprocess.run(['sh', '-c', code], capture_output=True, text=True, env=e).stdout.strip()
+
+
+check(options(CFG_ule_enabled='1') == 'x=1', 'a board without ULE gets nothing')
+check(options(ule='1') == 'x=1,ule', 'off: listen only, as before')
+check(options(ule='1', O='ule') == 'x=1,ule', 'ule is not passed twice')
+check(options(ule='1', CFG_ule_enabled='1') == 'x=1,ulesend,ulequiet', 'on')
+check(options(ule='1', CFG_ule_enabled='1', CFG_ule_verbose='1') == 'x=1,ulesend', 'on, verbose')
+
+if failed:
+    print(failed, 'failed')
+    sys.exit(1)
+print('tests/test_mqtt_init.py: ok')
