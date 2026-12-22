@@ -1847,3 +1847,387 @@ msgstr ""
 #: htdocs/luci-static/resources/view/opendectcell/settings.js:1464
 msgid "Further dect-stubd -a options, comma-separated, for developers. They follow the service's own, so a key set here wins."
 msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:32
+msgid "Door"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:33
+msgid "Window"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:34
+msgid "Garage door"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:35
+msgid "Something else"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:75
+msgid "Socket"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:75
+msgid "Contact"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:75
+msgid "Not known yet"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:86
+msgid "not known yet"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:105
+msgid "battery %d %%"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:161
+msgid "Remove %s?"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:162
+msgid "The base deletes this device's key for good. To use the device again it has to be registered anew."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:163
+msgid "It also disappears from Home Assistant."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:172
+msgid "The device is removed."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:199
+msgid "Device %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:200
+msgid "How Home Assistant shows the device. A name changed there later stays."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:202
+msgid "It is on a"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:228
+msgid "Save"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:236
+msgid "The service for these devices is not running."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:240
+msgid "No devices yet."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:260
+msgid "Device"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:262
+msgid "Readings"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:263
+msgid "Last report"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:281
+msgid "Not running. The system log says why."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:281
+msgid "Off"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:283
+msgid "Starting…"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:285
+msgid "Not connected: %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:285
+msgid "Connecting…"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:287
+msgid "Connected, but the service for the devices is not running."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:289
+msgid "Connected since %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:289
+msgid "Connected"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:302
+msgid "Not done: %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:312
+msgid "Password for the broker"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:313
+msgid "Of the user this box has on the MQTT broker. It counts at once. The page cannot show it again."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:325
+msgid "The password is stored."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:333
+msgid "Remove the password?"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:334
+msgid "The box then logs in without one. Most brokers refuse that."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:339
+msgid "The password is removed."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:347
+msgid "set"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:347
+msgid "not set"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:350
+msgid "Change…"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:350
+msgid "Set…"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:378
+msgid "Use smart home devices"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:379
+msgid "FRITZ!Smart sockets and door or window contacts (DECT-ULE). Needs the DECT base (General); the box then transmits all the time."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:386
+msgid "Switch on the DECT base for good?"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:387
+msgid "The box then transmits all the time, also after a restart, as every DECT base does. \"Enable the DECT base\" is ticked with it."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:396
+msgid "Yes, with Save & Apply"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:401
+msgid "Devices"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:404
+msgid "New device"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:405
+msgid "Opens the registration for the registration window (Handsets). Then start the registration at the device; it asks for no PIN."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:406
+msgid "Register a device"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:414
+msgid "Registration is open for %s s. Start it at the device now."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:421
+msgid "Show them in Home Assistant"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:422
+msgid "Over an MQTT broker in your network, which Home Assistant uses too. The devices appear there by themselves."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:425
+msgid "Connection"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:428
+msgid "Broker"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:429
+msgid "Its address, or its name if this box can resolve it. With TLS the name in its certificate."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:435
+msgid "Port"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:435
+msgid "Usually 1883, with TLS 8883."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:442
+msgid "A user of its own on the broker, not Home Assistant's. Empty: a broker without a login."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:450
+msgid "Encrypt (TLS)"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:451
+msgid "Off, the password and all values cross the network in clear: only for a network you trust."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:456
+msgid "Only for a broker with its own certificate authority: a PEM file on this box, readable for all users. Empty: the usual public CAs (package ca-bundle)."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:343
+msgid "the service for smart home devices is off"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:344
+msgid "the base does not hold that device"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:345
+msgid "the box could not store the change"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:393
+msgid "no answer within 90 seconds"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:426
+msgid "Asking the controller; this can take up to 90 seconds."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:457
+msgid "Enrolled, but this box does not run as a cell yet, so the controller will show it as offline: %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:488
+msgid "Leaving cell mode"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:489
+msgid "The base restarts as a DECT base. The page reloads when it is back."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:522
+msgid "no answer from the box"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:527
+msgid "Firmware not changed: %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:546
+msgid "%s is %d bytes; a chip firmware file is smaller than %d."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:547
+msgid "Checking the firmware"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:563
+msgid "%s is in place. The chip loads it the next time it boots (a restart of the DECT service, or of the box)."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:573
+msgid "Delete %s?"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:574
+msgid "The DECT chip cannot boot without it, so the base does not start until a firmware file is uploaded again."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:578
+msgid "Deleting"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:584
+msgid "%s is deleted."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:586
+msgid "Delete"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:594
+msgid "verified"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:595
+msgid "wrong build"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:596
+msgid "unknown build"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:597
+msgid "known build, kept under another build's name (see Advanced)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:598
+msgid "missing"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:600
+msgid "First stage"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:600
+msgid "Second stage"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:604
+msgid "The firmware check is not installed on this box."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:613
+msgid "any build opendectcell knows"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:618
+msgid "Upload…"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:625
+msgid "The DECT chip boots from two firmware files of the FRITZ!OS version this box came with. opendectcell cannot ship them: extract them on your PC with tools/dect-fw-extract.py (needs Python 3; its messages say which image to use) and upload the two .hex files here. They are kept in %s and survive a firmware upgrade of the box."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:628
+msgid "File"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:630
+msgid "Expected SHA-256"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:635
+msgid "Allow unknown firmware is on (Advanced): an upload that is not the expected build is accepted."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:1186
+msgid "Smart home"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/opendectcell/settings.js:1187
+msgid "Firmware"
+msgstr ""

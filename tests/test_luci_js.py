@@ -17,8 +17,9 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VIEWS = os.path.join(HERE, '..', 'openwrt', 'applications', 'luci-app-opendectcell',
-                     'htdocs', 'luci-static', 'resources', 'view', 'opendectcell')
+RES = os.path.join(HERE, '..', 'openwrt', 'applications', 'luci-app-opendectcell',
+                   'htdocs', 'luci-static', 'resources')
+DIRS = (os.path.join(RES, 'view', 'opendectcell'), os.path.join(RES, 'opendectcell'))
 # a regex literal straight after return (not a comment: // or /*)
 TRAP = re.compile(r'\breturn\s+!?/(?![/*])')
 
@@ -26,9 +27,9 @@ TRAP = re.compile(r'\breturn\s+!?/(?![/*])')
 def main():
     failed = 0
     node = shutil.which('node')
-    files = sorted(f for f in os.listdir(VIEWS) if f.endswith('.js'))
-    for name in files:
-        path = os.path.join(VIEWS, name)
+    files = sorted(os.path.join(d, f) for d in DIRS for f in os.listdir(d) if f.endswith('.js'))
+    for path in files:
+        name = os.path.basename(path)
         with open(path, encoding='utf-8') as f:
             text = f.read()
         for n, line in enumerate(text.split('\n'), 1):
@@ -47,7 +48,7 @@ def main():
             if r.returncode:
                 print('%s: does not parse:\n%s' % (name, r.stderr.strip()))
                 failed += 1
-    print('tests/test_luci_js.py: %d views, %s%s' % (
+    print('tests/test_luci_js.py: %d files, %s%s' % (
         len(files), 'ok' if not failed else '%d failed' % failed,
         '' if node else ' (no node: syntax not checked)'))
     return 1 if failed else 0

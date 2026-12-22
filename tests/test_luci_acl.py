@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The rpcd ACL of the LuCI app: what a LuCI session may run and write as root. Nothing may be open-ended, and
 the files LuCI hands over (credentials, uploads) go through a root-only directory, not /tmp."""
+import fnmatch
 import json
 import os
 import re
@@ -44,7 +45,7 @@ for e in execs:
 # 2. nothing is written in /tmp: hand-overs use the root-only directory
 for w in writes:
     check(not w.startswith('/tmp/') or w.startswith('/tmp/run/opendectcell-ui/'), 'write to /tmp: %s' % w)
-    check(w.startswith(('/var/run/opendectcell-ui/', '/tmp/run/opendectcell-ui/', '/etc/opendectcell-sub.')), 'write outside the hand-over directory: %s' % w)
+    check(w.startswith(('/var/run/opendectcell-ui/', '/tmp/run/opendectcell-ui/', '/etc/opendectcell-sub.')) or w == '/etc/opendectcell-mqtt.password', 'write outside the hand-over directory: %s' % w)
 
 # 2b. rpcd matches a file ACL against the path it resolves, and /var/run is /tmp/run on the box: a file under the
 # hand-over directory must be listed under both names, or the browser is told "Permission denied" (found on the 7412,
@@ -71,6 +72,21 @@ check('"/etc/init.d/opendectcell ui_dir"' in json.dumps(acl).replace('\\"', '"')
 check('UPLOAD=${OPENDECTCELL_UPLOAD_DIR:-/var/run/opendectcell-ui}' in read(os.path.join(FILES, 'firmware.sh')), 'firmware.sh reads uploads from another directory')
 check("'/var/run/opendectcell-ui/opendectcell-carddav-discover.json'" in read(os.path.join(FILES, 'carddav.uc')), 'carddav.uc takes another file')
 check('/var/run/opendectcell-ui/opendectcell-carddav-discover.json' in ' '.join(execs), 'the ACL does not name the discover file')
+
+# 4. the MQTT broker's password: written, never read, and nothing else that holds it may be read
+PW = '/etc/opendectcell-mqtt.password'
+check(acl['write']['file'].get(PW) == ['write'] and acl['read']['file'].get(PW) == ['list'], 'the password file: write and stat only')
+for part in ('read', 'write'):
+    for path, perms in acl[part]['file'].items():
+        if 'read' in perms:
+            check(not fnmatch.fnmatch(PW, path), 'the password can be read through %s' % path)
+            check(not any(fnmatch.fnmatch(d + '/opendectcell-mqtt/conf', path) for d in ('/var/run', '/tmp/run')), 'dect-mqtt\'s settings can be read through %s' % path)
+minit = read(os.path.join(FILES, 'opendectcell-mqtt.init'))
+ule = read(os.path.join(APP, 'htdocs/luci-static/resources/opendectcell/ule.js'))
+check('PASSWD=%s\n' % PW in minit and "var MQTT_PASSWD = '%s';" % PW in ule, 'the page and the init script name another password file')
+check('RUN=/var/run/opendectcell-mqtt\n' in minit and "'/var/run/opendectcell-mqtt/status'" in ule, 'the page reads another status file')
+check('fs.read(MQTT_PASSWD' not in ule, 'the page reads the password')
+check('/etc/opendectcell-mqtt.password' in read(os.path.join(FILES, '..', 'Makefile')), 'the package does not keep the password file')
 
 if failed:
     sys.exit(1)

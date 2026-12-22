@@ -26,12 +26,16 @@
 				"/tmp/run/opendectcell/carddav.json": [ "read" ],
 				"/var/run/opendectcell/carddav-books.json": [ "read" ],
 				"/tmp/run/opendectcell/carddav-books.json": [ "read" ],
-				"/usr/share/opendectcell/firmware.sh status": [ "exec" ]
+				"/usr/share/opendectcell/firmware.sh status": [ "exec" ],
+				"/usr/sbin/dect-mqtt": [ "list" ],
+				"/etc/opendectcell-mqtt.password": [ "list" ],
+				"/var/run/opendectcell-mqtt/status": [ "read" ],
+				"/tmp/run/opendectcell-mqtt/status": [ "read" ]
 			},
 			"ubus": {
 				"service": [ "list" ]
 			},
-			"uci": [ "opendectcell" ]
+			"uci": [ "opendectcell", "opendectcell-mqtt" ]
 		},
 		"write": {
 			"file": {
@@ -59,10 +63,14 @@
 				"/usr/share/opendectcell/firmware.sh install first /var/run/opendectcell-ui/opendectcell-fw-upload.first": [ "exec" ],
 				"/usr/share/opendectcell/firmware.sh install second /var/run/opendectcell-ui/opendectcell-fw-upload.second": [ "exec" ],
 				"/usr/share/opendectcell/firmware.sh delete first": [ "exec" ],
-				"/usr/share/opendectcell/firmware.sh delete second": [ "exec" ]
+				"/usr/share/opendectcell/firmware.sh delete second": [ "exec" ],
+				"/usr/sbin/dect-stubd --ctl ule-forget id=[0-9a-f][0-9a-f][0-9a-f][0-9a-f]": [ "exec" ],
+				"/etc/opendectcell-mqtt.password": [ "write" ],
+				"/etc/init.d/opendectcell-mqtt start": [ "exec" ],
+				"/etc/init.d/opendectcell-mqtt reload": [ "exec" ]
 			},
 			"cgi-io": [ "upload" ],
-			"uci": [ "opendectcell" ]
+			"uci": [ "opendectcell", "opendectcell-mqtt" ]
 		}
 	}
 }

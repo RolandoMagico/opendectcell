@@ -8,6 +8,7 @@
 'require rpc';
 'require request';
 'require dom';
+'require opendectcell.ule as ule';
 
 /*
  * Network > DECT: the base's settings and its handsets (/etc/config/opendectcell).
@@ -35,6 +36,8 @@
  * Phonebook (package opendectcell-carddav, 'config carddav'): the handsets'
  * Contact List from a CardDAV address book, both ways; shown only when the
  * package is installed, with the last sync's result from carddav.json.
+ *
+ * Smart home (boards with ule=1): the ULE devices, in opendectcell/ule.js.
  */
 var STATE = '/var/run/opendectcell/state.json';
 var VOIP = '/var/run/opendectcell-sip/voip.json';
@@ -264,7 +267,8 @@ var CHIP_DEFAULTS = {
 	uart: '/dev/ttyMSM0',
 	factory_mtd: '/dev/mtd5',
 	factory_offset: '0x3d000',
-	dect_mode: '0x105'
+	dect_mode: '0x105',
+	ule: '0'
 };
 
 function readBoard() {
@@ -336,6 +340,9 @@ var REASONS = {
 	'bad-hs': _('no such handset number'),
 	'not-ready': _('the base is still starting up'),
 	'bad-profile': _('the base does not know that handset model'),
+	'disabled': _('the service for smart home devices is off'),
+	'bad-device': _('the base does not hold that device'),
+	'not-stored': _('the box could not store the change'),
 	'busy': _('the base is busy with other requests; try again in a moment')
 };
 
@@ -1104,6 +1111,10 @@ return view.extend({
 			L.resolveDefault(fs.read(CARDDAV_BOOKS), ''),
 			readFw()
 		]).then(function(r) {
+			return (r[5].ule == '1' ? ule.load() : Promise.resolve(null)).then(function(mqtt) {
+				return r.concat([ mqtt ]);
+			});
+		}).then(function(r) {
 			var st = r[1], profiles = r[2], voip = r[4];
 
 			/* a section for every registered handset that has none yet */
@@ -1128,7 +1139,10 @@ return view.extend({
 				/* the section the Phonebook options live in */
 				if (r[8] && !uci.get('opendectcell', 'carddav'))
 					uci.add('opendectcell', 'carddav', 'carddav');
-				return [ st, profiles, choices, r[3], voip, r[5], r[6], r[7], r[8], cd, found, r[11] ];
+				/* a box upgraded from before it */
+				if (r[5].ule == '1' && !uci.get('opendectcell', 'ule'))
+					uci.add('opendectcell', 'ule', 'ule');
+				return [ st, profiles, choices, r[3], voip, r[5], r[6], r[7], r[8], cd, found, r[11], r[12] ];
 			});
 		});
 	},
@@ -1138,7 +1152,9 @@ return view.extend({
 
 		if (!this.applyHook) {
 			this.applyHook = true;
-			document.addEventListener('uci-applied', startIfStopped);
+			document.addEventListener('uci-applied', function() {
+				return startIfStopped().then(function() { return ule.startIfStopped(data[12]); });
+			});
 		}
 		var board = data[5], cellInstalled = !!data[7];
 
@@ -1166,6 +1182,8 @@ return view.extend({
 		s.tab('voip', _('VoIP Profiles'));
 		if (data[8])
 			s.tab('phonebook', _('Phonebook'));
+		if (board.ule == '1')
+			s.tab('smarthome', _('Smart home'));
 		s.tab('firmware', _('Firmware'));
 		s.tab('advanced', _('Advanced'));
 
@@ -1673,6 +1691,12 @@ return view.extend({
 				})));
 			};
 		}
+
+		/* Smart home */
+		if (board.ule == '1')
+			ule.addTab(m, s, st, data[12], {
+				ctl: ctl, report: report, ago: ago, readState: readState
+			});
 
 		/* Firmware */
 		o = s.taboption('firmware', form.DummyValue, '_fw', _('Chip firmware'));
