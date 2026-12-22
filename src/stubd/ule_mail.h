@@ -35,6 +35,7 @@
 #define ULE_TX_FLAG_PAGE	0x04u	/* 0x015C P52 bit 2: also page */
 #define ULE_TX_RESERVE		2u	/* places a host leaves free in the queue */
 #define ULE_TX_WAIT_MS		15000u	/* ours: how long a 0x015D may take */
+#define ULE_CMD_WAIT_MS		20000u	/* ours: then a command expires */
 #define ULE_CONF_DROPPED	0x08u	/* 0x015D P1 bit 3: the device's jobs are gone */
 
 /* The ULE figures of a 23-byte 0xF602. */

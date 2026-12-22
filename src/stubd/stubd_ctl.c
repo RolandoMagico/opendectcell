@@ -17,6 +17,7 @@ static void ctl_drop(struct stubd *s, int c, const char *why)
 	s->ctl.cl[c].fd = -1;
 	s->ctl.cl[c].in_len = 0;
 	s->ctl.cl[c].discard = 0;
+	s->ctl.cl[c].watch = 0;
 	if (c == s->ctl.bridge) {
 		unsigned i;
 
@@ -105,6 +106,8 @@ static void ctl_hs_to(struct stubd *s, int c, unsigned i, const char *state)
 	for (k = 0; k < CTL_CLIENTS; k++) {
 		struct dect_ctl_out copy = o;
 
+		if (s->ctl.cl[k].watch)
+			continue;	/* the handsets are not its business */
 		ctl_send_to(s, (int)k, &copy);
 	}
 }
@@ -112,6 +115,90 @@ static void ctl_hs_to(struct stubd *s, int c, unsigned i, const char *state)
 void ctl_hs(struct stubd *s, unsigned i, const char *state)
 {
 	ctl_hs_to(s, -1, i, state);
+}
+
+/*
+ * The ULE lines (docs/home-assistant.md §2): to client c, or with c < 0 to
+ * every client that said ule-watch.
+ */
+static void ctl_ule_to(struct stubd *s, int c, const struct dect_ctl_out *o)
+{
+	unsigned k;
+
+	for (k = 0; k < CTL_CLIENTS; k++) {
+		struct dect_ctl_out copy = *o;
+
+		if (c >= 0 ? (int)k == c : s->ctl.cl[k].watch)
+			ctl_send_to(s, (int)k, &copy);
+	}
+}
+
+static void ctl_add_id(struct dect_ctl_out *o, unsigned number)
+{
+	char id[8];
+
+	snprintf(id, sizeof(id), "%04x", number & 0xFFFFu);
+	dect_ctl_add(o, "id", id);
+}
+
+/* Device i's last readings. */
+void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now)
+{
+	static const char *const meter[ULE_FRITZ_METERS] = {
+		"power", "current", "voltage", "energy", "factor" };
+	const struct ule_state *st = &s->ule_state[i];
+	const uint8_t kind = s->ule_tab.dev[i].kind;
+	struct dect_ctl_out o;
+	char num[16];
+	unsigned k;
+
+	dect_ctl_begin(&o, "ule");
+	dect_ctl_add_uint(&o, "device", i + 1u);
+	ctl_add_id(&o, s->ule_tab.dev[i].number);
+	if (kind)
+		dect_ctl_add(&o, "kind", kind == ULE_KIND_PLUG ? "plug" :
+			     "contact");
+	if (st->heard)
+		dect_ctl_add_uint(&o, "seen",
+				  (unsigned)((now - st->seen) / 1000u));
+	if (kind == ULE_KIND_PLUG) {
+		if (st->on >= 0)
+			dect_ctl_add(&o, "switch", st->on ? "on" : "off");
+		if (st->v.known & ULE_FRITZ_HAS_METER)
+			for (k = 0; k < ULE_FRITZ_METERS; k++)
+				dect_ctl_add_uint(&o, meter[k], st->v.meter[k]);
+		if (st->v.known & ULE_FRITZ_HAS_TEMP) {
+			snprintf(num, sizeof(num), "%ld", (long)st->v.temp);
+			dect_ctl_add(&o, "temp", num);
+		}
+	} else if (kind == ULE_KIND_CONTACT) {
+		if (st->v.known & ULE_FRITZ_HAS_CONTACT)
+			dect_ctl_add_uint(&o, "open", st->v.open);
+		if (st->v.known & ULE_FRITZ_HAS_BATTERY)
+			dect_ctl_add_uint(&o, "battery", st->v.battery);
+	}
+	ctl_ule_to(s, c, &o);
+}
+
+/* The end of a job: confirmed, failed or expired. */
+void ctl_ule_job(struct stubd *s, unsigned i, unsigned job, const char *result)
+{
+	struct dect_ctl_out o;
+
+	dect_ctl_begin(&o, "ule-job");
+	ctl_add_id(&o, s->ule_tab.dev[i].number);
+	dect_ctl_add_uint(&o, "job", job);
+	dect_ctl_add(&o, "result", result);
+	ctl_ule_to(s, -1, &o);
+}
+
+void ctl_ule_gone(struct stubd *s, unsigned number)
+{
+	struct dect_ctl_out o;
+
+	dect_ctl_begin(&o, "ule-gone");
+	ctl_add_id(&o, number);
+	ctl_ule_to(s, -1, &o);
 }
 
 static void ctl_hello(struct stubd *s)
@@ -226,6 +313,12 @@ static void ctl_command(struct stubd *s, const char *line, size_t len,
 		ctl_reply(s, "?", "malformed", NULL, 0);
 		return;
 	}
+	/* a program that watches the ULE devices has no say over the rest */
+	if (s->ctl.cl[s->ctl.cur].watch && strcmp(m.verb, "ule-watch") &&
+	    strcmp(m.verb, "ule-query") && strcmp(m.verb, "ule-switch")) {
+		ctl_reply(s, m.verb, "not-allowed", NULL, 0);
+		return;
+	}
 	/* deregister and rename are the library's (dect_base.h, S5c) */
 	if (dect_base_ctl_admin(&s->base, &m, now, &r)) {
 		ctl_reply(s, m.verb, r.err, r.key, r.val);
@@ -266,6 +359,18 @@ static void ctl_command(struct stubd *s, const char *line, size_t len,
 			ctl_reply(s, m.verb, pr, NULL, 0);
 		else
 			ctl_reply(s, m.verb, NULL, "job", v);
+	} else if (!strcmp(m.verb, "ule-watch")) {
+		if (!s->audio.ule_reg || s->ctl.cur == s->ctl.bridge) {
+			ctl_reply(s, m.verb, s->audio.ule_reg ? "busy" :
+				  "disabled", NULL, 0);
+			return;
+		}
+		s->ctl.cl[s->ctl.cur].watch = 1;
+		for (v = 0; v < s->ule_tab.n; v++)
+			ctl_ule_state(s, s->ctl.cur, v, now);
+		ctl_reply(s, m.verb, NULL, "devices", s->ule_tab.n);
+	} else if (!strcmp(m.verb, "ule-forget")) {
+		ctl_reply(s, m.verb, ule_forget(s, &m), NULL, 0);
 	} else if (!strcmp(m.verb, "reload-profiles")) {
 		want_profiles = 1;		/* as SIGHUP */
 		ctl_reply(s, m.verb, NULL, NULL, 0);
@@ -417,6 +522,7 @@ void ctl_tick(struct stubd *s, uint64_t now)
 		s->ctl.cl[k].fd = c;
 		s->ctl.cl[k].in_len = 0;
 		s->ctl.cl[k].discard = 0;
+		s->ctl.cl[k].watch = 0;
 		printf("ctl: client %u connected\n", k + 1);
 		s->ctl.cur = (int)k;
 		ctl_hello(s);

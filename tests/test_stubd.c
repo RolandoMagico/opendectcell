@@ -21,6 +21,8 @@
  *   store N         before start: an empty store RUN/sub.N, passed as -s,
  *                   for a handset to enrol into
  *   ule NUMBER ID   before start: a stored ULE device, two octets of number,
+ *   ulep NUMBER ID  the same, a device with unencrypted data (DSAA)
+ *   ulek NUMBER ID  the same, and known as a plug
  *                   then its <<PORTABLE-IDENTITY>> contents, in
  *                   RUN/ule-devices (for ulestore=), with a made-up UAK
  *   args ...        before start: more daemon arguments
@@ -585,17 +587,20 @@ static void run_trace(const char *file)
 				 (unsigned)strtoul(line + 6, NULL, 10));
 			argv[argc++] = "-s";
 			argv[argc++] = subs[n_sub++];
-		} else if (!strncmp(line, "ule ", 4)) {
+		} else if (!strncmp(line, "ule ", 4) ||
+			   !strncmp(line, "ulep ", 5) ||
+			   !strncmp(line, "ulek ", 5)) {
 			static struct ule_table t;
 			struct ule_dev d;
 			uint8_t v[2u + ULE_ID_MAX];
-			size_t len = hex_parse(line + 4, v, sizeof(v));
+			size_t len = hex_parse(strchr(line, ' '), v, sizeof(v));
 
 			CHECK(len > 2u);
 			memset(&d, 0, sizeof(d));
 			d.number = (uint16_t)(v[0] << 8 | v[1]);
 			d.id_len = (uint8_t)(len - 2u);
-			d.alg = ULE_ALG_DSAA2;
+			d.alg = line[3] == ' ' ? ULE_ALG_DSAA2 : ULE_ALG_DSAA;
+			d.kind = line[3] == 'k' ? ULE_KIND_PLUG : ULE_KIND_NONE;
 			memcpy(d.id, v + 2, len - 2u);
 			CHECK(ule_table_load(&t, DECT_RUN_DIR "/ule-devices") >= 0);
 			CHECK(ule_table_put(&t, &d) >= 0);

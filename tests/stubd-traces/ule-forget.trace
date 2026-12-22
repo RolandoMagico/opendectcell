@@ -1,0 +1,36 @@
+# A ULE device is removed: the one behind it moves up and keeps its number, its
+# readings and its kind (docs/home-assistant.md §7). Made-up identities.
+store 1
+ulep 00 10 80 a8 03 11 22 33 44
+ulep 00 11 80 a8 03 11 22 55 66
+args -a ulereg,ulestore=build/stubd-test-run/ule-devices
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+mail 015f 00 00 11 01
+tick 1000
+chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+chip 0152 00 01 07 00 11 00 00 80 00 00 00 00 00 02 00 02 00 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 11
+ctl ule-query device=1
+ev error verb=ule-query reason=disabled
+ctl ule-forget
+ev error verb=ule-forget reason=bad-device
+ctl ule-forget id=0012
+ev error verb=ule-forget reason=bad-device
+ctl ule-forget id=0010
+ev ok verb=ule-forget
+mail 015e 00 00 10 08 00 00 10 00
+mail 015f 00 00 10 00
+# its data is no longer taken
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ctl ule-watch
+ev ule device=1 id=0011 kind=contact seen=0 open=0 battery=90
+ev ok verb=ule-watch devices=1
+# the other one still reports, now as device 1
+chip 0152 00 01 07 00 11 00 00 80 00 00 00 00 01 02 00 02 00 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 11
+ev ule device=1 id=0011 kind=contact seen=0 open=1 battery=90

@@ -233,7 +233,7 @@ static void handle_reg_mail(struct stubd *s, const struct dect_mail *m, uint64_t
 		}
 		if (s->audio.ule_reg) {
 			ule_rx_mail(s, m, now);
-			ule_conf_mail(s, m);
+			ule_conf_mail(s, m, now);
 		}
 	}
 	switch (m->prim) {

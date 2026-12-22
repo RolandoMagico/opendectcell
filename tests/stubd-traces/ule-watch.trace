@@ -1,0 +1,94 @@
+# The ULE devices' readings on the control socket, commands that expire, and
+# removing a device (docs/home-assistant.md §2, §4). Both devices are stored as
+# unencrypted ones, so that the data can be read here. Made-up identities.
+store 1
+ulep 00 10 80 a8 03 11 22 33 44
+ulep 00 11 80 a8 03 11 22 55 66
+args -a ulesend,ulestore=build/stubd-test-run/ule-devices
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+mail 015f 00 00 11 01
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 1000
+# nothing known yet; the client then may use the ule- commands only
+ctl ule-watch
+ev ule device=1 id=0010
+ev ule device=2 id=0011
+ev ok verb=ule-watch devices=2
+ctl register-window seconds=120
+ev error verb=register-window reason=not-allowed
+ctl ule-forget device=1
+ev error verb=ule-forget reason=not-allowed
+# a plug, and a contact with its battery
+chip 0152 00 01 02 00 40 00 00 00 14 00 23 00 00 00 01 d0 00 00 01 7d 00 03 86 96 00 0d 09 22 00 00 02 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=off power=464 current=381 voltage=231062 energy=854306 factor=532
+chip 0152 00 01 04 00 20 00 00 00 00 e6 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=off power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
+chip 0152 00 01 07 00 11 00 00 80 00 00 00 00 01 02 00 02 00 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 11
+ev ule device=2 id=0011 kind=contact seen=0 open=1 battery=90
+# an empty packet: no line
+chip 0152 00 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+# a contact cannot be switched, an unknown number not either
+ctl ule-switch id=0011 state=on
+ev error verb=ule-switch reason=no-switch
+ctl ule-switch id=0012 state=on
+ev error verb=ule-switch reason=bad-device
+# switched on; a crossing report with the old state is held back
+ctl ule-switch id=0010 state=on
+ev ok verb=ule-switch job=1
+mail 015c 00 01 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=off power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
+chip 015d 00 00 01 00 00 00 10
+ev ule-job id=0010 job=1 result=confirmed
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
+# not confirmed: woken again after 3 and 7 s, dropped after 20 s
+ctl ule-switch id=0010 state=off
+ev ok verb=ule-switch job=2
+mail 015c 00 02 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 2500
+tick 1000
+mail 0300 0a 00 10
+tick 4000
+mail 0300 0a 00 10
+tick 11000
+tick 2000
+ev ule-job id=0010 job=2 result=expired
+mail 015e 00 00 10 08 00 00 10 00
+# its late confirmation changes nothing
+chip 015d 00 08 02 00 00 00 10
+# never woken with page=0, but it expires too; the old state, held back, comes
+# out again
+ctl ule-switch device=1 state=off page=0
+ev ok verb=ule-switch job=3
+mail 015c 00 03 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
+tick 8000
+tick 13000
+ev ule-job id=0010 job=3 result=expired
+mail 015e 00 00 10 08 00 00 10 00
+# not delivered: the state it reported counts at once
+ctl ule-switch id=0010 state=off
+ev ok verb=ule-switch job=4
+mail 015c 00 04 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
+chip 015d 00 04 04 00 00 00 10
+ev ule-job id=0010 job=4 result=failed
+# seen: seconds since the last message
+tick 5000
+ctl ule-watch
+ev ule device=1 id=0010 kind=plug seen=5 switch=on power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
+ev ule device=2 id=0011 kind=contact seen=46 open=1 battery=90
+ev ok verb=ule-watch devices=2

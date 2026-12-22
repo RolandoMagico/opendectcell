@@ -633,6 +633,8 @@ void usage(void)
 		"           ulesend      ulereg, and send data to them: the time\n"
 		"           to a device that asks for it, and --ctl 'ule-query\n"
 		"           device=N', 'ule-switch device=N state=on|off'\n"
+		"           (ulereg is enough for 'ule-watch', their readings, and\n"
+		"           'ule-forget device=N', which removes one)\n"
 		"           ulestore=PATH  their file (" ULE_STORE_PATH ")\n"
 		"           uledump=PATH   bench: append the devices' KEYS, raw\n"
 		"           packets and all MM messages to this file (mode 0600)\n"

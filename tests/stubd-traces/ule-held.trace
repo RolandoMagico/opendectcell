@@ -1,0 +1,50 @@
+# After a restart a stored plug can be switched before it has reported. What it
+# reports against the command is held back, and counts when the command ends
+# (docs/home-assistant.md §4). Made-up identities.
+store 1
+ulek 00 10 80 a8 03 11 22 33 44
+args -a ulesend,ulestore=build/stubd-test-run/ule-devices
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 1000
+ctl ule-watch
+ev ule device=1 id=0010 kind=plug
+ev ok verb=ule-watch devices=1
+ctl ule-switch id=0010 state=on
+ev ok verb=ule-switch job=1
+mail 015c 00 01 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0
+# not delivered: it is off
+chip 015d 00 04 01 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=off
+ev ule-job id=0010 job=1 result=failed
+# the wanted state counts at once, before the confirmation
+ctl ule-switch id=0010 state=on
+ev ok verb=ule-switch job=2
+mail 015c 00 02 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on
+ctl ule-query id=0010
+ev error verb=ule-query reason=waiting
+chip 015d 00 00 02 00 00 00 10
+ev ule-job id=0010 job=2 result=confirmed
+# confirmed, but it goes on saying on: nothing new after 20 s
+ctl ule-switch id=0010 state=off
+ev ok verb=ule-switch job=3
+mail 015c 00 03 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 03 00 00 00 10
+ev ule-job id=0010 job=3 result=confirmed
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on
+tick 21000

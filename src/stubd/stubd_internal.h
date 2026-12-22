@@ -435,6 +435,7 @@ struct stubd {
 			char   in[DECT_CTL_LINE_MAX];
 			size_t in_len;
 			int    discard;	/* an over-long line: drop to its newline */
+			int    watch;	/* said ule-watch: gets the ULE lines */
 		} cl[CTL_CLIENTS];
 		int      cur;		/* the client whose command runs, -1 */
 		int      bridge;	/* the client that said "bridge", -1 */
@@ -565,8 +566,19 @@ struct stubd {
 		uint64_t since;
 		unsigned open;		/* 0x015C without a 0x015D */
 		uint16_t done;		/* no job up to this one is open */
-		int      is_switch;	/* it has reported a switch state */
+		int      cmd;		/* the last job is a command: it expires */
+		unsigned pages;		/* wakings still to come, of ule_page_ms */
 	} ule_tx[ULE_DEV_MAX];
+	/* what they reported last, per ule_tab.dev; in RAM only */
+	struct ule_state {
+		int      heard;		/* seen holds: a message we could read */
+		uint64_t seen;
+		struct ule_fritz_values v;
+		int8_t   on;		/* the switch, -1 not known */
+		int8_t   want;		/* commanded, not yet reported; -1 none */
+		int8_t   held;		/* reported meanwhile, -1 none */
+		uint64_t want_until;
+	} ule_state[ULE_DEV_MAX];
 	unsigned ule_dumped;		/* lines written to uledump */
 	int ule_restored;		/* the stored PMIDs went to the chip */
 	int ule_enrolled;		/* a device enrolled: close the window */
@@ -1455,7 +1467,11 @@ void ule_setup(struct stubd *s);
 void ule_tick(struct stubd *s, uint64_t now);
 void ule_dump_nwk(struct stubd *s, int side, int out, const uint8_t *msg, size_t len);
 void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now);
-void ule_conf_mail(struct stubd *s, const struct dect_mail *m);
+void ule_conf_mail(struct stubd *s, const struct dect_mail *m, uint64_t now);
+const char *ule_forget(struct stubd *s, const struct dect_ctl_msg *m);
+void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now);
+void ctl_ule_job(struct stubd *s, unsigned i, unsigned job, const char *result);
+void ctl_ule_gone(struct stubd *s, unsigned number);
 const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m, uint64_t now, unsigned *job);
 extern const struct dect_base_ops base_ops;
 uint8_t stubd_sub_slot(const struct stubd *s);
