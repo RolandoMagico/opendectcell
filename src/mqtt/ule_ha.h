@@ -39,6 +39,8 @@ enum ha_value {
 	HA_WANTED,		/* 0.1 degrees C: a target that waits */
 	HA_LOW,			/* 0, 1 */
 	HA_LOCK,		/* 0, 1 */
+	HA_VALVE,		/* %, 0 is closed */
+	HA_FAULT,		/* of the valve drive, 0 none */
 	HA_VALUES
 };
 

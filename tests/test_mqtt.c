@@ -333,12 +333,15 @@ static void test_thermo(void)
 	CHECK(strstr(out[0], "\"platform\":\"climate\"") != NULL);
 	CHECK(strstr(out[0], "\"min_temp\":8,\"max_temp\":28,\"temp_step\":0.5") != NULL);
 	CHECK(strstr(out[0], "\"temperature_command_topic\":\"" TSET "\"") != NULL);
+	CHECK(strstr(out[0], "\"action_topic\":\"opendectcell/ab12/0010/state\"") != NULL);
 	/* the mode is shown only, and nothing is taken for granted */
 	CHECK(strstr(out[0], "mode_command_topic") == NULL);
 	CHECK(strstr(out[0], "optimistic") == NULL);
-	EXPECT(TSTATE "{\"mode\":\"heat\",\"target\":18.0,\"temperature\":22.5,"
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":null,"
+	       "\"target\":18.0,\"temperature\":22.5,"
 	       "\"wanted\":null,\"order\":\"none\",\"setting\":\"temperature\","
 	       "\"battery\":70,\"battery_low\":\"OFF\",\"key_lock\":\"ON\","
+	       "\"valve\":null,\"valve_status\":null,"
 	       "\"last_report\":\"2026-06-22T10:00:00+00:00\"}");
 	EXPECT("R opendectcell/ab12/0010/availability online");
 	EXPECT("R opendectcell/ab12/status online");
@@ -361,7 +364,8 @@ static void test_thermo(void)
 	ctl("ok verb=ule-target queued=1", T0);
 	EXPECT_END();
 	ctl(THERMO " order=waiting wanted=215", T0 + 1000u);
-	EXPECT(TSTATE "{\"mode\":\"heat\",\"target\":18.0,\"temperature\":22.5,"
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":null,"
+	       "\"target\":18.0,\"temperature\":22.5,"
 	       "\"wanted\":21.5,\"order\":\"waiting\",*");
 	EXPECT_END();
 	/* minutes later still no failure, nothing sent again */
@@ -371,7 +375,8 @@ static void test_thermo(void)
 	EXPECT_END();
 	ctl("ule device=1 id=0010 kind=thermostat seen=0 temp=220 target=215 "
 	    "battery=70 low=1 lock=0 sleep=15 order=taken", T0 + 961000u);
-	EXPECT(TSTATE "{\"mode\":\"heat\",\"target\":21.5,\"temperature\":22.0,"
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":null,"
+	       "\"target\":21.5,\"temperature\":22.0,"
 	       "\"wanted\":null,\"order\":\"taken\",\"setting\":\"temperature\","
 	       "\"battery\":70,\"battery_low\":\"ON\",\"key_lock\":\"OFF\",*");
 	EXPECT_END();
@@ -379,12 +384,29 @@ static void test_thermo(void)
 	/* off, always on, and a word we do not know */
 	ctl("ule device=1 id=0010 kind=thermostat seen=0 target=off sleep=15 "
 	    "order=else", T0 + 962000u);
-	EXPECT(TSTATE "{\"mode\":\"off\",\"target\":null,\"temperature\":null,"
+	EXPECT(TSTATE "{\"mode\":\"off\",\"action\":\"off\","
+	       "\"target\":null,\"temperature\":null,"
 	       "\"wanted\":null,\"order\":\"none\",\"setting\":\"off\",*");
 	ctl("ule device=1 id=0010 kind=thermostat seen=0 target=on sleep=15",
 	    T0 + 963000u);
-	EXPECT(TSTATE "{\"mode\":\"heat\",\"target\":null,\"temperature\":null,"
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":null,"
+	       "\"target\":null,\"temperature\":null,"
 	       "\"wanted\":null,\"order\":\"none\",\"setting\":\"always on\",*");
+	EXPECT_END();
+
+	/* the valve: open, closed, not known, and the state of its drive */
+	ctl(THERMO " valve=57 fault=0", T0 + 963000u);
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":\"heating\",*"
+	       "\"valve\":57,\"valve_status\":\"ok\",*");
+	ctl(THERMO " valve=0 fault=5", T0 + 963000u);
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":\"idle\",*"
+	       "\"valve\":0,\"valve_status\":\"ready for mounting\",*");
+	ctl(THERMO " fault=7", T0 + 963000u);
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":null,*"
+	       "\"valve\":null,\"valve_status\":\"other\",*");
+	ctl("ule device=1 id=0010 kind=thermostat seen=0 target=off valve=57 "
+	    "sleep=15", T0 + 963000u);
+	EXPECT(TSTATE "{\"mode\":\"off\",\"action\":\"off\",*");
 	EXPECT_END();
 
 	/* gone after three times its sleep time and 5 minutes */
@@ -395,7 +417,8 @@ static void test_thermo(void)
 	EXPECT_END();
 	ctl("ule device=1 id=0010 kind=thermostat seen=0 sleep=30",
 	    T0 + 5000000u);
-	EXPECT(TSTATE "{\"mode\":null,\"target\":null,*");
+	EXPECT(TSTATE "{\"mode\":null,\"action\":null,"
+	       "\"target\":null,*");
 	EXPECT("R opendectcell/ab12/0010/availability online");
 	ha_tick(&h, T0 + 5000000u + 5699999u);
 	EXPECT_END();

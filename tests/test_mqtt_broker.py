@@ -315,9 +315,11 @@ def main():
         m = c.wait(TOP + '0010/state', lambda p: json.loads(p)['order'] == 'waiting')
         st = json.loads(m[1]) if m else {}
         check(st.get('target') == 18.0 and st.get('wanted') == 19.0 and st.get('mode') == 'heat', 'it waits: %r' % st)
-        stubd.say(THERMO % '190' + ' order=taken')
-        check(c.wait(TOP + '0010/state', lambda p: json.loads(p)['target'] == 19.0 and json.loads(p)['wanted'] is None),
-              'it has the target')
+        stubd.say(THERMO % '190' + ' valve=57 fault=0 order=taken')
+        m = c.wait(TOP + '0010/state', lambda p: json.loads(p)['target'] == 19.0 and json.loads(p)['wanted'] is None)
+        check(m, 'it has the target')
+        st = json.loads(m[1]) if m else {}
+        check(st.get('action') == 'heating' and st.get('valve') == 57 and st.get('valve_status') == 'ok', 'its valve: %r' % st)
         stubd.say(THERMO % 'off')
         check(c.wait(TOP + '0010/state', lambda p: json.loads(p)['mode'] == 'off'), 'it is off')
 

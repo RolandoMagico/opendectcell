@@ -195,6 +195,14 @@ static const struct comp thermo_comps[] = {
 	{ "battery_low", "binary_sensor", "Battery low",
 	  ",\"device_class\":\"battery\"" DIAG },
 	{ "key_lock", "binary_sensor", "Keys locked", DIAG },
+	{ "valve", "sensor", "Valve position",
+	  ",\"unit_of_measurement\":\"%\",\"icon\":\"mdi:valve\"" MEAS },
+	/* put_fault() */
+	{ "valve_status", "sensor", "Valve status",
+	  ",\"device_class\":\"enum\",\"options\":[\"ok\",\"cannot adapt\","
+	  "\"valve travel too short\",\"valve does not move\","
+	  "\"preparing for mounting\",\"ready for mounting\",\"adapting\","
+	  "\"other\"]" DIAG },
 	{ "last_report", "sensor", "Last report",
 	  ",\"device_class\":\"timestamp\"" DIAG },
 };
@@ -217,13 +225,15 @@ static void put_climate(struct text *t, const struct ha *h,
 	put(t, "\"climate\":{\"platform\":\"climate\",\"unique_id\":"
 	    "\"odc_%s_%s_climate\",\"name\":null,\"modes\":[\"off\",\"heat\"],"
 	    "\"mode_state_topic\":\"%s\",\"mode_state_template\":"
-	    "\"{{ value_json.mode }}\",\"current_temperature_topic\":\"%s\","
+	    "\"{{ value_json.mode }}\",\"action_topic\":\"%s\","
+	    "\"action_template\":\"{{ value_json.action }}\","
+	    "\"current_temperature_topic\":\"%s\","
 	    "\"current_temperature_template\":"
 	    "\"{{ value_json.temperature }}\",\"temperature_state_topic\":"
 	    "\"%s\",\"temperature_state_template\":"
 	    "\"{{ value_json.target }}\",\"temperature_unit\":\"C\","
 	    "\"min_temp\":%d,\"max_temp\":%d,\"temp_step\":0.5,"
-	    "\"precision\":0.1", h->base, d->id, topic, topic, topic,
+	    "\"precision\":0.1", h->base, d->id, topic, topic, topic, topic,
 	    HA_TARGET_MIN / 10, HA_TARGET_MAX / 10);
 	if (!d->read_only) {
 		dev_topic(h, d, "set", topic);
@@ -356,12 +366,40 @@ static void put_onoff(struct text *t, const struct ha_dev *d, const char *name,
 	    d->val[v] ? "\"ON\"" : "\"OFF\"");
 }
 
+/* The state of the valve drive [CR 7590AX/A-0039 §2]. */
+static void put_fault(struct text *t, const struct ha_dev *d)
+{
+	static const char *const name[] = {
+		"ok", "cannot adapt", "valve travel too short",
+		"valve does not move", "preparing for mounting",
+		"ready for mounting", "adapting",
+	};
+	const long long v = d->val[HA_FAULT];
+
+	put(t, ",\"valve_status\":");
+	if (!(d->known & BIT(HA_FAULT)))
+		put(t, "null");
+	else
+		put_str(t, v >= 0 && v < (long long)(sizeof(name) /
+			   sizeof(name[0])) ? name[v] : "other");
+}
+
+/* Home Assistant takes a null for "not known", not for "as before". */
+static const char *action(const struct ha_dev *d)
+{
+	if (!strcmp(d->setting, "off"))
+		return "\"off\"";
+	if (!(d->known & BIT(HA_VALVE)))
+		return "null";
+	return d->val[HA_VALVE] > 0 ? "\"heating\"" : "\"idle\"";
+}
+
 static void put_thermo(struct text *t, const struct ha_dev *d)
 {
 	const char *mode = !d->setting[0] ? "null" :
 			   !strcmp(d->setting, "off") ? "\"off\"" : "\"heat\"";
 
-	put(t, "{\"mode\":%s", mode);
+	put(t, "{\"mode\":%s,\"action\":%s", mode, action(d));
 	put_val(t, d, "target", HA_TARGET, 1);
 	put_val(t, d, "temperature", HA_TEMP, 1);
 	put_val(t, d, "wanted", HA_WANTED, 1);
@@ -375,6 +413,8 @@ static void put_thermo(struct text *t, const struct ha_dev *d)
 	put_val(t, d, "battery", HA_BATTERY, 0);
 	put_onoff(t, d, "battery_low", HA_LOW);
 	put_onoff(t, d, "key_lock", HA_LOCK);
+	put_val(t, d, "valve", HA_VALVE, 0);
+	put_fault(t, d);
 }
 
 static void send_state(struct ha *h, struct ha_dev *d)
@@ -656,6 +696,8 @@ static void ule_line(struct ha *h, const struct dect_ctl_msg *m, uint64_t now)
 	take(d, m, "wanted", HA_WANTED);
 	take(d, m, "low", HA_LOW);
 	take(d, m, "lock", HA_LOCK);
+	take(d, m, "valve", HA_VALVE);
+	take(d, m, "fault", HA_FAULT);
 	s = dect_ctl_get(m, "target");
 	snprintf(d->setting, sizeof(d->setting), "%s", !s ? "" :
 		 !strcmp(s, "off") ? "off" : !strcmp(s, "on") ? "always on" :
