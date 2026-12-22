@@ -89,14 +89,41 @@ function celsius(v) {
 	return '%.1f °C'.format(v / 10);
 }
 
+/* Of a radiator controller: 0 is closed. Left out while it is not known. */
+function valveText(d) {
+	return d.valve == null ? null : d.valve ? _('valve %d %% open').format(d.valve) : _('valve closed');
+}
+
+/* The state of its valve drive: docs/ule-stub-mails.md §22 */
+function faultText(d) {
+	if (d.kind != 'thermostat' || !d.fault)
+		return null;
+	switch (d.fault) {
+	case 1:
+		return _('Fault: it cannot adapt to the valve.');
+	case 2:
+		return _('Fault: the travel of the valve is too short.');
+	case 3:
+		return _('Fault: the valve does not move.');
+	case 4:
+		return _('It prepares for mounting.');
+	case 5:
+		return _('It is ready to be mounted on the valve.');
+	case 6:
+		return _('It adapts to the valve.');
+	}
+	return _('The valve drive reports state %d.').format(d.fault);
+}
+
 function stateText(d) {
 	if (d.kind == 'plug')
 		return d['switch'] == 'on' ? _('on') : d['switch'] == 'off' ? _('off') : _('not known yet');
 	if (d.kind == 'contact')
 		return d.open === 1 ? _('open') : d.open === 0 ? _('closed') : _('not known yet');
 	if (d.kind == 'thermostat')
-		return d.target == 'off' ? _('off') : d.target == 'on' ? _('always on') :
-			d.target != null ? _('set to %s').format(celsius(d.target)) : _('not known yet');
+		return [ d.target == 'off' ? _('off') : d.target == 'on' ? _('always on') :
+			d.target != null ? _('set to %s').format(celsius(d.target)) : _('not known yet'),
+			valveText(d) ].filter(function(t) { return t; }).join(', ');
 	return '-';
 }
 
@@ -167,7 +194,7 @@ function targetText(d) {
 }
 
 function stateCell(d, all) {
-	var list = [ standbyText(d, all), targetText(d),
+	var list = [ standbyText(d, all), targetText(d), faultText(d),
 		d.needs_start ? _('Gives no values yet: it needs a message from the base that could switch off locked keys, so it is not sent by itself. See the manual.') : null ];
 
 	return E('td', { 'class': 'td' }, [ stateText(d) ].concat(list.filter(function(t) {
