@@ -2,7 +2,7 @@
 # FRITZ!Smart Control 350 does [CR 7590AX/A-0021 §B]: the fixed code
 # 00 00 00 00 with DSAA, then its location registration on the same link with
 # DSAA, 0x0208 (-a ulekey) and 0x015f. Its data has no packet header and is
-# not encrypted (assumed). Identities and the randomness are made up.
+# not encrypted [CR 7590AX/A-0023]. Identities and the randomness are made up.
 store 1
 args -a ulereg,ulestore=build/stubd-test-run/ule-devices,uledump=build/stubd-test-run/ule-dump,ulekey
 start
@@ -40,6 +40,7 @@ pp 85 5d
 down
 mail 022c 01
 tick 1000
-# a record 0x0095 (button-state), made up
-chip 0152 00 01 06 00 95 00 00 01 00 00 64 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+# "open" and the battery [CR 7590AX/A-0023]; then one of its empty packets
+chip 0152 00 01 07 00 11 00 00 80 00 00 00 00 01 02 00 02 00 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+chip 0152 00 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 tick 100

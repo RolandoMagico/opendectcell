@@ -410,9 +410,11 @@ static void base_nwk(void *ctx, int side, const uint8_t *msg, size_t len)
 
 /*
  * A DSAA device's data: the 40 bytes are the records, without a packet header
- * [CR 7590AX/A-0021 §C]. Assumed so far: whole in the log if they are not.
+ * [CR 7590AX/A-0021 §C], as the Control 350 does it [CR 7590AX/A-0023]. Whole
+ * in the log if they are not. After it located, that one also sends packets
+ * of 40 zero bytes, one a second for 10 s.
  */
-static void ule_rx_plain(unsigned dev, const uint8_t *p)
+static void ule_rx_plain(unsigned dev, uint8_t flags, const uint8_t *p)
 {
 	char line[1024];
 	struct ule_rec r;
@@ -422,6 +424,13 @@ static void ule_rx_plain(unsigned dev, const uint8_t *p)
 		(void)ule_describe_records(p, ULE_PAYLOAD_LEN, line,
 					   sizeof(line));
 		printf("ule: device %u says, unencrypted:%s\n", dev, line);
+		return;
+	}
+	for (i = 0; i < ULE_PAYLOAD_LEN && !p[i]; i++)
+		;
+	if (i == ULE_PAYLOAD_LEN) {
+		printf("ule: device %u sent an empty packet (flags 0x%02x)\n",
+		       dev, flags);
 		return;
 	}
 	printf("ule: device %u sent no readable records:", dev);
@@ -459,7 +468,7 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m)
 		fclose(f);
 	}
 	if (s->ule_tab.dev[i].alg == ULE_ALG_DSAA) {
-		ule_rx_plain(i + 1u, r.payload);
+		ule_rx_plain(i + 1u, r.flags, r.payload);
 		fflush(stdout);
 		return;
 	}
