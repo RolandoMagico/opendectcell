@@ -22,7 +22,7 @@ So:
 | ULE primitives (encode, decode) and the payload records | `src/stubd/ule_mail.[ch]`: no I/O, no `struct stubd`, tested on its own (`tests/test_ule.c`), like `ssc_align.[ch]` |
 | What the daemon does with them (log, later the device table, the store, the queue) | `dect-stubd`, behind the `-a ule` option |
 | Switching it on | the board key `ule=1`, which the init script turns into `-a ule` |
-| What the FRITZ!Smart records mean | a device profile, later; the mail layer only splits records and names the types |
+| What the FRITZ!Smart records mean | the device profile `src/stubd/ule_fritz.[ch]`; the mail layer only splits records and names the types |
 | Registration, authentication | the library: `dect_dsaa2.[ch]`, `dect_mm`, `dect_base`, switched on by the host (U4) |
 | The devices' store, `0x015F` | `src/stubd/ule_store.[ch]` and `dect-stubd`, behind `-a ulereg` |
 
@@ -245,6 +245,49 @@ comes without `0x0208`
 [CR 7590AX/A-0023]). Nothing is sent to the devices yet, so their question for
 the time stays unanswered. Open: the Control 350 after a restart of the base
 and over a long rest; the Thermo 301.
+
+## Sending to the devices (U5, first part: the time)
+
+**Decision** (maintainer, 2026-12-22): sending is built, the answer to the
+Control 350's question for the time first; queries and switching follow.
+
+**Its own switch.** `-a ulesend` (includes `ulereg`) lets the daemon send
+data to ULE devices. Without it, nothing goes out, as before. No board profile
+sets it.
+
+**What the records mean** is the device profile, `src/stubd/ule_fritz.[ch]`:
+no I/O and no daemon state, tested by `tests/test_ule.c`. The enrolment values
+still in `stubd_host.c` move there later.
+
+**The time** (ule-stub-mails.md §19 [CR 7590AX/A-0022 §1]). A record `0x0003`
+with D0 not `0` is a question and holds the device's clock. We answer in local
+time if:
+- our clock may be trusted, by the rule the handsets' time uses
+  (`-a timesync`, `clock_now()`);
+- the device's clock is more than 120 s off, or no valid date.
+
+The numbers are taken as plain binary, not BCD (*assumed*, Q-0017). The device
+shows on the bench whether that is right: its next question holds the clock
+it was given.
+
+**One job at a time per device** (`0x015C`):
+- The job ids run per device, from 1. `0x015D` names the job and the PMID; the
+  log says `confirmed`, or its status if bit 3 is set.
+- While a job waits, no second one goes to that device. After 15 s without
+  `0x015D` the log says so and the device may get a new job. The old one
+  still counts as open, because it may still lie in the chip.
+- Open jobs of all devices stay two below the queue size of `0xF602`, as at
+  the stock host.
+- No paging. The Control 350 asks while it is awake, and stays so for about
+  10 s [CR 7590AX/A-0023].
+
+**Risk:** a job that the chip still holds when the device falls asleep would
+bring an old time later. Whether a single job can be taken back is open
+(Q-0017).
+
+**Only devices without encryption so far** (DSAA). For the Energy 200 the
+message must be encrypted, with a send counter; its question is logged and
+left unanswered until that is built.
 
 ## Not planned
 
