@@ -103,7 +103,9 @@ void ha_init(struct ha *h, const char *base, const char *version,
 /* What dect-stubd said of it, and commands under way: forgotten. */
 static void dev_clear(struct ha_dev *d)
 {
-	d->present = d->plug = d->contact = d->heard = 0;
+	d->present = d->plug = d->contact = d->thermostat = d->heard = 0;
+	d->setting[0] = d->order[0] = '\0';
+	d->sleep = 0;
 	d->known = 0;
 	d->announced = 0;
 	d->online = d->want = d->sent = -1;
@@ -174,6 +176,62 @@ static const struct comp contact_comps[] = {
 	  ",\"device_class\":\"timestamp\"" DIAG },
 };
 
+/* its main component is put_climate()'s */
+static const struct comp thermo_comps[] = {
+	{ "temperature", "sensor", "Temperature",
+	  ",\"device_class\":\"temperature\",\"unit_of_measurement\":\"°C\""
+	  MEAS },
+	{ "wanted", "sensor", "Requested target",
+	  ",\"device_class\":\"temperature\",\"unit_of_measurement\":\"°C\"" },
+	{ "order", "sensor", "Target request",
+	  ",\"device_class\":\"enum\",\"options\":[\"none\",\"waiting\","
+	  "\"delivered\",\"taken\",\"failed\",\"expired\",\"replaced\"]" },
+	{ "setting", "sensor", "Heating setting",
+	  ",\"device_class\":\"enum\",\"options\":[\"temperature\",\"off\","
+	  "\"always on\"]" },
+	{ "battery", "sensor", "Battery",
+	  ",\"device_class\":\"battery\",\"unit_of_measurement\":\"%\""
+	  MEAS DIAG },
+	{ "battery_low", "binary_sensor", "Battery low",
+	  ",\"device_class\":\"battery\"" DIAG },
+	{ "key_lock", "binary_sensor", "Keys locked", DIAG },
+	{ "last_report", "sensor", "Last report",
+	  ",\"device_class\":\"timestamp\"" DIAG },
+};
+
+static const char *kind_name(const struct ha_dev *d)
+{
+	return d->plug ? "plug" : d->contact ? "contact" : "radiator control";
+}
+
+/*
+ * No mode_command_topic: "off" is shown, not set. No optimism, as there is a
+ * state topic: a target that waits is not shown as the device's.
+ */
+static void put_climate(struct text *t, const struct ha *h,
+			const struct ha_dev *d)
+{
+	char topic[HA_TOPIC_MAX];
+
+	dev_topic(h, d, "state", topic);
+	put(t, "\"climate\":{\"platform\":\"climate\",\"unique_id\":"
+	    "\"odc_%s_%s_climate\",\"name\":null,\"modes\":[\"off\",\"heat\"],"
+	    "\"mode_state_topic\":\"%s\",\"mode_state_template\":"
+	    "\"{{ value_json.mode }}\",\"current_temperature_topic\":\"%s\","
+	    "\"current_temperature_template\":"
+	    "\"{{ value_json.temperature }}\",\"temperature_state_topic\":"
+	    "\"%s\",\"temperature_state_template\":"
+	    "\"{{ value_json.target }}\",\"temperature_unit\":\"C\","
+	    "\"min_temp\":%d,\"max_temp\":%d,\"temp_step\":0.5,"
+	    "\"precision\":0.1", h->base, d->id, topic, topic, topic,
+	    HA_TARGET_MIN / 10, HA_TARGET_MAX / 10);
+	if (!d->read_only) {
+		dev_topic(h, d, "set", topic);
+		put(t, ",\"temperature_command_topic\":\"%s\"", topic);
+	}
+	put(t, "}");
+}
+
 static void put_comp(struct text *t, const struct ha *h,
 		     const struct ha_dev *d, const struct comp *c, int first)
 {
@@ -191,22 +249,24 @@ static void put_comp(struct text *t, const struct ha *h,
 static void send_discovery(struct ha *h, struct ha_dev *d)
 {
 	static struct text t;
-	const struct comp *list = d->plug ? plug_comps : contact_comps;
+	const struct comp *list = d->plug ? plug_comps :
+				  d->contact ? contact_comps : thermo_comps;
 	const size_t n = d->plug ? sizeof(plug_comps) / sizeof(plug_comps[0]) :
-			 sizeof(contact_comps) / sizeof(contact_comps[0]);
+			 d->contact ? sizeof(contact_comps) /
+				      sizeof(contact_comps[0]) :
+			 sizeof(thermo_comps) / sizeof(thermo_comps[0]);
 	struct comp main = { .name = NULL };
 	char topic[HA_TOPIC_MAX], name[HA_NAME_MAX], more[HA_TOPIC_MAX + 64u];
 	size_t i;
 
 	t.len = 0;
 	t.over = 0;
-	snprintf(name, sizeof(name), "ULE %s %s", d->plug ? "plug" : "contact",
-		 d->id);
+	snprintf(name, sizeof(name), "ULE %s %s", kind_name(d), d->id);
 	put(&t, "{\"device\":{\"identifiers\":[\"odc_%s_%s\"],\"name\":",
 	    h->base, d->id);
 	put_str(&t, d->name[0] ? d->name : name);
 	put(&t, ",\"model\":\"DECT ULE %s\"},\"origin\":{\"name\":"
-	    "\"openDECTcell\",\"sw_version\":", d->plug ? "plug" : "contact");
+	    "\"openDECTcell\",\"sw_version\":", kind_name(d));
 	put_str(&t, h->version);
 	put(&t, "},\"availability_mode\":\"all\",\"availability\":["
 	    "{\"topic\":\"opendectcell/%s/status\"},"
@@ -230,7 +290,10 @@ static void send_discovery(struct ha *h, struct ha_dev *d)
 			 "\"opendectcell/%s/%s/set\"", h->base, d->id);
 	}
 	main.more = more;
-	put_comp(&t, h, d, &main, 1);
+	if (d->thermostat)
+		put_climate(&t, h, d);
+	else
+		put_comp(&t, h, d, &main, 1);
 	for (i = 0; i < n; i++)
 		put_comp(&t, h, d, &list[i], 0);
 	put(&t, "}}");
@@ -286,6 +349,34 @@ static void put_time(struct text *t, int64_t epoch)
 	    day + 1u, sec / 3600u, sec / 60u % 60u, sec % 60u);
 }
 
+static void put_onoff(struct text *t, const struct ha_dev *d, const char *name,
+		      enum ha_value v)
+{
+	put(t, ",\"%s\":%s", name, !(d->known & BIT(v)) ? "null" :
+	    d->val[v] ? "\"ON\"" : "\"OFF\"");
+}
+
+static void put_thermo(struct text *t, const struct ha_dev *d)
+{
+	const char *mode = !d->setting[0] ? "null" :
+			   !strcmp(d->setting, "off") ? "\"off\"" : "\"heat\"";
+
+	put(t, "{\"mode\":%s", mode);
+	put_val(t, d, "target", HA_TARGET, 1);
+	put_val(t, d, "temperature", HA_TEMP, 1);
+	put_val(t, d, "wanted", HA_WANTED, 1);
+	put(t, ",\"order\":");
+	put_str(t, d->order[0] ? d->order : "none");
+	put(t, ",\"setting\":");
+	if (d->setting[0])
+		put_str(t, d->setting);
+	else
+		put(t, "null");
+	put_val(t, d, "battery", HA_BATTERY, 0);
+	put_onoff(t, d, "battery_low", HA_LOW);
+	put_onoff(t, d, "key_lock", HA_LOCK);
+}
+
 static void send_state(struct ha *h, struct ha_dev *d)
 {
 	static struct text t;
@@ -295,11 +386,12 @@ static void send_state(struct ha *h, struct ha_dev *d)
 
 	t.len = 0;
 	t.over = 0;
-	put(&t, "{\"%s\":", d->plug ? "switch" : "open");
-	if (d->known & BIT(main))
-		put(&t, "\"%s\"", d->val[main] ? "ON" : "OFF");
+	if (d->thermostat)
+		put_thermo(&t, d);
 	else
-		put(&t, "null");
+		put(&t, "{\"%s\":%s", d->plug ? "switch" : "open",
+		    !(d->known & BIT(main)) ? "null" :
+		    d->val[main] ? "\"ON\"" : "\"OFF\"");
 	if (d->plug) {
 		put_val(&t, d, "power", HA_POWER, 2);
 		put_val(&t, d, "current", HA_CURRENT, 4);
@@ -307,7 +399,7 @@ static void send_state(struct ha *h, struct ha_dev *d)
 		put_val(&t, d, "power_factor", HA_FACTOR, 3);
 		put_val(&t, d, "energy", HA_ENERGY, 3);
 		put_val(&t, d, "temperature", HA_TEMP, 1);
-	} else {
+	} else if (d->contact) {
 		put_val(&t, d, "battery", HA_BATTERY, 0);
 	}
 	put(&t, ",\"last_report\":");
@@ -322,11 +414,19 @@ static void send_state(struct ha *h, struct ha_dev *d)
 		publish(h, topic, t.buf, 1);
 }
 
+/* Silent so long, a device is gone: a thermostat may miss two reports. */
+static uint64_t silent_ms(const struct ha_dev *d)
+{
+	return d->plug ? HA_PLUG_SILENT_MS :
+	       60000u * (3u * (uint64_t)(d->sleep ? d->sleep : HA_SLEEP_MIN) +
+			 5u);
+}
+
 static void send_availability(struct ha *h, struct ha_dev *d, uint64_t now)
 {
 	/* a contact says nothing while nothing changes: no way to tell */
 	const int online = d->contact ||
-		(d->heard && now - d->seen < HA_PLUG_SILENT_MS);
+		(d->heard && now - d->seen < silent_ms(d));
 	char topic[HA_TOPIC_MAX];
 
 	if (!h->mqtt || online == d->online)
@@ -342,7 +442,7 @@ static void send_availability(struct ha *h, struct ha_dev *d, uint64_t now)
 /* All of device d that the broker does not have yet, and its state. */
 static void send_dev(struct ha *h, struct ha_dev *d, uint64_t now)
 {
-	if (!h->mqtt || !h->ready || !d->present || (!d->plug && !d->contact))
+	if (!h->mqtt || !h->ready || !d->present || (!d->plug && !d->contact && !d->thermostat))
 		return;
 	if (!d->announced) {
 		send_discovery(h, d);
@@ -390,8 +490,12 @@ static void pump(struct ha *h)
 		d->sent = d->want;
 		d->sent_until = d->want_until;
 		d->want = -1;
-		snprintf(line, sizeof(line), "ule-switch id=%s state=%s",
-			 d->id, d->sent ? "on" : "off");
+		if (d->thermostat)
+			snprintf(line, sizeof(line), "ule-target id=%s temp=%d",
+				 d->id, d->sent);
+		else
+			snprintf(line, sizeof(line), "ule-switch id=%s state=%s",
+				 d->id, d->sent ? "on" : "off");
 		h->ops.ctl(h->ops.ctx, line);
 	}
 }
@@ -405,7 +509,8 @@ static void answered(struct ha *h, const char *why)
 		return;
 	d = &h->dev[h->asked];
 	h->asked = -1;
-	if (!why || !strcmp(why, "waiting"))
+	/* dect-stubd keeps a target, and takes a newer one at any time */
+	if (!d->thermostat && (!why || !strcmp(why, "waiting")))
 		d->busy_until = h->now + HA_BUSY_MS;
 	if (why && !strcmp(why, "waiting")) {
 		/* its last job is still open; a newer command wins */
@@ -414,10 +519,52 @@ static void answered(struct ha *h, const char *why)
 			d->want_until = d->sent_until;
 		}
 	} else if (why) {
-		say(h, "device %s not switched: %s", d->id, why);
+		say(h, "device %s not %s: %s", d->id,
+		    d->thermostat ? "set" : "switched", why);
 		send_state(h, d);
 	}
 	d->sent = -1;
+	pump(h);
+}
+
+/* "19.5" in 0.1 degrees C, -1 if it is no target the device may have. */
+static int target_of(const char *p, size_t len)
+{
+	size_t i = 0;
+	int v = 0;
+
+	while (i < len && i < 2u && p[i] >= '0' && p[i] <= '9')
+		v = 10 * v + p[i++] - '0';
+	if (!i)
+		return -1;
+	v *= 10;
+	if (i < len) {
+		if (p[i++] != '.' || i == len || p[i] < '0' || p[i] > '9')
+			return -1;
+		v += p[i++] - '0';
+		while (i < len && p[i] == '0')
+			i++;
+	}
+	return i == len && v >= HA_TARGET_MIN && v <= HA_TARGET_MAX &&
+	       v % HA_TARGET_STEP == 0 ? v : -1;
+}
+
+/* A target for a thermostat, from the broker. */
+static void set_target(struct ha *h, struct ha_dev *d, const char *payload,
+		       size_t len, int retained, uint64_t now)
+{
+	const int v = target_of(payload, len);
+
+	if (retained || v < 0 || d->read_only || !h->ready) {
+		say(h, "a target for device %s ignored: %s", d->id,
+		    retained ? "it is a retained one" : v < 0 ?
+		    "not 8 to 28 in steps of 0.5" : !h->ready ?
+		    "the base is not ready" : "not to be set");
+		return;
+	}
+	say(h, "device %s: target %d.%d C", d->id, v / 10, v % 10);
+	d->want = v;
+	d->want_until = now + HA_CMD_MS;
 	pump(h);
 }
 
@@ -441,6 +588,10 @@ void ha_message(struct ha *h, const char *topic, const char *payload,
 		dev_topic(h, d, "set", want);
 		if (strcmp(topic, want))
 			continue;
+		if (d->thermostat) {
+			set_target(h, d, payload, len, retained, now);
+			return;
+		}
 		on = len == 2u && !memcmp(payload, "ON", 2) ? 1 :
 		     len == 3u && !memcmp(payload, "OFF", 3) ? 0 : -1;
 		if (retained || on < 0 || !d->plug || d->read_only ||
@@ -481,7 +632,7 @@ static void take(struct ha_dev *d, const struct dect_ctl_msg *m,
 static void ule_line(struct ha *h, const struct dect_ctl_msg *m, uint64_t now)
 {
 	struct ha_dev *d = ha_dev(h, dect_ctl_get(m, "id"));
-	const char *kind = dect_ctl_get(m, "kind"), *sw;
+	const char *kind = dect_ctl_get(m, "kind"), *sw, *s;
 	unsigned seen;
 
 	if (!d)
@@ -489,6 +640,7 @@ static void ule_line(struct ha *h, const struct dect_ctl_msg *m, uint64_t now)
 	d->present = 1;
 	d->plug = kind && !strcmp(kind, "plug");
 	d->contact = kind && !strcmp(kind, "contact");
+	d->thermostat = kind && !strcmp(kind, "thermostat");
 	d->heard = !dect_ctl_get_uint(m, "seen", 0, 0xFFFFFFFFu, &seen);
 	if (d->heard)
 		d->seen = now - 1000u * (uint64_t)seen;
@@ -500,6 +652,22 @@ static void ule_line(struct ha *h, const struct dect_ctl_msg *m, uint64_t now)
 	take(d, m, "temp", HA_TEMP);
 	take(d, m, "battery", HA_BATTERY);
 	take(d, m, "open", HA_OPEN);
+	take(d, m, "target", HA_TARGET);
+	take(d, m, "wanted", HA_WANTED);
+	take(d, m, "low", HA_LOW);
+	take(d, m, "lock", HA_LOCK);
+	s = dect_ctl_get(m, "target");
+	snprintf(d->setting, sizeof(d->setting), "%s", !s ? "" :
+		 !strcmp(s, "off") ? "off" : !strcmp(s, "on") ? "always on" :
+		 "temperature");
+	/* only what the description names */
+	s = dect_ctl_get(m, "order");
+	snprintf(d->order, sizeof(d->order), "%s", s &&
+		 (!strcmp(s, "waiting") || !strcmp(s, "delivered") ||
+		  !strcmp(s, "taken") || !strcmp(s, "failed") ||
+		  !strcmp(s, "expired") || !strcmp(s, "replaced")) ? s : "");
+	if (dect_ctl_get_uint(m, "sleep", 1, 1440, &d->sleep))
+		d->sleep = 0;
 	/* 0 V: just plugged in, it has not measured yet [CR 7590AX/A-0028] */
 	if (!(d->known & BIT(HA_VOLTAGE)) || !d->val[HA_VOLTAGE])
 		d->known &= ~(BIT(HA_POWER) | BIT(HA_CURRENT) |
@@ -563,7 +731,8 @@ void ha_ctl_line(struct ha *h, const char *line, size_t len, uint64_t now)
 		if (!d || !result)
 			return;
 		/* retry: dect-stubd sends it again, unless a newer one comes */
-		if (strcmp(result, "confirmed") && strcmp(result, "retry")) {
+		if (strcmp(result, "confirmed") && strcmp(result, "retry") &&
+		    strcmp(result, "delivered")) {
 			say(h, "device %s: a job %s", d->id, result);
 			send_dev(h, d, now);
 		}
@@ -579,11 +748,13 @@ void ha_ctl_line(struct ha *h, const char *line, size_t len, uint64_t now)
 		say(h, "dect-stubd is there");
 		send_all(h, now);
 	} else if (!strcmp(m.verb, "ok") && verb &&
-		   !strcmp(verb, "ule-switch")) {
+		   (!strcmp(verb, "ule-switch") ||
+		    !strcmp(verb, "ule-target"))) {
 		answered(h, NULL);
 	} else if (!strcmp(m.verb, "error")) {
 		result = dect_ctl_get(&m, "reason");
-		if (verb && !strcmp(verb, "ule-switch"))
+		if (verb && (!strcmp(verb, "ule-switch") ||
+			     !strcmp(verb, "ule-target")))
 			answered(h, result ? result : "?");
 		else
 			say(h, "dect-stubd refuses %s: %s", verb ? verb : "us",
@@ -642,7 +813,7 @@ void ha_tick(struct ha *h, uint64_t now)
 			    d->id);
 			send_dev(h, d, now);
 		}
-		if (h->ready && d->present && d->plug)
+		if (h->ready && d->present && (d->plug || d->thermostat))
 			send_availability(h, d, now);
 	}
 	pump(h);

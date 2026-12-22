@@ -19,6 +19,7 @@ BASE = 'ab12cd34'
 TOP = 'opendectcell/%s/' % BASE
 SET = TOP + '0012/set'
 PLUG = 'ule device=2 id=0012 kind=plug seen=0 switch=%s power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230'
+THERMO = 'ule device=3 id=0010 kind=thermostat seen=0 temp=225 target=%s battery=70 low=0 lock=0 sleep=15'
 CONTACT = 'ule device=1 id=0011 kind=contact seen=3 open=%d battery=100'
 failed = 0
 checks = 0
@@ -298,6 +299,28 @@ def main():
         stubd.say('ule-job id=0012 job=1 result=confirmed')
         check(c.wait(TOP + '0012/state', lambda p: json.loads(p)['switch'] == 'ON'), 'the new state')
 
+        # a radiator controller: its target is not the new one until it says so
+        tset = TOP + '0010/set'
+        stubd.say(THERMO % '180')
+        m = c.wait('homeassistant/device/odc_%s_0010/config' % BASE)
+        cl = json.loads(m[1])['components']['climate'] if m else {}
+        check(cl.get('temperature_command_topic') == tset and cl.get('min_temp') == 8 and cl.get('max_temp') == 28,
+              'the radiator controller is described: %r' % (cl,))
+        check('mode_command_topic' not in cl, 'its mode cannot be set')
+        c.publish(tset, '29.0')
+        c.publish(tset, '19.0')
+        check(stubd.line() == 'ule-target id=0010 temp=190', 'the target reaches dect-stubd, the bad one does not')
+        stubd.say('ok verb=ule-target queued=1')
+        stubd.say(THERMO % '180' + ' order=waiting wanted=190')
+        m = c.wait(TOP + '0010/state', lambda p: json.loads(p)['order'] == 'waiting')
+        st = json.loads(m[1]) if m else {}
+        check(st.get('target') == 18.0 and st.get('wanted') == 19.0 and st.get('mode') == 'heat', 'it waits: %r' % st)
+        stubd.say(THERMO % '190' + ' order=taken')
+        check(c.wait(TOP + '0010/state', lambda p: json.loads(p)['target'] == 19.0 and json.loads(p)['wanted'] is None),
+              'it has the target')
+        stubd.say(THERMO % 'off')
+        check(c.wait(TOP + '0010/state', lambda p: json.loads(p)['mode'] == 'off'), 'it is off')
+
         # Home Assistant restarts: described again, within 5 s
         c.drain()
         c.publish('homeassistant/status', 'online')
@@ -321,11 +344,13 @@ def main():
         b = start_broker()
         c = ha()
         c.publish(SET, 'OFF', True)
+        c.publish(tset, '20.0', True)
         check(c.wait(TOP + 'status', lambda p: p == 'online', 15), 'back after the broker')
         check(TOP + '0011/state' in c.last and 'homeassistant/device/odc_%s_0011/config' % BASE in c.last,
               'all said again')
-        check(stubd.line(1.5) is None, 'the retained command is not carried out')
+        check(stubd.line(1.5) is None, 'the retained commands are not carried out')
         c.publish(SET, '', True)
+        c.publish(tset, '', True)
 
         # dect-stubd restarts: offline, then back without what it does not know
         stubd.close()

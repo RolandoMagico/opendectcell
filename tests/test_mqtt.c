@@ -313,6 +313,110 @@ static void test_switch(void)
 	CHECK(strstr(out[0], "\"platform\":\"switch\"") == NULL);
 }
 
+#define TSET	"opendectcell/ab12/0010/set"
+#define THERMO	"ule device=1 id=0010 kind=thermostat seen=0 temp=225 " \
+		"target=180 battery=70 low=0 lock=1 sleep=15"
+#define TSTATE	"R opendectcell/ab12/0010/state "
+
+static void test_thermo(void)
+{
+	static const char *const bad[] = { "7.5", "28.5", "20.3", "20.25", "", "20.",
+		".5", "off", "heat", "OFF", "ON", "020.0", "-20", "2e1", "20 " };
+	unsigned i;
+
+	start();
+	ha_mqtt_up(&h, T0);
+	ctl(THERMO, T0);
+	n_out = at = 0;
+	ctl("ok verb=ule-watch devices=1", T0);
+	EXPECT("- homeassistant/device/odc_ab12_0010/config *");
+	CHECK(strstr(out[0], "\"platform\":\"climate\"") != NULL);
+	CHECK(strstr(out[0], "\"min_temp\":8,\"max_temp\":28,\"temp_step\":0.5") != NULL);
+	CHECK(strstr(out[0], "\"temperature_command_topic\":\"" TSET "\"") != NULL);
+	/* the mode is shown only, and nothing is taken for granted */
+	CHECK(strstr(out[0], "mode_command_topic") == NULL);
+	CHECK(strstr(out[0], "optimistic") == NULL);
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"target\":18.0,\"temperature\":22.5,"
+	       "\"wanted\":null,\"order\":\"none\",\"setting\":\"temperature\","
+	       "\"battery\":70,\"battery_low\":\"OFF\",\"key_lock\":\"ON\","
+	       "\"last_report\":\"2026-06-22T10:00:00+00:00\"}");
+	EXPECT("R opendectcell/ab12/0010/availability online");
+	EXPECT("R opendectcell/ab12/status online");
+	EXPECT_END();
+
+	msg(TSET, "19.0", 1, T0);		/* retained */
+	for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
+		msg(TSET, bad[i], 0, T0);
+	EXPECT_END();
+
+	/* the target stays the device's until it has taken the new one */
+	msg(TSET, "19.0", 0, T0);
+	EXPECT("ctl ule-target id=0010 temp=190");
+	msg(TSET, "20", 0, T0);
+	msg(TSET, "21.50", 0, T0);
+	EXPECT_END();
+	ctl("ok verb=ule-target queued=1", T0);
+	/* no wait for the first: dect-stubd puts the newer one in its place */
+	EXPECT("ctl ule-target id=0010 temp=215");
+	ctl("ok verb=ule-target queued=1", T0);
+	EXPECT_END();
+	ctl(THERMO " order=waiting wanted=215", T0 + 1000u);
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"target\":18.0,\"temperature\":22.5,"
+	       "\"wanted\":21.5,\"order\":\"waiting\",*");
+	EXPECT_END();
+	/* minutes later still no failure, nothing sent again */
+	ha_tick(&h, T0 + 900000u);
+	EXPECT_END();
+	ctl("ule-job id=0010 job=5 result=delivered", T0 + 960000u);
+	EXPECT_END();
+	ctl("ule device=1 id=0010 kind=thermostat seen=0 temp=220 target=215 "
+	    "battery=70 low=1 lock=0 sleep=15 order=taken", T0 + 961000u);
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"target\":21.5,\"temperature\":22.0,"
+	       "\"wanted\":null,\"order\":\"taken\",\"setting\":\"temperature\","
+	       "\"battery\":70,\"battery_low\":\"ON\",\"key_lock\":\"OFF\",*");
+	EXPECT_END();
+
+	/* off, always on, and a word we do not know */
+	ctl("ule device=1 id=0010 kind=thermostat seen=0 target=off sleep=15 "
+	    "order=else", T0 + 962000u);
+	EXPECT(TSTATE "{\"mode\":\"off\",\"target\":null,\"temperature\":null,"
+	       "\"wanted\":null,\"order\":\"none\",\"setting\":\"off\",*");
+	ctl("ule device=1 id=0010 kind=thermostat seen=0 target=on sleep=15",
+	    T0 + 963000u);
+	EXPECT(TSTATE "{\"mode\":\"heat\",\"target\":null,\"temperature\":null,"
+	       "\"wanted\":null,\"order\":\"none\",\"setting\":\"always on\",*");
+	EXPECT_END();
+
+	/* gone after three times its sleep time and 5 minutes */
+	ha_tick(&h, T0 + 963000u + 2999999u);
+	EXPECT_END();
+	ha_tick(&h, T0 + 963000u + 3000000u);
+	EXPECT("R opendectcell/ab12/0010/availability offline");
+	EXPECT_END();
+	ctl("ule device=1 id=0010 kind=thermostat seen=0 sleep=30",
+	    T0 + 5000000u);
+	EXPECT(TSTATE "{\"mode\":null,\"target\":null,*");
+	EXPECT("R opendectcell/ab12/0010/availability online");
+	ha_tick(&h, T0 + 5000000u + 5699999u);
+	EXPECT_END();
+
+	/* refused: said once, the state again */
+	msg(TSET, "8", 0, T0 + 10700000u);
+	EXPECT("ctl ule-target id=0010 temp=80");
+	ctl("error verb=ule-target reason=no-clock", T0 + 10700000u);
+	EXPECT(TSTATE "*");
+	ha_tick(&h, T0 + 10700000u);
+	EXPECT("R opendectcell/ab12/0010/availability offline");
+	EXPECT_END();
+
+	/* only shown */
+	ha_dev(&h, "0010")->read_only = 1;
+	msg(TSET, "20", 0, T0 + 10800000u);
+	EXPECT_END();
+	ha_mqtt_up(&h, T0 + 10800000u);
+	CHECK(strstr(out[0], "command_topic") == NULL);
+}
+
 static int load(struct mqtt_conf *c, const char *text, char *err, size_t cap)
 {
 	static const char path[] = BUILD_DIR "/test_mqtt.conf";
@@ -382,8 +486,8 @@ static void test_size(void)
 		CHECK(ha_dev(&h, id) != NULL);
 		for (k = 0; k + 1u < HA_NAME_MAX; k++)
 			ha_dev(&h, id)->name[k] = '"';
-		snprintf(line, sizeof(line), "ule device=1 id=%s kind=plug",
-			 id);
+		snprintf(line, sizeof(line), "ule device=1 id=%s kind=%s",
+			 id, i == 1u ? "thermostat" : "plug");
 		ctl(line, T0);
 	}
 	CHECK(ha_dev(&h, "0fff") == NULL);
@@ -401,6 +505,7 @@ int main(void)
 {
 	test_values();
 	test_switch();
+	test_thermo();
 	test_conf();
 	test_size();
 	return CHECK_DONE();

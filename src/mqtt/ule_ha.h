@@ -18,6 +18,10 @@
 #define HA_CMD_MS	20000u		/* older, a command is dropped */
 #define HA_BUSY_MS	25000u		/* longer than any job at dect-stubd */
 #define HA_PLUG_SILENT_MS 300000u	/* a plug reports every 2 minutes */
+#define HA_SLEEP_MIN	15u		/* of a thermostat that says none */
+#define HA_TARGET_MIN	80		/* 0.1 degrees C */
+#define HA_TARGET_MAX	280
+#define HA_TARGET_STEP	5
 #define HA_BIRTH_TOPIC	"homeassistant/status"
 
 /* Of an energy report, in the order of the topics' JSON. */
@@ -31,6 +35,10 @@ enum ha_value {
 	HA_BATTERY,		/* % */
 	HA_OPEN,		/* 0, 1 */
 	HA_SWITCH,		/* 0, 1 */
+	HA_TARGET,		/* 0.1 degrees C */
+	HA_WANTED,		/* 0.1 degrees C: a target that waits */
+	HA_LOW,			/* 0, 1 */
+	HA_LOCK,		/* 0, 1 */
 	HA_VALUES
 };
 
@@ -39,10 +47,13 @@ struct ha_dev {
 	/* settings */
 	char     name[HA_NAME_MAX];
 	char     dev_class[24];	/* of a contact: door, window, ... */
-	int      read_only;	/* a plug that is not to be switched */
+	int      read_only;	/* not to be switched or set */
 	/* what dect-stubd says */
 	int      present;
-	int      plug, contact;
+	int      plug, contact, thermostat;
+	char     setting[12];	/* temperature, off, always on; "" not known */
+	char     order[12];	/* what became of the last target */
+	unsigned sleep;		/* minutes between two reports, 0 not said */
 	int      heard;
 	uint64_t seen;		/* our clock, ms */
 	unsigned known;		/* bit per ha_value */
@@ -51,7 +62,7 @@ struct ha_dev {
 	int      announced;
 	int      online;	/* -1: not said yet */
 	/* a command: wanted, on its way to dect-stubd, a job at the chip */
-	int      want;		/* 1, 0, -1 none */
+	int      want;		/* 1, 0, or a target; -1 none */
 	uint64_t want_until;
 	int      sent;
 	uint64_t sent_until;
