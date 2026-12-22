@@ -2231,3 +2231,11 @@ msgstr ""
 #: htdocs/luci-static/resources/view/opendectcell/settings.js:1187
 msgid "Firmware"
 msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:146
+msgid "Smart home devices"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:163
+msgid "Names, registration and Home Assistant: Network > DECT, Smart home."
+msgstr ""

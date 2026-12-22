@@ -6,6 +6,7 @@
 'require ui';
 'require uci';
 'require rpc';
+'require opendectcell.ule as ule';
 
 /*
  * Status > DECT, the DECT Monitor: what the base is doing, for someone who
@@ -100,7 +101,7 @@ function loadSettings() {
 	uciAt = Date.now();
 	return Promise.resolve(uci.unload('opendectcell')).then(function() {
 		return uci.load('opendectcell');
-	}).catch(function() {});
+	}).catch(function() {}).then(ule.loadNames);
 }
 
 /*
@@ -543,7 +544,7 @@ function renderVoip(st, voip, inst) {
 }
 
 function renderDect(st, inst) {
-	return E('div', {}, [ serviceRows(inst, st, null, false), renderState(st) ]);
+	return E('div', {}, [ serviceRows(inst, st, null, false), renderState(st), ule.renderStatus(st, ago) ]);
 }
 
 /*
@@ -712,7 +713,7 @@ return view.extend({
 		return Promise.all([
 			readState(), readJson(VOIP), readServices(), readLog(),
 			uci.load('opendectcell'), readModelNames(), readJson(CELL),
-			readJson(LINK)
+			readJson(LINK), ule.loadNames()
 		]);
 	},
 

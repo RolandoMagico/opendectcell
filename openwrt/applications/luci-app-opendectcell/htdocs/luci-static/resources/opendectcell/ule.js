@@ -18,6 +18,8 @@
  * The broker's password is written, never read: it has a file of its own that
  * the ACL lets this page write and stat only.
  *
+ * Status > DECT (monitor.js) lists the devices with renderStatus().
+ *
  * What comes from a device, the broker or the configuration goes to E() in an
  * array: as text. A plain string would be taken for markup.
  */
@@ -124,6 +126,44 @@ function stage() {
 }
 
 return baseclass.extend({
+	/* The devices' names, for Status > DECT; read again with its settings. */
+	loadNames: function() {
+		return Promise.resolve(uci.unload(CONF)).then(function() {
+			return uci.load(CONF);
+		}).catch(function() {});
+	},
+
+	/*
+	 * Status > DECT: the devices, nothing to press. '' where the ULE service
+	 * does not run: other boxes see no change.
+	 */
+	renderStatus: function(st, ago) {
+		var list = st && st.radio === 'up' && st.ule ? st.ule.devices || [] : null;
+
+		if (!list)
+			return '';
+		return E('div', { 'class': 'cbi-section' }, [
+			E('h3', {}, _('Smart home devices')),
+			list.length ? E('table', { 'class': 'table' }, [
+				E('tr', { 'class': 'tr table-titles' }, [
+					E('th', { 'class': 'th' }, _('Device')),
+					E('th', { 'class': 'th' }, _('State')),
+					E('th', { 'class': 'th' }, _('Readings')),
+					E('th', { 'class': 'th' }, _('Last report'))
+				])
+			].concat(list.map(function(d) {
+				return E('tr', { 'class': 'tr' }, [
+					E('td', { 'class': 'td' }, [ deviceName(d, true) ]),
+					E('td', { 'class': 'td' }, [ stateText(d) ]),
+					E('td', { 'class': 'td' }, [ readings(d) ]),
+					E('td', { 'class': 'td' }, [ ago(d.seen_ms_ago) ])
+				]);
+			}))) : E('em', {}, _('No devices yet.')),
+			E('p', { 'class': 'cbi-value-description' },
+				_('Names, registration and Home Assistant: Network > DECT, Smart home.'))
+		]);
+	},
+
 	/* null without the MQTT package */
 	load: function() {
 		return L.resolveDefault(fs.stat(MQTT_BIN), null).then(function(bin) {

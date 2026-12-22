@@ -421,6 +421,10 @@ refreshed. Nothing on this page changes a setting.
 (*idle*, *connected*, or the call's state), last contact, and for a handset
 in a call the radio figures: carrier, field strength and quality.
 
+**Smart home devices.** Only while that service runs ([section 2.7](#27-smart-home)):
+name, state, readings and last report of each socket and contact, below the
+connections. They are set up under Network > DECT, *Smart home*.
+
 **Connection.** For each handset with a connection, a section of its own:
 
 | Row | Meaning |
