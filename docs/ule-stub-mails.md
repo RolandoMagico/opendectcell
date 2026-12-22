@@ -568,9 +568,21 @@ not `0`, and the device's clock is more than 120 s off.
 
 **A socket went off by itself** [CR 7590AX/A-0030 §2]: "on" at about 0.28 W, after
 some 4.7 W earlier that day, then a report "off" with no switch job from us in the
-log. *Assumed*: a rule stored in the device (`0x60`, standby-off) or its button. The
-rows from `0x81` on can be asked by hand to find out ([ule-layer.md](ule-layer.md),
-`ule-query what=…`); what the answers mean is open.
+log. Asked for what it has stored (`ule-query what=…`, [ule-layer.md](ule-layer.md)),
+it answered [CR 7590AX/A-0030 §3], D0 `00`:
+
+| Type | Answer | Reading, *assumed* |
+|---|---|---|
+| `0x50` | `00 02` | open |
+| `0x52` | `00 00 00 00 00` | no lock |
+| `0x60` | `00 00 00 00 14 00 05 00 00 00 C8 00 00 07 08 00 00 00 0F`, rest 0 | off after 30 min below 2 W: D7-D10 power in 0.01 W, D11-D14 time in s |
+| `0x61` | `00 00 00 00 01 00 03 00 00 00 00 00 00 00 00 00 00 00 0F`, rest 0 | no countdown, times 0 |
+| `0x81` | `00 00 00 00` | no schedules |
+
+**So the socket's own standby rule explains it**: the load had been below 0.3 W for at
+least 25 min. The rule survived the enrolment at our base; where it came from is not
+known. Open: D4, D5-D6, D15-D18, which field switches the rule on, and how it is
+deleted. Nothing here sets or deletes it.
 
 So it sets nothing about the switching, it only asks. (With metering it also
 looks at the statistics and the firmware version; not analysed. The Control

@@ -244,6 +244,9 @@ contact over nights, the plug's energy value.
 - Address, port, user and password have no default. While one is missing,
   `dect-mqtt` does not start and the log says which. A broker without a password
   works: then user and password both stay empty.
+- A socket can switch itself off by a rule stored in it, for example after 30 min of
+  low power [CR 7590AX/A-0030 §3]. Home Assistant then shows "off" with no command
+  from it. That is no fault here; `ule-query what=standby` shows the rule.
 - Whoever may write to the broker may switch the plug. This cannot be solved here.
 - [privacy-and-data.md](privacy-and-data.md) gets the new files and says that
   window and power data leave the box.
