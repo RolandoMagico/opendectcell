@@ -142,6 +142,7 @@ int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r)
 			t->target = d[2];
 			t->known |= ULE_FRITZ_HAS_TARGET;
 		}
+		t->changed = r->len >= 12u ? be32(d + 8) : 0;
 		return 1;
 	}
 	if (r->type == ULE_FRITZ_RSTATE && r->len >= 5u) {
@@ -159,13 +160,27 @@ int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r)
 	return 0;
 }
 
-void ule_fritz_target_set(uint8_t d[ULE_FRITZ_RTEMP_LEN], uint8_t target)
+uint32_t ule_fritz_local_s(const struct dect_time *now)
+{
+	const int32_t min = minutes(now->year, now->month, now->day,
+				    now->hour, now->minute);
+
+	/* from 1970 to 2000: 946684800 s */
+	return min < 0 ? 0 : 946684800u + 60u * (uint32_t)min + now->second;
+}
+
+void ule_fritz_target_set(uint8_t d[ULE_FRITZ_RTEMP_LEN], uint8_t target,
+			  uint32_t at)
 {
 	memset(d, 0, ULE_FRITZ_RTEMP_LEN);
 	d[0] = ULE_FRITZ_SET;
 	d[2] = target;
 	d[3] = d[4] = ULE_FRITZ_T_KEEP;
 	d[5] = d[6] = d[7] = 0x80u;	/* leave as they are */
+	d[8] = (uint8_t)(at >> 24);
+	d[9] = (uint8_t)(at >> 16);
+	d[10] = (uint8_t)(at >> 8);
+	d[11] = (uint8_t)at;
 }
 
 void ule_fritz_version_set(uint8_t d[ULE_FRITZ_VERSION_LEN])

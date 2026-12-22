@@ -106,13 +106,21 @@ struct ule_fritz_thermo {
 	uint8_t  low;		/* battery */
 	uint8_t  confirm;	/* it wants an answer to its state */
 	uint8_t  battery;	/* percent (assumed: not a voltage) */
+	uint32_t changed;	/* when the target was, as ule_fritz_local_s(); 0 not said */
 };
 
 /* 1 if r is a radiator controller's record, taken into t; else 0. */
 int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r);
 
-/* Data that set the target, or with ULE_FRITZ_T_KEEP nothing. */
-void ule_fritz_target_set(uint8_t d[ULE_FRITZ_RTEMP_LEN], uint8_t target);
+/* Local time as the device counts it: seconds since 1970. 0: no valid date. */
+uint32_t ule_fritz_local_s(const struct dect_time *now);
+
+/*
+ * Data that set the target, wanted at that time (ule_fritz_local_s()): without
+ * it the device does not take it. With ULE_FRITZ_T_KEEP and 0: no change.
+ */
+void ule_fritz_target_set(uint8_t d[ULE_FRITZ_RTEMP_LEN], uint8_t target,
+			  uint32_t at);
 
 /* The base's interface version, as the stock base says it. */
 void ule_fritz_version_set(uint8_t d[ULE_FRITZ_VERSION_LEN]);

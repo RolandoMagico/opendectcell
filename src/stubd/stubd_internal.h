@@ -598,6 +598,10 @@ struct stubd {
 			int      redo;		/* drop it in the chip first */
 			uint8_t  target;	/* wanted, 0.5 degrees C */
 			uint8_t  sent;		/* the last one sent, 0 none */
+			uint32_t at;		/* when it was wanted, local s */
+			unsigned job;		/* delivered, not yet reported; 0 none */
+			uint64_t since;		/* delivered then */
+			uint64_t end;		/* no longer waited for */
 		} q;
 	} ule_tx[ULE_DEV_MAX];
 	/* what they reported last, per ule_tab.dev; in RAM only */

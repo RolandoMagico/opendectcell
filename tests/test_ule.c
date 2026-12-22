@@ -212,6 +212,7 @@ static void test_thermo(void)
 	struct ule_rec r = { 12, ULE_FRITZ_RTEMP, 0, d };
 	struct ule_rec q = { 10, ULE_FRITZ_RSTATE, 0, st };
 	uint8_t v[ULE_FRITZ_VERSION_LEN];
+	struct dect_time now;
 
 	memset(&t, 0, sizeof(t));
 	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
@@ -253,8 +254,29 @@ static void test_thermo(void)
 	r.len = 4;
 	CHECK_EQ(ule_fritz_thermo(&t, &r), 0);
 
-	ule_fritz_target_set(d, 43);
-	CHECK(!memcmp(d, "\x02\x00\x2b\xff\xff\x80\x80\x80\0\0\0\0", 12));
+	/* what the device itself wrote for this minute and second
+	 * [CR 7590AX/A-0034 §7] */
+	memset(&now, 0, sizeof(now));
+	now.year = 26;
+	now.month = 12;
+	now.day = 22;
+	now.hour = 14;
+	now.minute = 52;
+	now.second = 26;
+	CHECK_EQ(ule_fritz_local_s(&now), 0x6B2A8EAAu);
+	ule_fritz_target_set(d, 43, 0x6B2A8EAAu);
+	CHECK(!memcmp(d, "\x02\x00\x2b\xff\xff\x80\x80\x80\x6b\x2a\x8e\xaa", 12));
+	r.type = ULE_FRITZ_RTEMP;
+	r.len = 12;
+	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
+	CHECK_EQ(t.changed, 0x6B2A8EAAu);
+	r.len = 11;
+	CHECK_EQ(ule_fritz_thermo(&t, &r), 1);
+	CHECK_EQ(t.changed, 0u);
+	now.month = 0;
+	CHECK_EQ(ule_fritz_local_s(&now), 0u);
+	ule_fritz_target_set(d, ULE_FRITZ_T_KEEP, 0);
+	CHECK(!memcmp(d, "\x02\x00\xff\xff\xff\x80\x80\x80\0\0\0\0", 12));
 	ule_fritz_version_set(v);
 	CHECK(!memcmp(v, "\x01\x01\x0c\x00\xff\xff\xff\0\0\0\0\0\0\0\0", 15));
 }

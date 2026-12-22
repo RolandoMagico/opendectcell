@@ -661,18 +661,26 @@ static unsigned ule_slow_bit(unsigned bits)
 	return k;
 }
 
-/* Let these wait for device i, which sleeps: twice its sleep time and 1 min. */
-static void ule_slow_add(struct stubd *s, unsigned i, unsigned bits,
-			 uint64_t now)
+/* How long we wait for device i, which sleeps: twice its sleep time and 1 min. */
+static unsigned ule_slow_min(const struct stubd *s, unsigned i)
 {
-	struct ule_tx *t = &s->ule_tx[i];
-	unsigned min = s->ule_state[i].sleep_min, k;
+	unsigned min = s->ule_state[i].sleep_min;
 
 	if (!min)
 		min = ULE_SLEEP_MIN;
 	if (min > ULE_SLEEP_MIN_MAX)
 		min = ULE_SLEEP_MIN_MAX;
-	min = 2u * min + 1u;
+	return 2u * min + 1u;
+}
+
+/* Let these wait for device i. */
+static void ule_slow_add(struct stubd *s, unsigned i, unsigned bits,
+			 uint64_t now)
+{
+	struct ule_tx *t = &s->ule_tx[i];
+	const unsigned min = ule_slow_min(s, i);
+	unsigned k;
+
 	for (k = 0; k < ULE_SLOW_BITS; k++) {
 		if (!(bits >> k & 1u))
 			continue;
@@ -704,6 +712,16 @@ static void ule_slow_end(struct stubd *s, unsigned i, unsigned bit,
 	/* what it did not get at the start it gets when it is back */
 	if ((bit & (ULE_SLOW_HELLO | ULE_SLOW_ASK)) && !strcmp(result, "expired"))
 		s->ule_state[i].start_due = 1;
+}
+
+/* The target that was delivered: the device has it, or not. */
+static void ule_target_end(struct stubd *s, unsigned i, const char *result)
+{
+	const unsigned job = s->ule_tx[i].q.job;
+
+	s->ule_tx[i].q.job = 0;
+	if (job)
+		ctl_ule_job(s, i, job, result);
 }
 
 /* The records of one of them; 0: there is nothing to send. */
@@ -748,7 +766,9 @@ static size_t ule_slow_put(struct stubd *s, unsigned i, unsigned bit,
 		break;
 	default:
 		ule_fritz_target_set(d, bit == ULE_SLOW_TARGET ?
-				     s->ule_tx[i].q.target : ULE_FRITZ_T_KEEP);
+				     s->ule_tx[i].q.target : ULE_FRITZ_T_KEEP,
+				     bit == ULE_SLOW_TARGET ?
+				     s->ule_tx[i].q.at : 0);
 		bad = ule_rec_put(out, ULE_PAYLOAD_TX_MAX, &len,
 				  ULE_FRITZ_RTEMP, 0, d, ULE_FRITZ_RTEMP_LEN);
 		break;
@@ -770,13 +790,24 @@ static const char *ule_slow_conf(struct stubd *s, unsigned i, int ok,
 	struct ule_tx *t = &s->ule_tx[i];
 
 	if (ok) {
-		/* the old target arrived while a newer one waits already */
-		if (t->slow != ULE_SLOW_TARGET || t->q.sent == t->q.target)
-			t->q.pend &= ~t->slow;
+		const int old = t->q.redo;
+
 		t->q.again = 0;
 		t->q.tries = 0;
 		t->q.redo = 0;
-		return "confirmed";
+		if (t->slow != ULE_SLOW_TARGET) {
+			t->q.pend &= ~t->slow;
+			return "confirmed";
+		}
+		/* the old target arrived while a newer one waits already */
+		if (old && (t->q.pend & ULE_SLOW_TARGET))
+			return "replaced";
+		t->q.pend &= ~ULE_SLOW_TARGET;
+		/* whether the device took it, its next report says */
+		t->q.job = t->job;
+		t->q.since = now;
+		t->q.end = now + 60000u * (uint64_t)ule_slow_min(s, i);
+		return "delivered";
 	}
 	ule_slow_later(t, now);
 	t->q.redo = 1;
@@ -791,6 +822,12 @@ static int ule_slow_due(struct stubd *s, unsigned i, uint64_t now)
 	unsigned k, bit;
 	size_t n;
 
+	if (t->q.job && now >= t->q.end) {
+		printf("ule: device %u: the target was delivered, but the "
+		       "device has not reported since\n", i + 1u);
+		ule_target_end(s, i, "failed");
+		fflush(stdout);
+	}
 	if (!t->q.pend)
 		return 0;
 	for (k = 0; k < ULE_SLOW_BITS; k++)
@@ -1008,6 +1045,8 @@ const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
 {
 	static const unsigned steps[3] = {
 		ULE_SLOW_HELLO | ULE_SLOW_ASK, ULE_SLOW_STATE, ULE_SLOW_KEEP };
+	struct dect_time dt;
+	long off_s;
 	unsigned i, v;
 	uint8_t kind;
 
@@ -1029,6 +1068,11 @@ const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
 			return "no-thermostat";
 		if (dect_ctl_get_uint(m, "temp", 80, 280, &v) || v % 5u)
 			return "bad-temp";
+		/* the device goes by the time of the change */
+		if (!clock_now(s->audio.timesync, &dt, &off_s))
+			return "no-clock";
+		ule_target_end(s, i, "replaced");
+		s->ule_tx[i].q.at = ule_fritz_local_s(&dt);
 		s->ule_tx[i].q.target = (uint8_t)(v / 5u);
 		printf("ule: device %u: target %u.%u C\n", i + 1u, v / 10u,
 		       v % 10u);
@@ -1042,6 +1086,7 @@ const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
 void ule_conf_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 {
 	struct ule_conf c;
+	const char *res = NULL;
 	int i;
 
 	if (ule_conf_decode(m, &c))
@@ -1057,8 +1102,7 @@ void ule_conf_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 		 * Not one for a job we have dropped ourselves.
 		 */
 		if ((int16_t)(c.job - t->done) > 0) {
-			const char *res = c.status ? "failed" : "confirmed";
-
+			res = c.status ? "failed" : "confirmed";
 			if (c.status & ULE_CONF_DROPPED)
 				t->open = 0;
 			else if (t->open)
@@ -1082,7 +1126,8 @@ void ule_conf_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 		}
 		printf("ule: device %d, job %u %s (status 0x%02x)\n", i + 1,
 		       (unsigned)c.job, c.status ? "not delivered" :
-		       "confirmed", (unsigned)c.status);
+		       res && !strcmp(res, "delivered") ? res : "confirmed",
+		       (unsigned)c.status);
 	}
 	fflush(stdout);
 }
@@ -1108,15 +1153,21 @@ static const char *ule_celsius(char *buf, size_t cap, int known, int v)
 	return buf;
 }
 
-/* Radiator controller i has reported: was is what it said before. */
+/*
+ * Radiator controller i has reported: was is what it said before; temps: its
+ * temperatures were among it.
+ */
 static void ule_thermo_told(struct stubd *s, unsigned i,
-			    const struct ule_fritz_thermo *was)
+			    const struct ule_fritz_thermo *was, int temps,
+			    uint64_t now)
 {
 	const struct ule_fritz_thermo *th = &s->ule_state[i].th;
 	struct ule_tx *t = &s->ule_tx[i];
+	struct ule_fritz_thermo now_th = *th;
 	char room[16], target[16];
 
-	if (!s->audio.ule_quiet || memcmp(was, th, sizeof(*th))) {
+	now_th.changed = was->changed;
+	if (!s->audio.ule_quiet || memcmp(was, &now_th, sizeof(now_th))) {
 		printf("ule: device %u: %s, target %s", i + 1u,
 		       ule_celsius(room, sizeof(room),
 				   th->known & ULE_FRITZ_HAS_ROOM, th->temp),
@@ -1132,12 +1183,27 @@ static void ule_thermo_told(struct stubd *s, unsigned i,
 			       ", wants an answer (not sent)" : "");
 		printf("\n");
 	}
-	if (!(t->q.pend & ULE_SLOW_TARGET) ||
-	    !(th->known & ULE_FRITZ_HAS_TARGET))
+	if (!temps || !(th->known & ULE_FRITZ_HAS_TARGET))
 		return;
-	if (th->target == t->q.target && t->q.sent == t->q.target)
+	if (t->q.job && th->target == t->q.sent) {
+		printf("ule: device %u: has taken the target\n", i + 1u);
+		ule_target_end(s, i, "confirmed");
+	} else if (t->q.job) {
+		printf("ule: device %u: the target %s was delivered, but it "
+		       "reports another\n", i + 1u,
+		       ule_celsius(target, sizeof(target), 1, 5 * t->q.sent));
+		/* what comes at once may be from before the delivery */
+		if (now - t->q.since >= ULE_TAKEN_MS)
+			ule_target_end(s, i, "failed");
+	}
+	if (!(t->q.pend & ULE_SLOW_TARGET))
+		return;
+	if (t->waiting && t->slow == ULE_SLOW_TARGET && !t->q.redo &&
+	    th->target == t->q.target)
 		ule_slow_end(s, i, ULE_SLOW_TARGET, "confirmed");
-	else if ((was->known & ULE_FRITZ_HAS_TARGET) &&
+	else if (th->changed ? th->changed > t->q.at &&
+			       th->target != t->q.target :
+		 (was->known & ULE_FRITZ_HAS_TARGET) &&
 		 th->target != was->target && th->target != t->q.sent)
 		/* somebody turned its wheel: that is newer */
 		ule_slow_end(s, i, ULE_SLOW_TARGET, "replaced");
@@ -1159,7 +1225,7 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 	uint32_t power, secs;
 	unsigned got, recs = 0, sleep = 0;
 	size_t off = 0;
-	int on, thermo = 0;
+	int on, thermo = 0, temps = 0;
 
 	while (ule_rec_next(p, n, &off, &r)) {
 		recs++;
@@ -1172,6 +1238,7 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 		    ule_fritz_thermo(&st->th, &r)) {
 			kind = ULE_KIND_THERMO;
 			thermo = 1;
+			temps |= r.type == ULE_FRITZ_RTEMP;
 			continue;
 		}
 		on = ule_fritz_switch_state(&r);
@@ -1211,7 +1278,7 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 		}
 	}
 	if (thermo)
-		ule_thermo_told(s, i, &was);
+		ule_thermo_told(s, i, &was, temps, now);
 	/*
 	 * One that only says how long it sleeps has not had its start records
 	 * [CR 7590AX/A-0034]; a contact says more [CR 7590AX/A-0023].

@@ -42,6 +42,7 @@
 #define ULE_CMD_WAIT_MS		20000u	/* ours: then a command expires */
 #define ULE_SLEEP_MIN		15u	/* ours: sleep time of a device that says none */
 #define ULE_SLEEP_MIN_MAX	120u	/* ours: we wait for none longer */
+#define ULE_TAKEN_MS		10000u	/* ours: a report this late has the new target */
 #define ULE_TIME_OLD_MS		60000u	/* a waiting time is sent anew then */
 #define ULE_TX_FLAG_MORE	0x01u	/* 0x015C P52 bit 0: more jobs wait */
 #define ULE_DROP_MORE		0x01u	/* 0x015E P3 bit 0: more follows (assumed) */
