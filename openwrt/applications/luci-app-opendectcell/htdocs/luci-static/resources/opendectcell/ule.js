@@ -365,6 +365,28 @@ return baseclass.extend({
 			]);
 		}
 
+		/* What seldom changes, to keep the list short. Only shown. */
+		function detailsDialog(d) {
+			var rows = [
+				[ _('Economy temperature'), d.economy == null ? null : celsius(d.economy) ],
+				[ _('Comfort temperature'), d.comfort == null ? null : celsius(d.comfort) ],
+				[ _('Open window, sensitivity'), d.window ],
+				[ _('Open window, duration'), d.window_min == null ? null : _('%d min').format(d.window_min) ],
+				[ _('Firmware'), d.firmware ]
+			];
+
+			ui.showModal([ deviceName(d, mqtt) ], [
+				E('table', { 'class': 'table' }, rows.map(function(r) {
+					return E('tr', { 'class': 'tr' }, [
+						E('td', { 'class': 'td left' }, [ r[0] ]),
+						E('td', { 'class': 'td left' }, [ r[1] == null ? _('not known yet') : String(r[1]) ])
+					]);
+				})),
+				E('p', { 'class': 'cbi-value-description' }, _('As the device reported it last. It cannot be changed here.')),
+				buttons([ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')) ])
+			]);
+		}
+
 		function targetDialog(d) {
 			var now = d.wanted != null ? d.wanted : d.target, sel, t;
 
@@ -402,7 +424,8 @@ return baseclass.extend({
 			rows = devices.map(function(d) {
 				return E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td' }, [ E('strong', {}, [ deviceName(d, mqtt) ]), E('br'),
-						E('small', {}, [ '%s, %s'.format(kindName(d), d.id) ]) ]),
+						E('small', {}, [ '%s, %s'.format(kindName(d), d.id) ].concat(d.kind == 'thermostat' ? [ E('br'),
+							E('a', { 'href': '#', 'click': function(ev) { ev.preventDefault(); detailsDialog(d); } }, _('Details')) ] : [])) ]),
 					stateCell(d, true),
 					E('td', { 'class': 'td' }, [ readings(d) ]),
 					E('td', { 'class': 'td' }, [ env.ago(d.seen_ms_ago) ]),
