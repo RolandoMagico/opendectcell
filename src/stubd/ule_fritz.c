@@ -68,3 +68,45 @@ void ule_fritz_switch_set(uint8_t d[ULE_FRITZ_SWITCH_LEN], int on)
 	d[0] = on < 0 ? ULE_FRITZ_GET : ULE_FRITZ_SET;
 	d[1] = on < 0 ? 0x02u : on ? 1u : 0u;
 }
+
+static uint32_t be32(const uint8_t *p)
+{
+	return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 |
+	       (uint32_t)p[2] << 8 | p[3];
+}
+
+unsigned ule_fritz_read(struct ule_fritz_values *v, const struct ule_rec *r)
+{
+	const uint8_t *d = r->data;
+	unsigned has = 0, i;
+
+	switch (r->type) {
+	case ULE_FRITZ_CONTACT:
+		if (r->len < ULE_FRITZ_CONTACT_LEN || d[6] > 1u)
+			break;
+		v->open = d[6];
+		has = ULE_FRITZ_HAS_CONTACT;
+		break;
+	case ULE_FRITZ_STATE:
+		if (r->len < 1u || d[0] > 100u)
+			break;
+		v->battery = d[0];
+		has = ULE_FRITZ_HAS_BATTERY;
+		break;
+	case ULE_FRITZ_TEMP:
+		if (r->len < 4u)
+			break;
+		v->temp = (int32_t)be32(d);
+		has = ULE_FRITZ_HAS_TEMP;
+		break;
+	case ULE_FRITZ_METER:
+		if (r->len < 4u * ULE_FRITZ_METERS)
+			break;
+		for (i = 0; i < ULE_FRITZ_METERS; i++)
+			v->meter[i] = be32(d + 4u * i);
+		has = ULE_FRITZ_HAS_METER;
+		break;
+	}
+	v->known |= has;
+	return has;
+}

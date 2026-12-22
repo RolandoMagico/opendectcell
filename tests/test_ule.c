@@ -203,6 +203,53 @@ static void test_encode(void)
 	CHECK(!memcmp(m.param, "\x0a\x01\x02", 3));	/* big-endian */
 }
 
+static void test_readings(void)
+{
+	/* made-up figures in the layout of [CR 7590AX/A-0023, A-0027] */
+	static const uint8_t p[] = {
+		20, 0x00, 0x23, 0, 0, 0, 1, 0xD0, 0, 0, 1, 0x7D, 0, 3, 0x86, 0x96,
+		0, 13, 9, 34, 0, 0, 2, 20,
+		4, 0x00, 0x20, 0, 0xFF, 0xFF, 0xFF, 0xF6 };
+	static const uint8_t c[] = {
+		7, 0x00, 0x11, 0, 0, 0x80, 0, 0, 0, 0, 1,
+		2, 0x00, 0x02, 0, 0x5A, 0 };
+	uint8_t bad[7] = { 0, 0x80, 0, 0, 0, 0, 2 };
+	struct ule_fritz_values v;
+	struct ule_rec r;
+	size_t off = 0;
+
+	memset(&v, 0, sizeof(v));
+	CHECK(ule_rec_next(p, sizeof(p), &off, &r));
+	CHECK_EQ(ule_fritz_read(&v, &r), ULE_FRITZ_HAS_METER);
+	CHECK_EQ(v.meter[0], 464u);
+	CHECK_EQ(v.meter[1], 381u);
+	CHECK_EQ(v.meter[2], 231062u);
+	CHECK_EQ(v.meter[3], 854306u);
+	CHECK_EQ(v.meter[4], 532u);
+	CHECK(ule_rec_next(p, sizeof(p), &off, &r));
+	CHECK_EQ(ule_fritz_read(&v, &r), ULE_FRITZ_HAS_TEMP);
+	CHECK(v.temp == -10);
+	off = 0;
+	CHECK(ule_rec_next(c, sizeof(c), &off, &r));
+	CHECK_EQ(ule_fritz_read(&v, &r), ULE_FRITZ_HAS_CONTACT);
+	CHECK_EQ(v.open, 1);
+	CHECK(ule_rec_next(c, sizeof(c), &off, &r));
+	CHECK_EQ(ule_fritz_read(&v, &r), ULE_FRITZ_HAS_BATTERY);
+	CHECK_EQ(v.battery, 90);
+	CHECK_EQ(v.known, 0x0Fu);
+	/* a value out of range, a record too short: nothing taken */
+	r.type = ULE_FRITZ_CONTACT;
+	r.len = 7;
+	r.data = bad;
+	CHECK_EQ(ule_fritz_read(&v, &r), 0u);
+	bad[6] = 0;
+	r.len = 6;
+	CHECK_EQ(ule_fritz_read(&v, &r), 0u);
+	CHECK_EQ(v.open, 1);
+	r.type = ULE_FRITZ_METER;
+	CHECK_EQ(ule_fritz_read(&v, &r), 0u);
+}
+
 static void test_store(void)
 {
 	static const char path[] = BUILD_DIR "/ule-test/devices";
@@ -268,6 +315,47 @@ static void test_store(void)
 	}
 	CHECK_EQ(ule_table_load(&u, path), -1);
 	CHECK_EQ(u.n, 0u);
+
+	/* a file of the second format, 40 bytes a device: no kind */
+	f = fopen(path, "wb");
+	CHECK(f != NULL);
+	if (f) {
+		uint8_t old[2][40] = { { 7, 0x80, 0xA8, 1, 2, 3, 4, 5 },
+				       { 7, 0x80, 0xA8, 1, 2, 3, 4, 6 } };
+
+		old[0][38] = 0x10;
+		old[0][39] = ULE_ALG_DSAA;
+		old[1][38] = 0x11;
+		old[1][39] = ULE_ALG_DSAA2;
+		fwrite("DUL2", 1, 4, f);
+		fwrite(old, 1, sizeof(old), f);
+		fclose(f);
+	}
+	CHECK_EQ(ule_table_load(&u, path), 2);
+	CHECK_EQ(u.dev[0].alg, ULE_ALG_DSAA);
+	CHECK_EQ(u.dev[0].kind, ULE_KIND_NONE);
+	CHECK_EQ(u.dev[1].alg, ULE_ALG_DSAA2);
+	CHECK_EQ(u.dev[1].number, 0x11);
+	/* the kind is written, and kept when the device enrols again */
+	u.dev[1].kind = ULE_KIND_PLUG;
+	CHECK_EQ(ule_table_save(&u, path), 0);
+	CHECK_EQ(ule_table_load(&t, path), 2);
+	CHECK(!memcmp(&t, &u, sizeof(t)));
+	d = t.dev[1];
+	d.kind = ULE_KIND_NONE;
+	CHECK_EQ(ule_table_put(&t, &d), 1);
+	CHECK_EQ(t.dev[1].kind, ULE_KIND_PLUG);
+	/* removed: the one behind moves up, its number stays */
+	ule_table_del(&t, 2);
+	CHECK_EQ(t.n, 2u);
+	ule_table_del(&t, 0);
+	CHECK_EQ(t.n, 1u);
+	CHECK_EQ(t.dev[0].number, 0x11);
+	CHECK_EQ(t.dev[1].id_len, 0);
+	CHECK_EQ(ule_table_number(&t, 0x10, 2), 0x10);
+	ule_table_del(&t, 0);
+	CHECK_EQ(ule_table_save(&t, path), 0);
+	CHECK_EQ(ule_table_load(&t, path), 0);
 
 	/* a file of the first format, 39 bytes a device: all DSAA2 */
 	f = fopen(path, "wb");
@@ -512,6 +600,7 @@ int main(void)
 	test_sec_tx();
 	test_sec();
 	test_store();
+	test_readings();
 	test_caps();
 	test_records();
 	test_rx();

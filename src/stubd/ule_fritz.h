@@ -20,6 +20,12 @@
 #define ULE_FRITZ_SET		0x02u	/* D0: the value follows */
 #define ULE_FRITZ_SWITCH	0x0040u	/* record type: the 230 V switch */
 #define ULE_FRITZ_SWITCH_LEN	2u
+#define ULE_FRITZ_STATE		0x0002u	/* D0: battery, percent (assumed) */
+#define ULE_FRITZ_CONTACT	0x0011u	/* D6: the contact, 1 = open */
+#define ULE_FRITZ_CONTACT_LEN	7u
+#define ULE_FRITZ_TEMP		0x0020u	/* D0-D3, 0.1 degrees C (assumed) */
+#define ULE_FRITZ_METER		0x0023u	/* five 32-bit values */
+#define ULE_FRITZ_METERS	5u
 #define ULE_FRITZ_TIME_OFF_S	120	/* a clock this much off gets set */
 
 /* What a device's date-time record asks for. */
@@ -46,5 +52,22 @@ void ule_fritz_time_set(uint8_t d[ULE_FRITZ_TIME_LEN],
  */
 int ule_fritz_switch_state(const struct ule_rec *r);
 void ule_fritz_switch_set(uint8_t d[ULE_FRITZ_SWITCH_LEN], int on);
+
+/* The last readings of a device, raw (docs/ule-stub-mails.md §7, §21). */
+#define ULE_FRITZ_HAS_CONTACT	0x01u
+#define ULE_FRITZ_HAS_BATTERY	0x02u
+#define ULE_FRITZ_HAS_TEMP	0x04u
+#define ULE_FRITZ_HAS_METER	0x08u
+
+struct ule_fritz_values {
+	unsigned known;		/* ULE_FRITZ_HAS_* */
+	uint8_t  open;
+	uint8_t  battery;
+	int32_t  temp;
+	uint32_t meter[ULE_FRITZ_METERS]; /* power, current, voltage, energy, factor */
+};
+
+/* Take what record r holds into v: the ULE_FRITZ_HAS_ bit, 0 if nothing. */
+unsigned ule_fritz_read(struct ule_fritz_values *v, const struct ule_rec *r);
 
 #endif

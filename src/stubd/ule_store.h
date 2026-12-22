@@ -15,6 +15,9 @@
 #define ULE_UAK_LEN	16u
 #define ULE_ALG_DSAA	1u
 #define ULE_ALG_DSAA2	2u
+#define ULE_KIND_NONE	0u
+#define ULE_KIND_PLUG	1u
+#define ULE_KIND_CONTACT 2u
 #define ULE_STORE_PATH	"/etc/opendectcell/ule/devices"
 
 struct ule_dev {
@@ -23,6 +26,7 @@ struct ule_dev {
 	uint8_t  uak[ULE_UAK_LEN];
 	uint16_t number;		/* its device number, 0: none */
 	uint8_t  alg;			/* 2 DSAA2: encrypted data; 1 DSAA: plain */
+	uint8_t  kind;			/* ULE_KIND_*, from what it has reported */
 };
 
 struct ule_table {
@@ -42,9 +46,12 @@ uint16_t ule_table_number(const struct ule_table *t, uint16_t first,
 
 /*
  * Add d, or replace the device with its identity, which keeps its number
- * unless d has one. The index, or -1 if d is invalid or the table is full.
+ * and its kind unless d has one. The index, or -1 if d is invalid or the table is full.
  */
 int ule_table_put(struct ule_table *t, const struct ule_dev *d);
+
+/* Remove device i; those behind it move up. */
+void ule_table_del(struct ule_table *t, unsigned i);
 
 /*
  * Read the file: the number of devices, 0 if there is no file, -1 if it
