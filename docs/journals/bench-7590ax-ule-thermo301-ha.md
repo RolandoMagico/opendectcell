@@ -81,11 +81,24 @@ Over at least an hour without commands:
 - Restart Home Assistant, then the broker: the device is back with its values.
 - Restart the base while a target waits: it is forgotten. "Target request" is `none`.
 
+## A.11: the valve
+
+New after `571774a`; needs all three packages.
+- Valve closed (target well below the room temperature): "Valve position" 0, the climate card says
+  idle, LuCI "valve closed".
+- Set a target 2 °C above the room temperature. After it is `taken`, within about a minute and at the
+  latest at the next round: "Valve position" above 0, the card says heating, LuCI "valve … % open".
+- "Valve status" is `ok`. A controller whose valve has not moved since it was mounted: position
+  and action unknown, not 253.
+- At the device "off": the card says off.
+- If it can be had: a fully open valve ("always on" at the device). Its value tells whether the
+  unit is percent (100 expected).
+
 Set the target from before again.
 
 ## Send back
 
-- The results of A.1 to A.10, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
+- The results of A.1 to A.11, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
   addresses and names.
 - **not** the broker's login, `/etc/opendectcell/ule/devices` or any retained topic with a real name.
 
@@ -100,7 +113,8 @@ Set the target from before again.
 | A.3 | in part, below; repeated with `a1f0f82`: passed, see the last section |
 | A.4 | passed: delivered after 2 min 3 s, taken after 4 min 9 s |
 | A.5 | passed: delivered after 31 s, taken after 2 min 52 s; Home Assistant showed it as `waiting` |
-| A.6 to A.10 | not tested |
+| A.6 | passed with `a1f0f82`: 15, 18 and 22 °C within one second, only 22 delivered and taken [CR 7590AX/A-0039 §5] |
+| A.7 to A.11 | not tested |
 
 After the box restarted, all three devices were back by themselves (`DUL4` read, MQTT connected).
 

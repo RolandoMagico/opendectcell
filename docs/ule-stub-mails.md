@@ -783,7 +783,22 @@ at least is open.
 
 **`0x90`, state, device to base:** D1 bit 0 it wants an answer (`0x90`, L 10, `02`, D1 with bit 1
 only), bit 1 the key lock, bit 7 battery low; D4 the battery in percent, or, if it reported
-an interface version below `0x0105`, its voltage in 50 mV. D2, D3 and D5 open.
+an interface version below `0x0105`, its voltage in 50 mV. D2 is a counter for statistics, not the
+valve [CR 7590AX/A-0034 §4] [CR 7590AX/A-0039 §3]; D5 is open. The rest [CR 7590AX/A-0039]:
+
+| Byte | Meaning | |
+|---|---|---|
+| D3 | state of the valve drive: `0` no fault, `1` cannot adapt, `2` the valve's travel is too short, `3` the valve does not move, `4` prepares for mounting, `5` ready to be mounted, `6` adapts to the valve | *analysed*; which of `4` and `5` is which is *assumed* |
+| D6-D7 | motor steps, a counter | *analysed* |
+| D8 | valve movements, a counter | *analysed* |
+| D9 | **valve position**: `00` closed, above it open | *analysed*, *observed*; that it is percent is *assumed* |
+
+- D6 to D9 only count in a record of 10 bytes from a radiator controller.
+- D9 seen: `00`, `39`, `3c`, and `fd` from devices whose valve has not moved since they adapted
+  to it. So above 100 it is no position. The value of a fully open valve has not been seen.
+- D3 was `5` before a device was mounted, then `0`.
+- It comes once per round, at the first location, and once more about a minute after the
+  valve has moved for a new target (*observed* once).
 
 **`0x07`, interface version, device to base** [CR 7590AX/A-0034 §6]: D1-D2 the version, D3-D6 function
 bits: `0x40` radiator controller, `0x100` temperature sensor. The Thermo 301 said `01 0a` and

@@ -46,7 +46,7 @@ know, so baresip is not affected.
 | `ule-watch` | client to stubd | asks for the messages below from now on; only a client that asks gets them. First comes a `ule` line per device, then `ok verb=ule-watch devices=N` |
 | `ule device=3 id=0012 kind=plug seen=0 switch=on power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230` | stubd to client | at each readable report. Raw integers in the devices' units; a value not known since the start is left out |
 | `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100` | stubd to client | the same for a contact |
-| `ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 sleep=15 order=waiting wanted=190` | stubd to client | the same for a radiator controller, also when `order` changes; `target` can be `off` or `on`. §13 |
+| `ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=57 fault=0 sleep=15 order=waiting wanted=190` | stubd to client | the same for a radiator controller, also when `order` changes; `target` can be `off` or `on`. §13 |
 | `ule-target id=0010 temp=190` | client to stubd | its new target, 80 to 280 in steps of 5; answer `ok … queued=1` |
 | `ule-job id=0012 job=7 result=confirmed` (or `failed`, `expired`, `retry`, `replaced`, and `delivered` before a thermostat's `confirmed`) | stubd to client | the end of a job, also of one that `dect-stubd` sent by itself (the time) |
 | `ule-gone id=0010` | stubd to client | the device was removed |
@@ -385,6 +385,9 @@ A restart of `dect-stubd` forgets an order that waits; `order` is then left out.
 | sensor, degrees C, "Requested target" | `wanted` | unknown if none waits |
 | sensor, "Target request" | `order` | `none` or one of the above |
 | sensor, "Heating setting" | `target` | `temperature`, `off`, `always on` |
+| the climate's `hvac_action` | `valve`, `target` | `heating` if the valve is open, `idle` if it is closed, `off` if the device is off, else unknown |
+| sensor, %, "Valve position" | `valve` | 0 is closed. *Assumed* to be percent; unknown until the valve has moved for the first time |
+| sensor, "Valve status" | `fault` | diagnostic: `ok`, `cannot adapt`, `valve travel too short`, `valve does not move`, `preparing for mounting`, `ready for mounting`, `adapting`, `other` |
 | sensor, % | `battery` | diagnostic |
 | binary sensor | `low` | battery low, diagnostic |
 | binary sensor | `lock` | keys locked, diagnostic |
@@ -402,11 +405,15 @@ A restart of `dect-stubd` forgets an order that waits; `order` is then left out.
   50 minutes, not after a socket's 5. After a restart of the base it is offline until its
   first report.
 - `option switch '0'` for the device: shown, not to be set.
+- **"Heating" means that the valve is open** at the last report [CR 7590AX/A-0039 §4], not that the
+  radiator is warm: whether the boiler runs is not known here. It is as old as the last report,
+  up to 16 minutes.
 - The sockets' and contacts' descriptions, topics and `unique_id` stay as they are.
 
 **LuCI:** Network > DECT, Smart home shows target, room temperature, battery, locked keys, and
 under the target "waits for the radiator controller" with the wanted value while an order is
-open, or that the last one failed. "Set…" opens a dialog with the 41 values. `needs_start` is
+open, or that the last one failed. Beside the target stands the valve, "valve closed" or "valve
+57 % open", and nothing while it is unknown; a `fault` other than 0 is a sentence under it. "Set…" opens a dialog with the 41 values. `needs_start` is
 shown as a sentence; nothing is offered to press, as step 2 by hand could undo a key lock.
 Status > DECT shows the same without the button. The page's rights allow `ule-target` with a number
 and nothing else.

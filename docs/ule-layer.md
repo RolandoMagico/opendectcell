@@ -473,7 +473,11 @@ of unknown kind.
 
 **Its values:** the lines `ule` have `kind=thermostat`, `temp` (0.1 °C, from `0x92`, offset
 included), `target` (0.1 °C, or `off`, `on`), `battery` (%, from `0x90`), `low=1` for a low
-battery, `lock` (0, 1). state.json has the same names. `0x07`, `0x90` and `0x92` are in the log as
+battery, `lock` (0, 1), `valve` (0 closed to 100, *assumed* to be percent; left out if the device
+says more than 100, which it does until the valve has moved for the first time), `fault` (0 none,
+else D3 as in ule-stub-mails.md §22; 4 to 6 belong to the mounting) [CR 7590AX/A-0039].
+state.json has the same names. The valve is not stored: after a restart it is unknown until the
+next report. `0x07`, `0x90` and `0x92` are in the log as
 raw data, also with `ulequiet`. A `0x90` that wants an answer is not answered yet: the log
 says so. That D4 is percent and not a voltage is *assumed*.
 
