@@ -352,7 +352,12 @@ of its own, 0 after each location registration.
 **Temperature:** a plug that has located and then reports without a temperature is
 asked for it once (`0x20`, `01`), 3 s after its first message and woken, as a
 command of our own. `ule-query device=N what=temperature` asks by hand. Whether this
-brings the reports back after a power cut is *not tested yet*.
+does not bring the reports back [CR 7590AX/A-0029 §4]: the plug answers, and is
+silent about it again. So **it is asked again whenever its last temperature is
+older than 5 minutes**, 3 s after a report of its own, woken as the first time. A
+plug that reports it by itself is not asked, nor one that is unplugged. After three
+queries without an answer it has no sensor: no more until it locates again, and the
+old value is dropped.
 
 **The device file** has the format `DUL3` with one more byte per device, its kind
 (0 not known, 1 plug, 2 contact), written once, at its first report. `DUL1` and

@@ -235,6 +235,12 @@ contact over nights, the plug's energy value.
   and LAN address), so the connection stays in the LAN and the check still
   works. For a certificate of one's own authority: `ca_file`; for a public one
   the package `ca-bundle`. To be tried in step 2 of section 11.
+- **A local name as `host` can fail after a restart of the box.** Its DNS server
+  knows names from DHCP only once the device has renewed its lease, which can take
+  hours; until then the log says `Lookup error` [CR 7590AX/A-0029 §4].
+  `dect-mqtt` goes on trying. Use the broker's address, or a static lease with
+  `option dns '1'` (`/etc/config/dhcp`, `config host`; LuCI: Network > DHCP and
+  DNS > Static Leases, "Forward/reverse DNS").
 - Address, port, user and password have no default. While one is missing,
   `dect-mqtt` does not start and the log says which. A broker without a password
   works: then user and password both stay empty.
@@ -288,53 +294,52 @@ Each step is of use alone and has its own test:
    `dect-stubd` plays the reports: `make check-mqtt` (needs `mosquitto` and
    libmosquitto; `make check` tests the translation without either).
 3. **Built.** The package, the init script, the configuration. Full image.
-4. Bench card with Home Assistant: values, switching, every restart of section 6.
+4. **Passed** (2026-12-22, [CR 7590AX/A-0029]). Bench card with Home Assistant:
+   values, switching, every restart of section 6.
 5. A run of several days, then `ule` and MQTT switched on for good.
-
 6. The page in LuCI, section 12.
 
 Later: the Thermo 301.
 
-## 12. The page in LuCI (planned, not built)
+## 12. The page in LuCI
 
-Wanted by the maintainer (2026-12-22) as the next step after the test of step 4.
-It does not start before that.
+Wanted by the maintainer (2026-12-22) as the step after step 4.
 
-**What it does**
-- switches the ULE service (`config ule`) and MQTT on and off;
-- takes the broker's address, user and password, and shows whether `dect-mqtt` is
-  connected, or why not;
-- lists the devices with state, readings and last report; changes a name and a
-  contact's class (door, window);
-- opens the registration window, and removes a device.
+**A tab "Smart home" in Network > DECT** (`luci-app-opendectcell`), not an app of its
+own: the registration window and the base's switch are there already. It appears on
+boards with `ule=1` in their profile, its MQTT half only with the package
+`opendectcell-mqtt`, as the Phonebook tab does for its package. Other boxes see no
+change.
 
-**Proposal: a tab in `luci-app-opendectcell`**, not an app of its own. The
-registration window and the service's switch are there already, and the CardDAV
-tab shows the pattern: it appears only if its package is installed. Here the tab
-appears on boards with `ule=1` in their profile, its MQTT half only with
-`opendectcell-mqtt`. Other boxes see no change.
+- **ULE on and off** (`config ule`). Switching it on asks first: the base then
+  transmits all the time. A yes also ticks "Enable the DECT base", without which
+  it does nothing.
+- **Devices**: number, kind, state, readings, last report, refreshed every 3 s. With
+  the MQTT package also the name and a contact's class (door, window, garage door,
+  other), in a dialog; stored as `config device`.
+- **Register a device**: opens the registration window. No PIN: the devices have no
+  keypad (ule-layer.md).
+- **Remove** asks first, names the device, and says that its key is deleted for
+  good. It sends `ule-forget id=…`, never the place in the list, which can have
+  changed meanwhile.
+- **MQTT**: on and off, broker, port, user, TLS, CA file, password, and whether
+  `dect-mqtt` is connected or why not.
 
-**The password is written, never read.** A masked field is not enough: LuCI
-would still load the value into the browser. So the password moves out of
-`/etc/config/opendectcell-mqtt` into a file of its own, mode 0600, which the
-page's rights (ACL) allow to write but not to read. The page shows only "is
-set" and an empty field; an empty field keeps the old one. It never is an argument
-of a command, as those can show up in process lists and logs. A password already in
-the configuration is taken over once. The same rights must then not give read access
-to anything else that holds it (`/var/run/opendectcell-mqtt/conf`).
+**The password is written, never read.** A masked field is not enough: LuCI would
+still load the value into the browser.
+- It has a file of its own, `/etc/opendectcell-mqtt.password`, mode 0600, kept by a
+  sysupgrade. The page's rights (rpcd ACL) allow to write it and to see its size, not
+  to read it. The page says "set" or "not set".
+- It is set in a dialog and counts at once, not with Save & Apply. It never is an
+  argument of a command, as those show up in process lists.
+- A password in `/etc/config/opendectcell-mqtt` is moved to the file whenever the
+  service starts, also while MQTT is off. So it can still be typed in there.
+- `/var/run/opendectcell-mqtt/conf` holds it too; the page may not read that.
 
-**Removing asks first**, names the device, and says that its key is deleted for
-good and that it has to be registered again. The page sends `ule-forget id=…`,
-never the place in the list, which can have changed meanwhile.
-
-**Enabling the service asks too:** the base then transmits all the time.
-
-**What it needs beside the page**
-- `dect-mqtt`: a status file without secrets (connected, since when, the last
-  error), which the page may read.
-- The devices from `ule-watch`, or as a part of `state.json`; to be decided when
-  building. `--ctl` always waits a second, too slow for a list that refreshes.
-- Rights for exactly these commands and files, and tests for them
-  (`tests/test_luci_acl.py`).
-- An entry in [luci-manual.md](luci-manual.md) and
-  [privacy-and-data.md](privacy-and-data.md).
+**Where the page gets its data**
+- `state.json` gets an object `ule` with the devices, once a second as for the
+  handsets, only while the ULE service runs: `--ctl` always waits a second, too slow
+  for a list that refreshes. No identity and no key in it.
+- `dect-mqtt` writes `/var/run/opendectcell-mqtt/status`: connected, since when,
+  whether `dect-stubd` is there, and the last error. It opens the file before it
+  drops root. The page trusts it only while the service runs.

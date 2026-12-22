@@ -700,8 +700,9 @@ last value until the next regular report.
 
 **The temperature stops after a power cut** [CR 7590AX/A-0029]: until then every
 regular report held `0x23`, `0x40` and `0x20`; after it, over hours, restarts of the
-base and switching, only the first two. *Assumed*: it has to be asked once, with
-`0x20` `01`, as the stock base does after each location registration (§19).
+base and switching, only the first two. Asked with `0x20` `01`, as the stock base does
+after each location registration (§19), it answers at once, but does not go back to
+reporting it by itself [CR 7590AX/A-0029 §4].
 
 **After it is plugged in** [CR 7590AX/A-0028] the first `0x23` has 0 for power,
 current, voltage and factor, but the right total; the true values follow about
