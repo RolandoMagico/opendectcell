@@ -304,7 +304,8 @@ Each step is of use alone and has its own test:
 5. A run of several days, then `ule` and MQTT switched on for good.
 6. **Built.** The page in LuCI, section 12. Not yet run on a box.
 
-7. **Built.** The Thermo 301, section 13. Not yet run on a box.
+7. **Built.** The Thermo 301, section 13. A target from Home Assistant and one from LuCI were
+   taken [CR 7590AX/A-0037]; the rest of its bench card is open.
 
 ## 12. The page in LuCI
 

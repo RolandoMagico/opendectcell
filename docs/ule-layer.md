@@ -476,7 +476,9 @@ Bench card: [bench-7590ax-ule-thermo301.md](journals/bench-7590ax-ule-thermo301.
 fetches a job only if one lies in the chip when it locates, and asks for the time at its second
 location, 1 to 2 s after the first [CR 7590AX/A-0036 §2]. So the time is handed over at the first
 one, without waiting for the question, unless it was confirmed within the last minute; a
-question in that minute is not answered again.
+question in that minute is not answered again. On the box the time is confirmed on the first
+link, but the device mostly locates and asks again all the same; why is open
+[CR 7590AX/A-0037].
 
 **In Home Assistant and LuCI:** [home-assistant.md](home-assistant.md) §13.
 

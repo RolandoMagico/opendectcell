@@ -89,4 +89,25 @@ Set the target from before again.
 
 ## Results
 
-None yet.
+2026-12-22, full image with opendectcell `3355d3f` and kmod `70448e4` [CR 7590AX/A-0037].
+
+| Step | Result |
+|---|---|
+| A.1 | on the box only: contact and socket report. Not checked in Home Assistant |
+| A.2 | values and entities are there. An hour's availability not checked yet |
+| A.3 | in part, below |
+| A.4 | passed: delivered after 2 min 3 s, taken after 4 min 9 s |
+| A.5 | passed: delivered after 31 s, taken after 2 min 52 s; Home Assistant showed it as `waiting` |
+| A.6 to A.10 | not tested |
+
+After the box restarted, all three devices were back by themselves (`DUL4` read, MQTT connected).
+
+**A.3, the time:** sent in the second of the first location and confirmed on that link, six
+times of six. The device still locates again 1 to 3 s later, and asks for the time again in
+five of the six. So a confirmed time does not prevent the question. Cause open. Before the box had
+its own time nothing was sent, as meant.
+
+**Reports, open:** since the first target the device reports mostly every 2 to 2.5 minutes, not
+every 16, also between two targets, while it still names 15 minutes. Whether the changed
+target or the base causes it is not known; it matters for the battery (70 % so far). Next:
+wait without commands.
