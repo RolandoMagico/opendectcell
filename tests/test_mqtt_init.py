@@ -41,10 +41,18 @@ mqtt = read('opendectcell-mqtt.init')
 
 def run(**env):
     with tempfile.TemporaryDirectory() as d:
-        src = mqtt.replace('/var/run/opendectcell-mqtt', d + '/run')
+        src = mqtt.replace('/var/run/opendectcell-mqtt', d + '/run').replace('/etc/opendectcell-mqtt.password', d + '/pw')
+        stored = env.pop('stored', None)
+        if stored is not None:
+            with open(d + '/pw', 'w', encoding='utf-8') as f:
+                f.write(stored)
         e = dict(os.environ, **{('CFG_' + k if k != 'DEVS' else k): v for k, v in env.items()})
         r = subprocess.run(['sh', '-c', STUBS + src + '\nstart_service'], capture_output=True, text=True, env=e)
         conf = d + '/run/conf'
+        r.pw = None
+        if os.path.exists(d + '/pw'):
+            with open(d + '/pw', encoding='utf-8') as f:
+                r.pw = (f.read(), os.stat(d + '/pw').st_mode & 0o777)
         if not os.path.exists(conf):
             return None, 0, r
         with open(conf, encoding='utf-8') as f:
@@ -65,6 +73,17 @@ check(conf == 'host broker.example\nport 8883\nbase 00ff\nuser box\npassword a "
 check(mode == 0o600, 'mode %o' % mode)
 check('started' in r.stdout, 'started: ' + r.stdout)
 check('a "b' not in r.stdout + r.stderr, 'the password is in a command line or the log')
+
+check(r.pw == ('a "b\' $x \\ #\n', 0o600), 'the password moved to its file: %r' % (r.pw,))
+check('uci -q delete opendectcell-mqtt.mqtt.password' in r.stderr, 'and out of the configuration')
+
+conf, _, r = run(mqtt_password='pw')
+check(conf is None and r.pw == ('pw\n', 0o600), 'it moves while MQTT is off, too')
+conf, _, r = run(mqtt_enabled='1', mqtt_host='b', mqtt_username='u', stored='from the page')
+check(conf and '\npassword from the page\n' in conf, 'the one in the file is used: %r' % conf)
+check('from the page' not in r.stdout + r.stderr and 'delete' not in r.stderr, 'and stays there, unsaid')
+conf, _, r = run(mqtt_enabled='1', mqtt_host='b', stored='x\ntls 0')
+check(conf is None and 'started' not in r.stdout, 'a line break in the file adds no setting')
 
 conf, _, r = run(mqtt_enabled='1', mqtt_host='b')
 check(conf == 'host b\nport 1883\nbase 0badcafe\ntls 0\n', 'defaults: %r' % conf)

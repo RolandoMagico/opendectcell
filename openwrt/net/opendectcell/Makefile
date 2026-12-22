@@ -133,6 +133,7 @@ endef
 
 define Package/opendectcell-mqtt/conffiles
 /etc/config/opendectcell-mqtt
+/etc/opendectcell-mqtt.password
 endef
 
 define KernelPackage/opendectcell-ipq40xx
@@ -277,6 +278,7 @@ define Package/opendectcell-mqtt/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/build/dect-mqtt $(1)/usr/sbin/
 	$(INSTALL_BIN) ./files/opendectcell-mqtt.init $(1)/etc/init.d/opendectcell-mqtt
 	$(INSTALL_CONF) ./files/opendectcell-mqtt.config $(1)/etc/config/opendectcell-mqtt
+	$(INSTALL_CONF) /dev/null $(1)/etc/opendectcell-mqtt.password
 endef
 
 $(eval $(call BuildPackage,opendectcell-baresip))
