@@ -550,7 +550,8 @@ void ha_ctl_line(struct ha *h, const char *line, size_t len, uint64_t now,
 		result = dect_ctl_get(&m, "result");
 		if (!d || !result)
 			return;
-		if (strcmp(result, "confirmed")) {
+		/* retry: dect-stubd sends it again, unless a newer one comes */
+		if (strcmp(result, "confirmed") && strcmp(result, "retry")) {
 			say(h, "device %s: a job %s", d->id, result);
 			send_dev(h, d, now);
 		}

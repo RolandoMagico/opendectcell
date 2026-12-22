@@ -244,6 +244,18 @@ static void test_switch(void)
 	EXPECT("R opendectcell/ab12/0012/state {\"switch\":\"OFF\"*");
 	EXPECT_END();
 
+	/* given back: dect-stubd repeats it, nothing to say; a newer one goes */
+	msg(SET, "ON", 0, T0 + 26000u);
+	EXPECT("ctl ule-switch id=0012 state=on");
+	ctl("ok verb=ule-switch job=4", T0 + 26000u);
+	ctl("ule-job id=0012 job=4 result=retry", T0 + 26100u);
+	EXPECT_END();
+	msg(SET, "OFF", 0, T0 + 26200u);
+	EXPECT("ctl ule-switch id=0012 state=off");
+	ctl("ok verb=ule-switch job=5", T0 + 26200u);
+	ctl("ule-job id=0012 job=5 result=confirmed", T0 + 26300u);
+	EXPECT_END();
+
 	/* never late: a waiting command is dropped after 20 s */
 	msg(SET, "ON", 0, T0 + 30000u);
 	EXPECT("ctl ule-switch id=0012 state=on");
