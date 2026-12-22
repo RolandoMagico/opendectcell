@@ -127,4 +127,16 @@ again, the device needs a reset to factory settings; then delete the file.
 - U4.3: not possible without a PMID.
 - U4.4 and U4.5 passed; the device file is still on the box.
 
-**Second run, with the link held:** not run yet.
+**Second run, 2026-12-22, `3770696`, with the link held** [CR 7590AX/A-0019 §A]:
+all passed.
+- U4.2: registered, located on the same link a second later, TPUI confirmed;
+  the device cleared the link itself.
+- U4.3: 14 packets in 8.5 minutes, flags always `0x01`, some without a button
+  press. The content is encrypted, so no record could be read.
+- U4.4: after the restart the device located by itself within 8 s, and data
+  came again.
+- The device's DECT LED is lit steadily. The first of two button presses
+  switched the plug off again at once; the user has seen that under the stock
+  firmware too.
+
+Next: [bench-7590ax-ule-data.md](bench-7590ax-ule-data.md).
