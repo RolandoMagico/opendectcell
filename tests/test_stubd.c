@@ -501,7 +501,8 @@ int stubd_test_run(struct stubd *s)
 	/* the daemon keeps its options until it exits; here it runs again */
 	free((char *)s->audio.ule_store);
 	free((char *)s->audio.ule_dump);
-	s->audio.ule_store = s->audio.ule_dump = NULL;
+	free((char *)s->audio.state_path);
+	s->audio.ule_store = s->audio.ule_dump = s->audio.state_path = NULL;
 	return 0;
 }
 
