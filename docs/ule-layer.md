@@ -326,10 +326,10 @@ of its own, 0 after each location registration.
 | `ule-switch device=N state=on` or `off` | `0x40`: `02 01` or `02 00` |
 
 - N is the number in the log's `ule: device N`.
-- `page=1` also sends `0x0300`, which wakes a sleeping device. The stock
-  base does that for every job to an Energy 200; without it the job may wait
-  up to 2 minutes, until the plug reports [CR 7590AX/A-0026 §3]. It becomes
-  the default for plugs once the bench has shown that it works.
+- A device that has reported a switch state is woken (`0x0300` after the
+  `0x015C`), as the stock base does [CR 7590AX/A-0026 §3]. `page=0` leaves that
+  out: the job then waits for the plug's report, up to 2 minutes. `page=1` wakes
+  any device.
 - **`ule-switch` only goes to a device that has reported a switch state since
   the daemon started.** So a wrong number never sends a switch command to a
   contact or a radiator controller. `ule-query` brings the report forward.
@@ -339,9 +339,15 @@ of its own, 0 after each location registration.
 - No second try. A command that comes late can switch late; so it is not
   repeated behind the user's back.
 
-**State (2026-12-22):** built, tested off the box only (`test_ule`, the golden
-trace `ule-switch`, whose cipher texts were checked with an independent CCM);
-the card is [bench-7590ax-ule-switch.md](journals/bench-7590ax-ule-switch.md).
+**Unencrypted data of an encrypted device** is logged but not used: anyone
+could send it. An Energy 200 sends some right after its enrolment
+(ule-stub-mails.md §21), and all of it again encrypted.
+
+**State (2026-12-22):** on the radio, an Energy 200 registered, took the time,
+answered queries and switched, six commands out of six
+([bench-7590ax-ule-switch.md](journals/bench-7590ax-ule-switch.md)
+[CR 7590AX/A-0027]). Next: states and readings for the user (control socket,
+`state.json`), and the Thermo 301.
 
 ## Not planned
 

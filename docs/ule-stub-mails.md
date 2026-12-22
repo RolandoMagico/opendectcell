@@ -162,9 +162,7 @@ observation (section 9).
 
 - *Observed* [CR 7590AX/A-0021 §A]:
   - type `0x40`, L 2: `D1` `01` is on, `00` off; `D0` was `00`;
-  - type `0x23`, five values: power, current, voltage and two open ones
-    (*analysed* [CR 7590AX/A-0022 §3]). The third lies at 232072-232794, so
-    mV; the other units need a load to be told;
+  - type `0x23`, five values, see §21;
   - both come every 2 minutes, and `0x40` at each change;
   - type `0x03`, L 6, `01 00 00 01 01 00`, twice after the start: it asks for
     the time (§19).
@@ -661,3 +659,39 @@ in an answer to a query is open.
 MODEL-IDENTIFIER, and the whole type stands little-endian at the start of
 sub-element `03` in ESCAPE-TO-PROPRIETARY. What can be switched follows from the
 functions a device reports, not from its type.
+
+## 21. An Energy 200 switched, and its readings
+
+*Observed* on a second Energy 200 with a lamp of about 5 W
+[CR 7590AX/A-0027].
+
+**It decrypts what we send**, answers a query and switches.
+- With waking (`0x0300` right after `0x015C`) the job is done within 1 s;
+  without it, it waits for the 2-minute report (109 and 113 s).
+- After waking it first sends type `0x0001`, L 0 ("stay awake").
+- It answers a query and a command with `0x40`, D0 `00`, D1 the state. After
+  "off" type `0x23` follows at once, after "on" about 5 s later with `0x20`.
+- If a job crosses the regular report, that report still holds the **old** state,
+  the next one the new.
+- Once, after a query, `0x50` with `00 02` came twice (default state).
+
+**Type `0x23`**, five 32-bit values, big-endian:
+
+| Value | Meaning | Unit |
+|---|---|---|
+| 1 | power | 0.01 W |
+| 2 | current | 0.1 mA |
+| 3 | voltage | 1 mV |
+| 4 | total energy (*assumed*) | 1 Wh (*assumed*) |
+| 5 | power factor | 0.001 |
+
+Value 5 agrees with P / (U x I) of the same message. Switched off it keeps its
+last value until the next regular report.
+
+**Type `0x20`**, D0-D3: temperature, 0.1 degrees Celsius (*assumed*).
+
+**Unencrypted at first:** right after its enrolment the device sent three packets
+of plain records without the 2 header bytes; from the fourth on all is
+encrypted. Everything in them came again encrypted.
+
+**Empty packets** (40 zero bytes, flags `0x08`) come from encrypted devices too.

@@ -73,7 +73,7 @@ handsets ~~ air ~~ chip ── dect-stubd ──(control socket)── baresip +
 | `deregister hs=3` | the LuCI page | `dereg_begin()` (replaces SIGUSR2 + file) |
 | `register-window seconds=120 profile=gigaset-a540` | the LuCI page | `reg_window()` (replaces SIGUSR1); `profile=`, optional, is the model picked before registering: the handset that enrols in this window gets it as `<store>.profile` (`reg_profile_apply()`) |
 | `ule-query device=2` | a script, `--ctl` | asks a ULE device for its switch state (`-a ulesend`, [ule-layer.md](ule-layer.md)); answer `ok … job=J` |
-| `ule-switch device=2 state=on` (or `off`) | a script, `--ctl` | switches a ULE plug; `page=1`, optional for both, also wakes the device |
+| `ule-switch device=2 state=on` (or `off`) | a script, `--ctl` | switches a ULE plug; a plug is woken for both; `page=0` or `1`, optional, says otherwise |
 
 Up to three calls (the chip's audio channels) run at once, each with
 its own `call` id. A Part 3 handset (call status) also runs parallel

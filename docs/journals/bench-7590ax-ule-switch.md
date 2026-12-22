@@ -153,4 +153,17 @@ uci set opendectcell.main.enabled=0; uci commit opendectcell
 
 ## Results
 
-Not run yet.
+**2026-12-22, `276b776`** [CR 7590AX/A-0027]: **passed.**
+- E.2: DSAA2, code 1 of 2, first try.
+- E.3: the time was confirmed with status `0x00` 31 s later, at the device's
+  next report.
+- E.4: the device answers our encrypted query with `[0040: 00 01]`.
+- E.5, E.6: six commands, all confirmed, reported and seen at the lamp. With
+  waking within 1 s, without it after 109 and 113 s.
+- The lamp then stayed on for 6 minutes: the first device's fault does not show.
+- E.6b: the units, see ule-stub-mails.md §21.
+- E.7: `parked` is there, no `RADIO MAY STILL TRANSMIT`.
+
+Seen besides: plain records right after the enrolment and empty packets, both
+logged as `malformed`. The log now names them. `no confirmation from the chip
+after 15 s` is normal without waking.
