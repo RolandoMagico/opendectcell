@@ -396,7 +396,8 @@ Expiring commands and `ule-forget` passed on the radio too
 ## The radiator controller (Thermo 301)
 
 Facts: ule-stub-mails.md §22 [CR 7590AX/A-0034]. Only with `-a ulesend`. **On the radio
-it reports since step 2**; setting a target is not tried yet (bench card below).
+it reports since step 2**; the first target was delivered but not taken, as it had no time
+(D8-D11 `0`) [CR 7590AX/A-0034 §8].
 
 **It is recognised by what it says**, so without a new registration:
 - a message with `0x92` or `0x90` makes a device of unknown kind a thermostat;
@@ -435,9 +436,14 @@ as the stock base only does so if the device reported a wake interval.
 - **There is one target, not a queue.** A new one replaces the one that waits. If that is
   in the chip already, it is taken back first, so an old target never follows a newer one.
 - If the device reports another target meanwhile, its wheel was turned: the target that waits
-  is dropped (`result=replaced`). *Limit:* a job in the chip can reach the device before that
-  report reaches us. A turn of the wheel shortly before the command, but reported after it,
-  counts as newer too.
+  is dropped (`result=replaced`). If the report has the time of that change, a turn from before
+  the command does not count.
+- **A target carries the time of its command** (D8-D11), the same when it is sent again: by it
+  the device tells which is newer, its wheel or the command. Without a set clock the command is
+  refused (`no-clock`).
+- **Status `0x00` is only `delivered`.** `confirmed` comes when the device reports the target in
+  `0x92`. If it reports another one 10 s or more after the delivery, or none within twice its
+  sleep time and 1 minute, the result is `failed`, and the log names both. It is not sent again.
 
 **Its answers:** `ok … queued=1`, as the job has no number until it goes to the chip.
 `ule-query id=N` asks a thermostat for `0x20` and `0x92`; `what=thermostat` also asks a device

@@ -771,11 +771,15 @@ at least is open.
 | D3, D4 | economy and comfort temperature, `FF` leave | the same |
 | D5 | offset, sign inverted, `80` leave | the same |
 | D6, D7 | open-window detection: sensitivity, minutes (*assumed*), `80` leave | the same |
-| D8-D11 | a time, 32 bits, local, s since 1970, `0` none | the last change (*assumed*) |
+| D8-D11 | a time, 32 bits, local, s since 1970, `0` none | the last change, `0` in the answer to a query |
 
 - The temperature shown is D1 plus the base's offset, so D1 - D5.
 - The device's record can be shorter: D6, D7 only from 8 bytes on, D8-D11 from 12.
-- To change the target alone: `02 00 <target> FF FF 80 80 80`, then `0` or the time (*assumed*).
+- To change the target alone: `02 00 <target> FF FF 80 80 80`, then in D8-D11 **the time of the
+  change**, always, as the stock base does [CR 7590AX/A-0034 §8]. `0` stands there only with
+  D2 `FF`. *Observed*: with `0` the device confirmed 19.0 °C and stayed at 18.0 °C.
+  *Assumed*: it discards a target that is older than its own last change, so a later turn of
+  its wheel wins.
 
 **`0x90`, state, device to base:** D1 bit 0 it wants an answer (`0x90`, L 10, `02`, D1 with bit 1
 only), bit 1 the key lock, bit 7 battery low; D4 the battery in percent, or, if it reported
