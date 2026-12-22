@@ -410,6 +410,19 @@ static void base_nwk(void *ctx, int side, const uint8_t *msg, size_t len)
 	ule_dump_nwk(ctx, side, 0, msg, len);
 }
 
+/* A packet of zeros, as a device sends while it is awake; 1 if it is one. */
+static int ule_rx_empty(unsigned dev, uint8_t flags, const uint8_t *p)
+{
+	size_t i;
+
+	for (i = 0; i < ULE_PAYLOAD_LEN; i++)
+		if (p[i])
+			return 0;
+	printf("ule: device %u sent an empty packet (flags 0x%02x)\n", dev,
+	       flags);
+	return 1;
+}
+
 /*
  * A DSAA device's data: the 40 bytes are the records, without a packet header
  * [CR 7590AX/A-0021 §C], as the Control 350 does it [CR 7590AX/A-0023]. Whole
@@ -428,13 +441,8 @@ static void ule_rx_plain(unsigned dev, uint8_t flags, const uint8_t *p)
 		printf("ule: device %u says, unencrypted:%s\n", dev, line);
 		return;
 	}
-	for (i = 0; i < ULE_PAYLOAD_LEN && !p[i]; i++)
-		;
-	if (i == ULE_PAYLOAD_LEN) {
-		printf("ule: device %u sent an empty packet (flags 0x%02x)\n",
-		       dev, flags);
+	if (ule_rx_empty(dev, flags, p))
 		return;
-	}
 	printf("ule: device %u sent no readable records:", dev);
 	for (i = 0; i < ULE_PAYLOAD_LEN; i++)
 		printf(" %02x", p[i]);
@@ -528,7 +536,7 @@ const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 	const char *state = dect_ctl_get(m, "state"), *why;
 	uint8_t p[ULE_PAYLOAD_TX_MAX], d[ULE_FRITZ_SWITCH_LEN];
 	struct dect_mail pg;
-	unsigned dev, page = 0;
+	unsigned dev, page;
 	size_t len = 0;
 	int on = -1;
 
@@ -547,6 +555,8 @@ const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 		if (!s->ule_tx[dev - 1u].is_switch)
 			return "no-switch";
 	}
+	/* a plug is woken, as at the stock base [CR 7590AX/A-0026 §3] */
+	page = s->ule_tx[dev - 1u].is_switch ? 1u : 0u;
 	(void)dect_ctl_get_uint(m, "page", 0, 1, &page);
 	ule_fritz_switch_set(d, on);
 	memset(p, 0, sizeof(p));
@@ -657,7 +667,8 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 	char line[1024];
 	struct ule_rx r;
 	unsigned i;
-	size_t n = 0;
+	size_t n = 0, off;
+	struct ule_rec rec;
 	FILE *f;
 	int k;
 
@@ -684,6 +695,10 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 	}
 	if (r.flags & ULE_RX_CONTROL)
 		return;		/* not analysed [CR 7590AX/A-0019 §B.1] */
+	if (ule_rx_empty(i + 1u, r.flags, r.payload)) {
+		fflush(stdout);
+		return;
+	}
 	switch (ule_sec_rx(&s->ule_sec[i], s->base.rfpi,
 			   s->ule_tab.dev[i].number, r.payload, &n)) {
 	case ULE_SEC_MSG:
@@ -698,6 +713,18 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 		       "row)\n", i + 1u, s->ule_sec[i].bad);
 		break;
 	case ULE_SEC_FORM:
+		/*
+		 * An Energy 200 sends plain records right after its enrolment
+		 * [CR 7590AX/A-0027]. For the log only: anyone could send them.
+		 */
+		off = 0;
+		if (ule_rec_next(r.payload, ULE_PAYLOAD_LEN, &off, &rec)) {
+			(void)ule_describe_records(r.payload, ULE_PAYLOAD_LEN,
+						   line, sizeof(line));
+			printf("ule: device %u, unencrypted, not used:%s\n",
+			       i + 1u, line);
+			break;
+		}
 		printf("ule: device %u: malformed message dropped\n", i + 1u);
 		break;
 	case ULE_SEC_NO_KEY:
@@ -808,8 +835,8 @@ void ule_tick(struct stubd *s, uint64_t now)
 		if (!t->waiting || now - t->since < ULE_TX_WAIT_MS)
 			continue;
 		t->waiting = 0;		/* it still counts as open */
-		printf("ule: device %u, job %u: no confirmation from the "
-		       "chip after %u s\n", i + 1u, (unsigned)t->job,
+		printf("ule: device %u, job %u: not confirmed after "
+		       "%u s, the chip may still hold it\n", i + 1u, (unsigned)t->job,
 		       ULE_TX_WAIT_MS / 1000u);
 	}
 	/* one window, one device, as for a handset; once its link is gone */
