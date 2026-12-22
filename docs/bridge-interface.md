@@ -97,7 +97,8 @@ of `unknown`, `malformed`, `bad-hs`, `no-handset`, `bad-seconds`,
 `bad-profile` (no such file in the profile directory), `not-ready`. The `ule-`
 commands add `disabled` (no `-a ulesend`), `bad-device`, `bad-state`,
 `no-switch` (it has reported no switch state yet), `no-key` (it has not located
-since the start), `waiting` (its last job is still open), `queue-full` and
+since the start), `waiting` (its last job is still open),
+`no-thermostat`, `bad-step`, `bad-temp`, `queue-full` and
 `not-sent`, `ule-forget` `not-stored`; `not-allowed` is for a connection that said
 `ule-watch`. A second client gets `error reason=busy` and is closed.
 `register-window` without `seconds` uses `regwindow=` (120 s).

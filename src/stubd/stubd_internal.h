@@ -560,6 +560,13 @@ struct stubd {
 	struct ule_caps  ule_caps;	/* the chip's last figures, 0xF602 */
 	struct ule_sec ule_sec[ULE_DEV_MAX];	/* per ule_tab.dev; in RAM only */
 	/* data to them (-a ulesend), per ule_tab.dev */
+#define ULE_SLOW_HELLO	0x01u	/* our version and the time */
+#define ULE_SLOW_ASK	0x02u	/* query its temperatures */
+#define ULE_SLOW_STATE	0x04u	/* set its state: the key lock as it is */
+#define ULE_SLOW_KEEP	0x08u	/* set its temperatures: no change */
+#define ULE_SLOW_TARGET	0x10u	/* set its target */
+#define ULE_SLOW_TIME	0x20u
+#define ULE_SLOW_BITS	6u
 	struct ule_tx {
 		uint16_t job;		/* the last job's id, from 1 */
 		int      waiting;	/* it has no 0x015D yet */
@@ -578,6 +585,20 @@ struct stubd {
 			uint64_t until;
 			uint64_t again;		/* send it again then, 0: no */
 		} c;
+		/*
+		 * What waits for a device that sleeps, one job at a time
+		 * (docs/ule-layer.md, "The radiator controller").
+		 */
+		unsigned slow;		/* the last job is this one of q, or 0 */
+		struct {
+			unsigned pend;		/* ULE_SLOW_* bits */
+			uint64_t until[ULE_SLOW_BITS];
+			uint64_t again;		/* not sent before then */
+			unsigned tries;		/* given back so often */
+			int      redo;		/* drop it in the chip first */
+			uint8_t  target;	/* wanted, 0.5 degrees C */
+			uint8_t  sent;		/* the last one sent, 0 none */
+		} q;
 	} ule_tx[ULE_DEV_MAX];
 	/* what they reported last, per ule_tab.dev; in RAM only */
 	struct ule_state {
@@ -589,6 +610,9 @@ struct stubd {
 		int8_t   want;		/* commanded, not yet reported; -1 none */
 		int8_t   held;		/* reported meanwhile, -1 none */
 		uint64_t want_until;
+		struct ule_fritz_thermo th;
+		unsigned sleep_min;	/* its sleep time, 0: not said */
+		int      start_due;	/* a thermostat gets its start records */
 		uint64_t temp_due;	/* the temperature is old then, 0: open */
 		unsigned temp_tries;	/* queries since the last one */
 		uint64_t ask_at;	/* ask for it then, 0: no */
@@ -1495,6 +1519,8 @@ void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now);
 void ctl_ule_job(struct stubd *s, unsigned i, unsigned job, const char *result);
 void ctl_ule_gone(struct stubd *s, unsigned number);
 const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m, uint64_t now, unsigned *job);
+const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
+			       uint64_t now);
 extern const struct dect_base_ops base_ops;
 uint8_t stubd_sub_slot(const struct stubd *s);
 void hs_load(struct stubd *s, unsigned i);

@@ -105,8 +105,8 @@ static void state_ule(const struct stubd *s, FILE *f, uint64_t now)
 		fprintf(f, "%s{\"id\":\"%04x\"", i ? "," : "",
 			(unsigned)s->ule_tab.dev[i].number);
 		if (kind)
-			fprintf(f, ",\"kind\":\"%s\"", kind == ULE_KIND_PLUG ?
-				"plug" : "contact");
+			fprintf(f, ",\"kind\":\"%s\"",
+				ule_kind_name(kind));
 		if (st->heard)
 			fprintf(f, ",\"seen_ms_ago\":%llu",
 				(unsigned long long)(now - st->seen));
@@ -134,6 +134,22 @@ static void state_ule(const struct stubd *s, FILE *f, uint64_t now)
 			if (st->v.known & ULE_FRITZ_HAS_BATTERY)
 				fprintf(f, ",\"battery\":%u",
 					(unsigned)st->v.battery);
+		} else if (kind == ULE_KIND_THERMO) {
+			const struct ule_fritz_thermo *th = &st->th;
+
+			if (th->known & ULE_FRITZ_HAS_ROOM)
+				fprintf(f, ",\"temp\":%d", th->temp);
+			if ((th->known & ULE_FRITZ_HAS_TARGET) &&
+			    th->target >= ULE_FRITZ_T_OFF)
+				fprintf(f, ",\"target\":\"%s\"", th->target ==
+					ULE_FRITZ_T_OFF ? "off" : "on");
+			else if (th->known & ULE_FRITZ_HAS_TARGET)
+				fprintf(f, ",\"target\":%d", 5 * th->target);
+			if (th->known & ULE_FRITZ_HAS_CHARGE)
+				fprintf(f, ",\"battery\":%u", th->battery);
+			if (th->known & ULE_FRITZ_HAS_LOCK)
+				fprintf(f, ",\"low\":%u,\"lock\":%u", th->low,
+					th->lock);
 		}
 		fprintf(f, "}");
 	}

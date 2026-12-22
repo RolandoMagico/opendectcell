@@ -156,8 +156,7 @@ void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now)
 	dect_ctl_add_uint(&o, "device", i + 1u);
 	ctl_add_id(&o, s->ule_tab.dev[i].number);
 	if (kind)
-		dect_ctl_add(&o, "kind", kind == ULE_KIND_PLUG ? "plug" :
-			     "contact");
+		dect_ctl_add(&o, "kind", ule_kind_name(kind));
 	if (st->heard)
 		dect_ctl_add_uint(&o, "seen",
 				  (unsigned)((now - st->seen) / 1000u));
@@ -176,6 +175,24 @@ void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now)
 			dect_ctl_add_uint(&o, "open", st->v.open);
 		if (st->v.known & ULE_FRITZ_HAS_BATTERY)
 			dect_ctl_add_uint(&o, "battery", st->v.battery);
+	} else if (kind == ULE_KIND_THERMO) {
+		if (st->th.known & ULE_FRITZ_HAS_ROOM) {
+			snprintf(num, sizeof(num), "%d", st->th.temp);
+			dect_ctl_add(&o, "temp", num);
+		}
+		if (st->th.known & ULE_FRITZ_HAS_TARGET) {
+			snprintf(num, sizeof(num), "%d", 5 * st->th.target);
+			dect_ctl_add(&o, "target",
+				     st->th.target == ULE_FRITZ_T_OFF ? "off" :
+				     st->th.target == ULE_FRITZ_T_ON ? "on" :
+				     num);
+		}
+		if (st->th.known & ULE_FRITZ_HAS_CHARGE)
+			dect_ctl_add_uint(&o, "battery", st->th.battery);
+		if (st->th.known & ULE_FRITZ_HAS_LOCK) {
+			dect_ctl_add_uint(&o, "low", st->th.low);
+			dect_ctl_add_uint(&o, "lock", st->th.lock);
+		}
 	}
 	ctl_ule_to(s, c, &o);
 }
@@ -358,7 +375,12 @@ static void ctl_command(struct stubd *s, const char *line, size_t len,
 		if (pr)
 			ctl_reply(s, m.verb, pr, NULL, 0);
 		else
-			ctl_reply(s, m.verb, NULL, "job", v);
+			ctl_reply(s, m.verb, NULL, v ? "job" : "queued",
+				  v ? v : 1u);
+	} else if (!strcmp(m.verb, "ule-start") ||
+		   !strcmp(m.verb, "ule-target")) {
+		pr = ule_thermo_command(s, &m, now);
+		ctl_reply(s, m.verb, pr, pr ? NULL : "queued", 1);
 	} else if (!strcmp(m.verb, "ule-watch")) {
 		if (!s->audio.ule_reg || s->ctl.cur == s->ctl.bridge) {
 			ctl_reply(s, m.verb, s->audio.ule_reg ? "busy" :

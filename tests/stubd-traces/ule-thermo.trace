@@ -1,0 +1,130 @@
+# A radiator controller of unknown kind says only how long it sleeps, gets the
+# start records of step 1, answers, and gets a target (docs/ule-layer.md, "The
+# radiator controller" [CR 7590AX/A-0034]). Identities and answers made up.
+store 1
+ulep 00 10 80 a8 03 11 22 33 44
+ulep 00 11 80 a8 03 11 22 55 66
+ulek 00 12 80 a8 03 11 22 77 88
+args -a ulesend,ulequiet,ulestore=build/stubd-test-run/ule-devices,statefile=build/stubd-test-run/state.json
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+mail 015f 00 00 11 01
+mail 015f 00 00 12 01
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 1000
+# a contact says more with its sleep time: nothing goes out
+chip 0152 00 01 02 00 04 00 00 1e 06 00 03 00 01 05 0a 16 0c 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 11
+mail 015c 00 01 00 00 00 00 00 06 00 03 00 02 00 09 1e 0a 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 11 11 00 00
+chip 0152 00 01 07 00 11 00 00 80 00 00 00 00 01 02 00 04 00 00 1e 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 11
+tick 2000
+ctl ule-start id=0011 step=1
+ev error verb=ule-start reason=no-thermostat
+ctl ule-start id=0012 step=1
+ev error verb=ule-start reason=no-thermostat
+ctl ule-target id=0012 temp=200
+ev error verb=ule-target reason=no-thermostat
+ctl ule-query id=0011 what=thermostat
+ev error verb=ule-query reason=no-thermostat
+# the thermostat
+ctl ule-target id=0010 temp=200
+ev error verb=ule-target reason=no-thermostat
+chip 0152 00 01 02 00 04 00 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+mail 015c 00 01 00 00 00 00 00 0f 00 07 00 01 01 0c 00 ff ff ff 00 00 00 00 00 00 00 00 06 00 03 00 02 00 09 1e 0a 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+tick 100
+chip 015d 00 00 01 00 00 00 10
+mail 015c 00 02 00 00 00 00 00 01 00 20 00 01 0c 00 92 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+chip 015d 00 00 02 00 00 00 10
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2b 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+chip 0152 00 01 0a 00 90 00 00 00 00 00 46 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+tick 100
+state
+json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":100,"temp":215,"target":180,"battery":70,"low":0,"lock":0},{"id":"0011","kind":"contact","seen_ms_ago":2400,"open":1},{"id":"0012","kind":"plug"}]}}
+ctl ule-target id=0010 temp=75
+ev error verb=ule-target reason=bad-temp
+ctl ule-target id=0010 temp=285
+ev error verb=ule-target reason=bad-temp
+ctl ule-target id=0010 temp=203
+ev error verb=ule-target reason=bad-temp
+ctl ule-target id=0010
+ev error verb=ule-target reason=bad-temp
+ctl ule-switch id=0010 state=on
+ev error verb=ule-switch reason=no-switch
+ctl ule-query id=0010 what=standby
+ev error verb=ule-query reason=bad-what
+# given back: again after 1 s
+ctl ule-target id=0010 temp=200
+ev ok verb=ule-target queued=1
+mail 015c 00 03 00 00 00 00 00 0c 00 92 00 02 00 28 ff ff 80 80 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+chip 015d 00 04 03 00 00 00 10
+tick 1100
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 04 00 00 00 00 00 0c 00 92 00 02 00 28 ff ff 80 80 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+# a newer one takes its place, out of the chip first; the late word about the old one is nothing
+ctl ule-target id=0010 temp=215
+ev ok verb=ule-target queued=1
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 05 00 00 00 00 00 0c 00 92 00 02 00 2b ff ff 80 80 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+chip 015d 00 00 04 00 00 00 10
+tick 60000
+mail f600
+chip 015d 00 00 05 00 00 00 10
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2b 2b 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+# the old one arrives just as the newer one is asked for: that still goes out
+ctl ule-target id=0010 temp=180
+ev ok verb=ule-target queued=1
+mail 015c 00 06 00 00 00 00 00 0c 00 92 00 02 00 24 ff ff 80 80 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+ctl ule-target id=0010 temp=190
+ev ok verb=ule-target queued=1
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 07 00 00 00 00 00 0c 00 92 00 02 00 26 ff ff 80 80 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 015d 00 00 06 00 00 00 10
+tick 100
+chip 015d 00 00 07 00 00 00 10
+chip 0152 00 01 0c 00 92 00 00 2b 26 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+# its wheel is turned while one waits
+ctl ule-target id=0010 temp=280
+ev ok verb=ule-target queued=1
+mail 015c 00 08 00 00 00 00 00 0c 00 92 00 02 00 38 ff ff 80 80 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2b 2c 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+mail 015e 00 00 10 08 00 00 10 00
+tick 100
+# off, and no measured value
+chip 0152 00 01 0c 00 92 00 00 fd fd 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":0,"target":"off","battery":70,"low":0,"lock":0},{"id":"0011","kind":"contact","seen_ms_ago":64200,"open":1},{"id":"0012","kind":"plug"}]}}
+# the steps by hand
+ctl ule-start id=0010 step=4
+ev error verb=ule-start reason=bad-step
+ctl ule-start id=0010 step=2
+ev ok verb=ule-start queued=1
+mail 015c 00 09 00 00 00 00 00 0a 00 90 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+chip 015d 00 00 09 00 00 00 10
+ctl ule-start id=0010 step=3
+ev ok verb=ule-start queued=1
+mail 015c 00 0a 00 00 00 00 00 0c 00 92 00 02 00 ff ff ff 80 80 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+chip 015d 00 00 0a 00 00 00 10
+ctl ule-query id=0010
+ev ok verb=ule-query queued=1
+mail 015c 00 0b 00 00 00 00 00 01 00 20 00 01 0c 00 92 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+chip 015d 00 00 0b 00 00 00 10
+tick 100
+ctl ule-forget id=0010
+ev ok verb=ule-forget
+mail 015e 00 00 10 08 00 00 10 00
+mail 015f 00 00 10 00
