@@ -1,0 +1,116 @@
+# Bench card: the Thermo 301 reports and takes a target
+
+[ule-layer.md](../ule-layer.md), "The radiator controller (Thermo 301)"; facts
+[CR 7590AX/A-0034]. **The radio transmits**, and H.5 changes the heating: run
+only with the maintainer's agreement, for H.5 with one of its own.
+
+The card answers:
+- after which records the device starts to report (step 1, 2 or 3);
+- whether the layout of `0x92` and `0x90` is right;
+- how long a job waits for a device that sleeps;
+- whether it takes a target, and whether an old one stays away.
+
+## Before
+
+- `dect-stubd` with `ule-target` in `dect-stubd --help 2>&1`. Only this program
+  changes.
+- The Thermo 301 is registered as `0010` and mounted; **no new registration**.
+  Its stock box is out of reach or has its DECT off.
+- The device file keeps its format, so going back to the old program needs no copy.
+- The box's clock is set.
+- Note what the device shows: target, and whether its keys are locked.
+
+Wake or relocate it with its own keys first; if nothing comes, take its batteries
+out for a moment (*assumed* to make it locate). It may then adapt to the valve again.
+
+## H.1: start, contact and plug as before
+
+```
+uci -q get opendectcell.main.options          # note it, for H.6
+uci set opendectcell.main.options='ulesend'
+uci set opendectcell.main.enabled=1; uci commit opendectcell
+logger -t bench "H.1 start"
+/etc/init.d/opendectcell start; sleep 20
+dect-stubd --ctl 'ule-watch'
+```
+
+- Open and close the contact, switch the plug off and on once.
+- Pass: both work as before. `version and time` never stands in a line about
+  their device numbers.
+
+## H.2: step 1, by itself
+
+Let the Thermo 301 locate, then watch for 5 minutes:
+
+```
+logread | sed -n '/H.1 start/,$p' | grep "ule:"
+```
+
+- `[0004 …]` from it, then `version and time sent`, and `a query for its
+  temperatures sent` once the first is `confirmed`.
+- Pass: `ule: device N, record 0x0092, …` and `ule: device N: 21.5 C, target 18.0 C`.
+- Compare with the device: target the same, temperature plausible.
+- Nothing at all from the device: `dect-stubd --ctl 'ule-start id=0010 step=1'`, and
+  wait 31 minutes for `confirmed` or `expired`.
+- Turn its wheel by 1 °C and wait up to 20 minutes: a new target is reported.
+
+**It reports, also after the wheel: skip H.3 and H.4.**
+
+## H.3: step 2, only if nothing came
+
+Sends its state with the key lock it last reported, off if it has reported none. A
+lock set at the device could go off.
+
+```
+logger -t bench "H.3"; dect-stubd --ctl 'ule-start id=0010 step=2'
+```
+
+Wait for `confirmed` (up to 31 minutes), then 20 more; turn the wheel once.
+
+## H.4: step 3, only if still nothing came
+
+Sends its temperatures with "leave as it is" everywhere.
+
+```
+logger -t bench "H.4"; dect-stubd --ctl 'ule-start id=0010 step=3'
+```
+
+As H.3. Check that the target on the device has not changed. If it has, stop.
+
+## H.5: a target (needs its own agreement)
+
+Only if `ule-watch` shows `kind=thermostat`. Choose a value 1 °C beside the present one.
+
+```
+logger -t bench "H.5"; date; dect-stubd --ctl 'ule-target id=0010 temp=190'
+```
+
+- Pass: `ok verb=ule-target queued=1`, within the sleep time `confirmed`, and the
+  device shows it. Note the time from command to `confirmed`.
+- Then two quickly after each other, 5 s apart: `temp=200`, `temp=185`. Pass: 18.5 on the
+  device, also 35 minutes later. 20 may appear for a moment if the device
+  was awake just then, but never after 18.5.
+- `temp=75` and `temp=203` give `reason=bad-temp`, nothing is sent.
+- Set the old target again.
+
+## H.6: tidy up
+
+```
+logread | sed -n '/H.1 start/,$p' | grep -e opendectcell -e dect-stubd -e bench > /tmp/thermo.log
+uci set opendectcell.main.options='<old value>'   # or: uci delete opendectcell.main.options
+uci set opendectcell.main.enabled=0; uci commit opendectcell
+/etc/init.d/opendectcell stop; sleep 3; cat /var/run/opendectcell/parked
+```
+
+Pass: `parked` exists, no `RADIO MAY STILL TRANSMIT`.
+
+## Send back
+
+- All `ule:` lines of the device with their times, without IPUI and RFPI, and the raw
+  bytes of each `0x0090`, `0x0092` and `0x0007`.
+- What the device showed at the same time: target, battery, key lock.
+- **not** `/etc/opendectcell/ule/devices`.
+
+## Results
+
+None yet.

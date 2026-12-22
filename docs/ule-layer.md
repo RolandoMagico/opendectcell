@@ -436,7 +436,8 @@ as the stock base only does so if the device reported a wake interval.
   in the chip already, it is taken back first, so an old target never follows a newer one.
 - If the device reports another target meanwhile, its wheel was turned: the target that waits
   is dropped (`result=replaced`). *Limit:* a job in the chip can reach the device before that
-  report reaches us.
+  report reaches us. A turn of the wheel shortly before the command, but reported after it,
+  counts as newer too.
 
 **Its answers:** `ok … queued=1`, as the job has no number until it goes to the chip.
 `ule-query id=N` asks a thermostat for `0x20` and `0x92`; `what=thermostat` also asks a device
@@ -448,6 +449,7 @@ battery, `lock` (0, 1). state.json has the same names. `0x07`, `0x90` and `0x92`
 raw data, also with `ulequiet`. A `0x90` that wants an answer is not answered yet: the log
 says so. That D4 is percent and not a voltage is *assumed*.
 
+Bench card: [bench-7590ax-ule-thermo301.md](journals/bench-7590ax-ule-thermo301.md).
 Home Assistant and LuCI follow once the values are confirmed on the device.
 
 ## Not planned
