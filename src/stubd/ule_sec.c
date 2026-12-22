@@ -153,3 +153,21 @@ enum ule_sec_result ule_sec_rx(struct ule_sec *s, const uint8_t rfpi[5],
 	*n = s->len;
 	return ULE_SEC_MSG;
 }
+
+int ule_sec_tx(struct ule_sec *s, const uint8_t rfpi[5], uint16_t number,
+	       const uint8_t *plain, size_t n, uint8_t *payload)
+{
+	uint8_t nonce[ULE_NONCE_LEN];
+	uint8_t *data = payload + ULE_PKT_HDR;
+
+	if (!s->have_key || !n || n > ULE_TX_PLAIN_MAX)
+		return -1;
+	memset(payload, 0, ULE_PKT_HDR + ULE_PKT_DATA_MAX + 2u);
+	payload[0] = (uint8_t)s->tx;
+	payload[1] = (uint8_t)((s->tx >> 1 & 0x80u) | (n + ULE_MIC_LEN) << 1);
+	memcpy(data, plain, n);
+	ule_nonce(nonce, rfpi, number, s->tx, 0);
+	ule_ccm_seal(s->key, nonce, data, n, data + n);
+	s->tx++;
+	return 0;
+}

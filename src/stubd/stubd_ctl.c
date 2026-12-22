@@ -259,6 +259,13 @@ static void ctl_command(struct stubd *s, const char *line, size_t len,
 		ctl_reply(s, m.verb, NULL, "seconds", v);
 	} else if (bridge_command(s, &m, now)) {
 		/* answered there */
+	} else if (!strcmp(m.verb, "ule-query") ||
+		   !strcmp(m.verb, "ule-switch")) {
+		pr = ule_command(s, &m, now, &v);
+		if (pr)
+			ctl_reply(s, m.verb, pr, NULL, 0);
+		else
+			ctl_reply(s, m.verb, NULL, "job", v);
 	} else if (!strcmp(m.verb, "reload-profiles")) {
 		want_profiles = 1;		/* as SIGHUP */
 		ctl_reply(s, m.verb, NULL, NULL, 0);

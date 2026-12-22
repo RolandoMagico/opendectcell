@@ -16,13 +16,15 @@
 #define ULE_MIC_LEN		4u
 #define ULE_PKT_HDR		2u
 #define ULE_PKT_DATA_MAX	36u	/* data bytes in one packet */
+#define ULE_TX_PLAIN_MAX	(ULE_PKT_DATA_MAX - ULE_MIC_LEN)	/* in one packet */
 #define ULE_MSG_MAX		512u	/* a message with its MIC; our limit */
 #define ULE_RX_CONTROL		0x10u	/* 0x0152 P1 bit 4: a control packet */
 
-/* One device's receive side. All zero: no key, nothing received. */
+/* One device. All zero: no key, nothing received or sent. */
 struct ule_sec {
 	uint8_t  key[ULE_KEY_LEN];
 	int      have_key;
+	uint64_t tx;		/* the counter of the next packet we send */
 	uint64_t rx;		/* the counter of the next message's first packet */
 	uint64_t first, next;	/* the message under way: its first, the next packet */
 	size_t   len;		/* ... bytes so far */
@@ -71,5 +73,13 @@ int ule_ccm_open(const uint8_t key[ULE_KEY_LEN],
 enum ule_sec_result ule_sec_rx(struct ule_sec *s, const uint8_t rfpi[5],
 			       uint16_t number, const uint8_t *payload,
 			       size_t *n);
+
+/*
+ * A message to the device, n bytes, as the one packet of a 0x015C: 40 bytes
+ * in payload. Uses up one counter value, whatever becomes of the packet: a
+ * value never serves twice. -1 without a key or if n does not fit.
+ */
+int ule_sec_tx(struct ule_sec *s, const uint8_t rfpi[5], uint16_t number,
+	       const uint8_t *plain, size_t n, uint8_t *payload);
 
 #endif

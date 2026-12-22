@@ -16,7 +16,10 @@
 
 #define ULE_FRITZ_TIME		0x0003u	/* record type: date and time */
 #define ULE_FRITZ_TIME_LEN	6u
+#define ULE_FRITZ_GET		0x01u	/* D0: a query */
 #define ULE_FRITZ_SET		0x02u	/* D0: the value follows */
+#define ULE_FRITZ_SWITCH	0x0040u	/* record type: the 230 V switch */
+#define ULE_FRITZ_SWITCH_LEN	2u
 #define ULE_FRITZ_TIME_OFF_S	120	/* a clock this much off gets set */
 
 /* What a device's date-time record asks for. */
@@ -36,5 +39,12 @@ enum ule_fritz_time ule_fritz_time_check(const struct ule_rec *r,
 /* The answer, local time; the numbers binary, not BCD [CR 7590AX/A-0024 §1]. */
 void ule_fritz_time_set(uint8_t d[ULE_FRITZ_TIME_LEN],
 			const struct dect_time *now);
+
+/*
+ * The switch state a device's record reports: 1 on, 0 off, -1 if it is no
+ * such report. on: 1 or 0 to switch, -1 to ask [CR 7590AX/A-0022 §2].
+ */
+int ule_fritz_switch_state(const struct ule_rec *r);
+void ule_fritz_switch_set(uint8_t d[ULE_FRITZ_SWITCH_LEN], int on);
 
 #endif

@@ -437,9 +437,77 @@ static void test_fritz_time(void)
 	CHECK(!memcmp(d, "\x02\x2d\x09\x16\x0c\x1a", 6));
 }
 
+static void test_fritz_switch(void)
+{
+	struct ule_rec r = { 2, 0x40, 0, (const uint8_t *)"\x00\x01" };
+	uint8_t d[2];
+
+	CHECK_EQ(ule_fritz_switch_state(&r), 1);
+	r.data = (const uint8_t *)"\x00\x00";
+	CHECK_EQ(ule_fritz_switch_state(&r), 0);
+	r.data = (const uint8_t *)"\x01\x01";	/* a query */
+	CHECK_EQ(ule_fritz_switch_state(&r), -1);
+	r.data = (const uint8_t *)"\x00\x02";
+	CHECK_EQ(ule_fritz_switch_state(&r), -1);
+	r.data = (const uint8_t *)"\x00\x01";
+	r.len = 1;
+	CHECK_EQ(ule_fritz_switch_state(&r), -1);
+	r.len = 2;
+	r.type = 0x11;
+	CHECK_EQ(ule_fritz_switch_state(&r), -1);
+	ule_fritz_switch_set(d, 1);
+	CHECK(!memcmp(d, "\x02\x01", 2));
+	ule_fritz_switch_set(d, 0);
+	CHECK(!memcmp(d, "\x02\x00", 2));
+	ule_fritz_switch_set(d, -1);
+	CHECK(!memcmp(d, "\x01\x02", 2));
+}
+
+/* The expected bytes are from the same Python CCM as in test_sec(). */
+static void test_sec_tx(void)
+{
+	static const uint8_t rfpi[5] = { 0x01, 0x23, 0x45, 0x67, 0x89 };
+	static const uint8_t on[6] = { 0x02, 0x00, 0x40, 0x00, 0x02, 0x01 };
+	static const uint8_t want0[12] = { 0x00, 0x14, 0x6c, 0x2b, 0x32, 0x94, 0xa8, 0xd6, 0xdf, 0x3f, 0x9e, 0x98 };
+	static const uint8_t want1ff[12] = { 0xff, 0x94, 0xb7, 0x99, 0xb9, 0xb2, 0x15, 0x58, 0xcd, 0x47, 0x69, 0x66 };
+	struct ule_sec s;
+	uint8_t key[16], p[40], big[33];
+	unsigned i;
+
+	for (i = 0; i < 16; i++)
+		key[i] = (uint8_t)(0x10u + i);
+	memset(big, 0x5a, sizeof(big));
+	memset(&s, 0, sizeof(s));
+	CHECK_EQ(ule_sec_tx(&s, rfpi, 0x10, on, 6, p), -1);	/* no key */
+	ule_sec_key(&s, key);
+	CHECK_EQ(ule_sec_tx(&s, rfpi, 0x10, on, 6, p), 0);
+	CHECK(!memcmp(p, want0, 12));
+	for (i = 12; i < 40; i++)
+		CHECK_EQ(p[i], 0);
+	CHECK_EQ(s.tx, 1u);
+	/* the same plain text again looks different */
+	CHECK_EQ(ule_sec_tx(&s, rfpi, 0x10, on, 6, p), 0);
+	CHECK(memcmp(p + 2, want0 + 2, 10) != 0);
+	/* 9 bits of the counter in the header */
+	s.tx = 0x1FF;
+	CHECK_EQ(ule_sec_tx(&s, rfpi, 0x10, on, 6, p), 0);
+	CHECK(!memcmp(p, want1ff, 12));
+	CHECK_EQ(ule_sec_tx(&s, rfpi, 0x10, big, 32, p), 0);
+	CHECK_EQ(p[1] >> 1 & 0x3F, 36);
+	CHECK_EQ(s.tx, 0x201u);
+	CHECK_EQ(ule_sec_tx(&s, rfpi, 0x10, big, 33, p), -1);
+	CHECK_EQ(ule_sec_tx(&s, rfpi, 0x10, big, 0, p), -1);
+	CHECK_EQ(s.tx, 0x201u);
+	/* a new key starts from 0 */
+	ule_sec_key(&s, key);
+	CHECK_EQ(s.tx, 0u);
+}
+
 int main(void)
 {
 	test_fritz_time();
+	test_fritz_switch();
+	test_sec_tx();
 	test_sec();
 	test_store();
 	test_caps();

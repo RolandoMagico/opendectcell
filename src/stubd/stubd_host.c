@@ -327,6 +327,7 @@ static int base_ule_registered(void *ctx, const struct dect_ule_rec *r)
 	fflush(stdout);
 	memset(&s->ule_sec[i], 0, sizeof(s->ule_sec[i]));	/* until it locates */
 	s->ule_tx[i].waiting = 0;
+	s->ule_tx[i].is_switch = 0;
 	s->ule_enrolled = 1;
 	return 0;
 }
@@ -456,46 +457,48 @@ static int ule_by_pmid(const struct stubd *s, const uint8_t want[3])
 
 /*
  * Data to device i (0x015C), one job at a time; the chip hands it over when
- * the device reports in. what: for the log. 0 if it went to the chip.
+ * the device reports in. what: for the log. NULL if it went to the chip, else
+ * why not, as the control socket says it.
  */
-static int ule_send(struct stubd *s, unsigned i, const uint8_t *p, size_t n,
-		    const char *what, uint64_t now)
+static const char *ule_send(struct stubd *s, unsigned i, const uint8_t *p,
+			    size_t n, const char *what, uint64_t now)
 {
 	const struct ule_dev *d = &s->ule_tab.dev[i];
 	struct ule_tx *t = &s->ule_tx[i];
+	const int plain = d->alg == ULE_ALG_DSAA;
+	uint8_t pmid[3], pkt[ULE_PAYLOAD_LEN];
+	const char *why = NULL;
 	struct dect_mail m;
 	unsigned k, open_jobs = 0;
-	uint8_t pmid[3];
 	FILE *f;
 
-	if (!s->audio.ule_send)
-		return -1;
-	if (d->alg != ULE_ALG_DSAA) {
-		printf("ule: %s for device %u not sent: encrypted sending is "
-		       "not built yet\n", what, i + 1u);
-		return -1;
-	}
-	if (t->waiting) {
-		printf("ule: %s for device %u not sent: job %u still waits\n",
-		       what, i + 1u, (unsigned)t->job);
-		return -1;
-	}
-	/* two places in reserve, as the stock host [CR 7590AX/A-0013 §4] */
 	for (k = 0; k < s->ule_tab.n; k++)
 		open_jobs += s->ule_tx[k].open;
-	if (open_jobs + ULE_TX_RESERVE >= s->ule_caps.queue) {
-		printf("ule: %s for device %u not sent: %u jobs open, the "
-		       "chip's queue holds %u\n", what, i + 1u,
-		       open_jobs, (unsigned)s->ule_caps.queue);
-		return -1;
+	if (!s->audio.ule_send)
+		why = "disabled";
+	else if (t->waiting)
+		why = "waiting";
+	else if (!plain && !s->ule_sec[i].have_key)
+		why = "no-key";
+	/* two places in reserve, as the stock host [CR 7590AX/A-0013 §4] */
+	else if (open_jobs + ULE_TX_RESERVE >= s->ule_caps.queue)
+		why = "queue-full";
+	else if (!plain && ule_sec_tx(&s->ule_sec[i], s->base.rfpi, d->number,
+				      p, n, pkt))
+		why = "not-sent";
+	if (!why) {
+		ule_dev_pmid(d, pmid);
+		if (!++t->job)
+			t->job = 1;
+		if (ule_enc_data(&m, t->job, plain ? p : pkt,
+				 plain ? n : sizeof(pkt), pmid, d->number, 0) ||
+		    base_send(s, &m))
+			why = "not-sent";
 	}
-	ule_dev_pmid(d, pmid);
-	if (!++t->job)
-		t->job = 1;
-	if (ule_enc_data(&m, t->job, p, n, pmid, d->number, 0) ||
-	    base_send(s, &m)) {
-		printf("ule: %s for device %u: could not send\n", what, i + 1u);
-		return -1;
+	if (why) {
+		printf("ule: %s for device %u not sent: %s\n", what, i + 1u,
+		       why);
+		return why;
 	}
 	t->waiting = 1;
 	t->since = now;
@@ -506,10 +509,61 @@ static int ule_send(struct stubd *s, unsigned i, const uint8_t *p, size_t n,
 	if (f) {
 		fprintf(f, "tx %u %u", i + 1u, (unsigned)t->job);
 		ule_dump_hex(f, p, n);
+		if (!plain)
+			ule_dump_hex(f, pkt, sizeof(pkt));
 		fputc('\n', f);
 		fclose(f);
 	}
-	return 0;
+	return NULL;
+}
+
+/*
+ * The control socket's ule-query and ule-switch (docs/ule-layer.md). NULL and
+ * the job's id, or the reason why not.
+ */
+const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
+			uint64_t now, unsigned *job)
+{
+	const int set = !strcmp(m->verb, "ule-switch");
+	const char *state = dect_ctl_get(m, "state"), *why;
+	uint8_t p[ULE_PAYLOAD_TX_MAX], d[ULE_FRITZ_SWITCH_LEN];
+	struct dect_mail pg;
+	unsigned dev, page = 0;
+	size_t len = 0;
+	int on = -1;
+
+	if (!s->audio.ule_send)
+		return "disabled";
+	if (s->sess.state != DECT_SESS_UP || !s->ule_restored)
+		return "not-ready";
+	if (dect_ctl_get_uint(m, "device", 1, ULE_DEV_MAX, &dev) ||
+	    dev > s->ule_tab.n)
+		return "bad-device";
+	if (set) {
+		if (!state || (strcmp(state, "on") && strcmp(state, "off")))
+			return "bad-state";
+		on = !strcmp(state, "on");
+		/* never a switch command to a device that is no switch */
+		if (!s->ule_tx[dev - 1u].is_switch)
+			return "no-switch";
+	}
+	(void)dect_ctl_get_uint(m, "page", 0, 1, &page);
+	ule_fritz_switch_set(d, on);
+	memset(p, 0, sizeof(p));
+	if (ule_rec_put(p, sizeof(p), &len, ULE_FRITZ_SWITCH, 0, d, sizeof(d)))
+		return "not-sent";
+	why = ule_send(s, dev - 1u, p, len, on < 0 ? "a query" :
+		       on ? "switch on" : "switch off", now);
+	if (why)
+		return why;
+	if (page) {
+		ule_enc_page(&pg, s->ule_tab.dev[dev - 1u].number);
+		printf("ule: device %u paged%s\n", dev,
+		       base_send(s, &pg) ? " -- not sent" : "");
+	}
+	fflush(stdout);
+	*job = s->ule_tx[dev - 1u].job;
+	return NULL;
 }
 
 /* 0x015D: the chip is done with a job of ours. */
@@ -526,13 +580,20 @@ void ule_conf_mail(struct stubd *s, const struct dect_mail *m)
 	} else {
 		struct ule_tx *t = &s->ule_tx[i];
 
-		/* every status frees a place; dropped: all of the device's */
-		if (c.status & ULE_CONF_DROPPED)
-			t->open = 0;
-		else if (t->open)
-			t->open--;
-		if (!t->open || c.job == t->job)
-			t->waiting = 0;
+		/*
+		 * Every status frees a place; dropped: all of the device's.
+		 * Not one for a job we have dropped ourselves.
+		 */
+		if ((int16_t)(c.job - t->done) > 0) {
+			if (c.status & ULE_CONF_DROPPED)
+				t->open = 0;
+			else if (t->open)
+				t->open--;
+			if (!t->open)
+				t->done = t->job;
+			if (!t->open || c.job == t->job)
+				t->waiting = 0;
+		}
 		printf("ule: device %d, job %u %s (status 0x%02x)\n", i + 1,
 		       (unsigned)c.job, c.status ? "not delivered" :
 		       "confirmed", (unsigned)c.status);
@@ -540,7 +601,7 @@ void ule_conf_mail(struct stubd *s, const struct dect_mail *m)
 	fflush(stdout);
 }
 
-/* A readable message of device i: answer its question for the time. */
+/* A readable message of device i: its switch state, its question for the time. */
 static void ule_answer(struct stubd *s, unsigned i, const uint8_t *p,
 		       size_t n, uint64_t now)
 {
@@ -549,12 +610,18 @@ static void ule_answer(struct stubd *s, unsigned i, const uint8_t *p,
 	struct ule_rec r;
 	size_t off = 0, len = 0;
 	long off_s;
-	int trusted;
+	int trusted, on;
 
 	if (!s->audio.ule_send)
 		return;
 	trusted = clock_now(s->audio.timesync, &dt, &off_s);
 	while (ule_rec_next(p, n, &off, &r)) {
+		on = ule_fritz_switch_state(&r);
+		if (on >= 0) {
+			s->ule_tx[i].is_switch = 1;
+			printf("ule: device %u: switch %s\n", i + 1u,
+			       on ? "on" : "off");
+		}
 		if (r.type != ULE_FRITZ_TIME)
 			continue;
 		if (!trusted) {
@@ -679,8 +746,23 @@ static void base_ule_located(void *ctx, const struct dect_ule_loc *l)
 
 	if (i < 0)
 		return;
-	if (l->alg == DECT_MM_ULE_DSAA2)
+	if (l->alg == DECT_MM_ULE_DSAA2) {
 		ule_sec_key(&s->ule_sec[i], l->key);
+		/* what the chip still holds is under the old key */
+		if (s->ule_tx[i].open) {
+			struct dect_mail m;
+			uint8_t pmid[3];
+
+			ule_dev_pmid(&s->ule_tab.dev[i], pmid);
+			ule_enc_drop(&m, pmid, s->ule_tab.dev[i].number);
+			printf("ule: device %d has a new key, its open jobs "
+			       "dropped%s\n", i + 1,
+			       base_send(s, &m) ? " -- not sent" : "");
+			s->ule_tx[i].open = 0;
+			s->ule_tx[i].done = s->ule_tx[i].job;
+			s->ule_tx[i].waiting = 0;
+		}
+	}
 	if (s->audio.ule_key)
 		ule_chip_key(s, l);
 	f = ule_dump_open(s);

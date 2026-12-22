@@ -53,3 +53,17 @@ void ule_fritz_time_set(uint8_t d[ULE_FRITZ_TIME_LEN],
 	d[4] = now->month;
 	d[5] = now->year;
 }
+
+int ule_fritz_switch_state(const struct ule_rec *r)
+{
+	if (r->type != ULE_FRITZ_SWITCH || r->len < ULE_FRITZ_SWITCH_LEN ||
+	    r->data[0] == ULE_FRITZ_GET || r->data[1] > 1u)
+		return -1;
+	return r->data[1];
+}
+
+void ule_fritz_switch_set(uint8_t d[ULE_FRITZ_SWITCH_LEN], int on)
+{
+	d[0] = on < 0 ? ULE_FRITZ_GET : ULE_FRITZ_SET;
+	d[1] = on < 0 ? 0x02u : on ? 1u : 0u;
+}
