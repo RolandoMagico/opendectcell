@@ -97,7 +97,7 @@ Set the target from before again.
 |---|---|
 | A.1 | on the box only: contact and socket report. Not checked in Home Assistant |
 | A.2 | values and entities are there. An hour's availability not checked yet |
-| A.3 | in part, below |
+| A.3 | in part, below; repeated with `a1f0f82`: passed, see the last section |
 | A.4 | passed: delivered after 2 min 3 s, taken after 4 min 9 s |
 | A.5 | passed: delivered after 31 s, taken after 2 min 52 s; Home Assistant showed it as `waiting` |
 | A.6 to A.10 | not tested |
@@ -113,5 +113,20 @@ its own time nothing was sent, as meant.
 every 16, also between two targets, while it still names 15 minutes. Without commands 22
 intervals in a row were 2:05 to 2:21 minutes. With `ule-start step=1` by hand at each
 location the next round came after 16 min 2 s. So each location needs its start records; up to
-`3355d3f` they went out once in 10 minutes. Changed after that; A.3 is to be repeated, and a
-target now takes up to 16 minutes.
+`3355d3f` they went out once in 10 minutes. Changed in `a1f0f82`.
+
+### Repeat of A.3 with `a1f0f82`
+
+2026-12-22, only `dect-stubd` replaced [CR 7590AX/A-0037].
+
+- **Without commands**, a little over an hour: five rounds of four locations each. The pauses
+  between them were 16:02, 16:04, 16:02 and 16:02 minutes, so about 15 locations an hour, not 50.
+  Version, time and both queries were handed over at each location.
+- Within a round the locations are mostly 2 s apart, once 1 s and once 3 s. The log has whole
+  seconds only, so it does not show whether a gap was below the 1 s limit.
+- **With a target that waits** (19.0 from Home Assistant): handed over at the first location of
+  the next round, 12 min 41 s after the command, and `taken` 3 s later in the same round. The
+  round itself came 16:02 minutes after the one before: the target did not change the interval.
+- So a target takes as long as the wait for the next round, up to about 16 minutes. The times
+  of A.4 and A.5 above came from the short interval of `3355d3f`.
+- Open: why the device locates four times in a round, and which of the four records it needs.
