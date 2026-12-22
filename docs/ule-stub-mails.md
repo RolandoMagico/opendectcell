@@ -49,12 +49,12 @@ ULE-specific configuration mail at start-up was found.
 |---|---|---|---|---|
 | `0x015F` | H→C | 4 | P0-P2 PMID (20 bits), P3 `1` add / `0` remove | Enter a device's PMID in the STUB; at registration and for each stored device after start (as `0x020A` is for handsets) |
 | `0x015C` | H→C | 53 | P0 `0`; P1-P2 job id; P3-P6 not set (meaning open); **P7-P46 payload, 40 bytes**; P47-P49 PMID; P50-P51 device number; P52 flags (bit 2: also page, cleared before sending) | Short data to a device, queued in the STUB until the device reports in |
-| `0x015D` | C→H | | P1 status (bit 3: error/discarded, *assumed*); P2-P3 job id; P4-P6 PMID | Confirms a `0x015C`, frees a queue entry |
+| `0x015D` | C→H | | P1 status (`0` delivered, else not: §19); P2-P3 job id; P4-P6 PMID | Confirms a `0x015C`, frees a queue entry |
 | `0x0152` | C→H | | P1 flags; **P2-P41 payload, 40 bytes**; P42-P43 16-bit field (an id); P44-P46 PMID | Short data from a device; the host finds the device by PMID |
 | `0x0159` | H→C | 66 | P0 link number; P1 counter per link; P2-P65 LU10 PDU, 64 bytes, rest filled with `0xF0` | LU10 (long messages, device firmware updates) |
 | `0x015A` | C→H | | P0 link number; P1 counter/id; from P2 the PDU | LU10 from a device |
 | `0x0300` | H→C | 3 or 7 | P0 `0x0A` (ULE paging); P1-P2 device number, **big-endian**; long form P3-P6 a 32-bit value (meaning open) | Wake a sleeping device |
-| `0x015E` | H→C | 8 | P0-P2 PMID; P3 `0x08` (*assumed*: drop queued data); P4-P5 `0`; P6-P7 device number. PMID and number `0`: all devices | Before removing a device |
+| `0x015E` | H→C | 8 | P0-P2 PMID; P3 flags (§19), here `0x08` drop queued data; P4-P5 `0`; P6-P7 device number. PMID and number `0`: all devices | Before removing a device |
 
 The 40-byte payload is the already encrypted frame, for the vendor-format
 devices too (§16). Its first bytes carry counter bits, from which the host
@@ -538,7 +538,9 @@ extra byte always `0`, multi-byte values big-endian.
 
 **Time, type `0x03`:** the device's `01 …` is a query and carries its own
 clock. The base answers with 6 bytes: `02`, minute, hour, day, month (1-12),
-year - 2000, in **local time**. It does so only if its own clock is set, D0 is
+year - 2000, in **local time**, plain binary (not BCD). The base fills it in
+when it hands the job to the STUB, from its clock plus 30 s, which rounds to
+the minute [CR 7590AX/A-0024 §1]. It answers only if its own clock is set, D0 is
 not `0`, and the device's clock is more than 120 s off.
 
 **After a location registration** the base queues these; the same runs after a
@@ -585,3 +587,29 @@ open.
 - before it: `0x015F`, as after the location registration. For a DSAA2 device
   the payload is encrypted (§16). Several records fit into one payload, at
   most 38 bytes.
+
+**The confirmation `0x015D`** [CR 7590AX/A-0024 §2, correcting A-0013 §4]:
+every status frees a place in the queue. Only `0x00` means delivered.
+
+| P1 | Meaning | The stock base then |
+|---|---|---|
+| `0x00` | delivered | sends the next job |
+| bit 2 | not delivered | `0x015E` with P3 `0x09`, the same job again |
+| bit 3 | jobs discarded | takes the device's open jobs as gone, `0x015E` with P3 `0x08`, starts over |
+| bit 4 | another error | `0x015E` with P3 `0x01` or `0x09`, the same job again |
+
+It looks at bits 2 and 4 only if the job id is that of the device's oldest open
+job. What causes them is open.
+
+**P3 of `0x015E`** [CR 7590AX/A-0024 §4]: bit 0 more jobs follow, the device
+shall go on reporting (*assumed*); bit 2 with paging (*assumed*); bit 3 discard
+the device's open jobs; bit 5 reset. After the last confirmed job, or after more
+than 25 empty packets in a row, the base usually sends it with bit 0 clear.
+
+**Without a `0x015D`** [CR 7590AX/A-0024 §3] there is no plain time limit. The
+base counts the packets that come from the device meanwhile. From the 21st (with
+paging the 101st), or from the 11th if the job is older than 30 s (the unit is
+*assumed*), it sends `0x015E` with P3 `0x09` and the same job with a new id. No way
+was found to take back a single job, only all jobs of one device. A job
+with the time is replaced after about 60 s by one with the new time
+(*assumed*).

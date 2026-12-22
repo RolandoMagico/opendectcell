@@ -266,13 +266,16 @@ time if:
   (`-a timesync`, `clock_now()`);
 - the device's clock is more than 120 s off, or no valid date.
 
-The numbers are taken as plain binary, not BCD (*assumed*, Q-0017). The device
-shows on the bench whether that is right: its next question holds the clock
-it was given.
+The numbers are plain binary, and our clock is taken 30 s ahead, so that the
+minute is rounded, as at the stock base [CR 7590AX/A-0024 §1]. The device shows
+on the bench whether that is right: its next question holds the clock it was
+given.
 
 **One job at a time per device** (`0x015C`):
 - The job ids run per device, from 1. `0x015D` names the job and the PMID; the
-  log says `confirmed`, or its status if bit 3 is set.
+  log says `confirmed` for status `0`, else `not delivered` with the status
+  [CR 7590AX/A-0024 §2]. With bit 3 the chip has discarded all of the
+  device's jobs, so none counts as open any more.
 - While a job waits, no second one goes to that device. After 15 s without
   `0x015D` the log says so and the device may get a new job. The old one
   still counts as open, because it may still lie in the chip.
@@ -282,8 +285,11 @@ it was given.
   10 s [CR 7590AX/A-0023].
 
 **Risk:** a job that the chip still holds when the device falls asleep would
-bring an old time later. Whether a single job can be taken back is open
-(Q-0017).
+bring an old time later. A single job cannot be taken back, only all of a
+device (`0x015E` with P3 `0x08`), and the stock base does that before it sends
+again [CR 7590AX/A-0024 §3]. We do neither yet: no `0x015E`, no second try.
+The device asks again by itself. What to build is decided after the bench has
+shown which statuses really come.
 
 **Only devices without encryption so far** (DSAA). For the Energy 200 the
 message must be encrypted, with a send counter; its question is logged and

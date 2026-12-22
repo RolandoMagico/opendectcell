@@ -6,8 +6,7 @@ radio transmits**: run only with the maintainer's agreement for this card.
 
 The card answers:
 - whether the chip takes a `0x015C` and confirms it with `0x015D`;
-- whether the device takes the time, and whether the numbers are right
-  (binary is *assumed*, Q-0017);
+- whether the device takes the time;
 - whether the device still reports after a restart of the base.
 
 ## Before
@@ -57,7 +56,11 @@ Expected:
 - `reg: a ULE device located, its key proven`
 - `… says, unencrypted: [0004 …] [0003 date-time: 01 00 00 01 01 00]`
 - `ule: the time sent to device 2, job 1`
-- `ule: device 2, job 1 confirmed (status 0x..)`: **pass**.
+- `ule: device 2, job 1 confirmed (status 0x00)`: **pass**.
+
+Only status `0x00` means delivered [CR 7590AX/A-0024 §2]. An image from before
+that fact was known (`3db0e56`) also writes `confirmed` for `0x04` and `0x10`;
+both mean **not** delivered.
 
 Otherwise:
 - `our clock is not set`: set it and repeat;
