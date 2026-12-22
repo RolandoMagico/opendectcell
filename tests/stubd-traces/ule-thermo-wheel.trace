@@ -31,9 +31,9 @@ ev ok verb=ule-target queued=1
 mail 015c 00 05 00 00 00 00 00 0c 00 92 00 02 00 26 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 tick 100
 ctl ule-watch
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 order=waiting wanted=190
 ev ok verb=ule-watch devices=1
 chip 0152 00 01 0c 00 92 00 00 2d 28 20 2a 00 08 0a 7a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule-job id=0010 job=5 result=replaced
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=200
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=200 order=replaced
 mail 015e 00 00 10 08 00 00 10 00

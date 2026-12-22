@@ -193,6 +193,13 @@ void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now)
 			dect_ctl_add_uint(&o, "low", st->th.low);
 			dect_ctl_add_uint(&o, "lock", st->th.lock);
 		}
+		if (st->sleep_min)
+			dect_ctl_add_uint(&o, "sleep", st->sleep_min);
+		if (s->ule_tx[i].q.order)
+			dect_ctl_add(&o, "order", s->ule_tx[i].q.order);
+		if (ule_order_open(&s->ule_tx[i]))
+			dect_ctl_add_uint(&o, "wanted",
+					  5u * s->ule_tx[i].q.target);
 	}
 	ctl_ule_to(s, c, &o);
 }
@@ -332,7 +339,8 @@ static void ctl_command(struct stubd *s, const char *line, size_t len,
 	}
 	/* a program that watches the ULE devices has no say over the rest */
 	if (s->ctl.cl[s->ctl.cur].watch && strcmp(m.verb, "ule-watch") &&
-	    strcmp(m.verb, "ule-query") && strcmp(m.verb, "ule-switch")) {
+	    strcmp(m.verb, "ule-query") && strcmp(m.verb, "ule-switch") &&
+	    strcmp(m.verb, "ule-target")) {
 		ctl_reply(s, m.verb, "not-allowed", NULL, 0);
 		return;
 	}

@@ -32,19 +32,20 @@ ev ok verb=ule-target queued=1
 mail 015c 00 05 00 00 00 00 00 0c 00 92 00 02 00 26 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 tick 100
 ctl ule-watch
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 order=waiting wanted=190
 ev ok verb=ule-watch devices=1
 chip 015d 00 00 05 00 00 00 10
 ev ule-job id=0010 job=5 result=delivered
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 order=delivered wanted=190
 tick 100
 tick 1000
 # maybe from before the delivery
 chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 order=delivered wanted=190
 tick 10000
 chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule-job id=0010 job=5 result=failed
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 order=failed
 # no more word of it
 chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 order=failed

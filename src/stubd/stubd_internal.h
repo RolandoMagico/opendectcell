@@ -605,6 +605,10 @@ struct stubd {
 			unsigned job;		/* delivered, not yet reported; 0 none */
 			uint64_t since;		/* delivered then */
 			uint64_t end;		/* no longer waited for */
+			const char *order;	/* the last target: waiting, delivered,
+						 * taken, failed ...; NULL none */
+			uint64_t ordered;	/* it was commanded then */
+			int      tell;		/* order has changed */
 		} q;
 	} ule_tx[ULE_DEV_MAX];
 	/* what they reported last, per ule_tab.dev; in RAM only */
@@ -1529,6 +1533,7 @@ void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now);
 void ctl_ule_job(struct stubd *s, unsigned i, unsigned job, const char *result);
 void ctl_ule_gone(struct stubd *s, unsigned number);
 const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m, uint64_t now, unsigned *job);
+int ule_order_open(const struct ule_tx *t);
 const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
 			       uint64_t now);
 extern const struct dect_base_ops base_ops;

@@ -152,6 +152,14 @@ static void state_ule(const struct stubd *s, FILE *f, uint64_t now)
 			if (th->known & ULE_FRITZ_HAS_LOCK)
 				fprintf(f, ",\"low\":%u,\"lock\":%u", th->low,
 					th->lock);
+			if (s->ule_tx[i].q.order)
+				fprintf(f, ",\"order\":\"%s\"",
+					s->ule_tx[i].q.order);
+			if (ule_order_open(&s->ule_tx[i]))
+				fprintf(f, ",\"wanted\":%u,\"wanted_ms_ago\":%llu",
+					5u * s->ule_tx[i].q.target,
+					(unsigned long long)(now -
+					s->ule_tx[i].q.ordered));
 		}
 		fprintf(f, "}");
 	}

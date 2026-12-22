@@ -701,7 +701,8 @@ static void ule_slow_add(struct stubd *s, unsigned i, unsigned bits,
 
 /*
  * Device i is awake: the start records it has not had for a while. It may locate
- * four times within seconds [CR 7590AX/A-0034 §7].
+ * several times within seconds, and fetches the time only if it lies in the chip
+ * by then [CR 7590AX/A-0034 §7, A-0036 §2].
  */
 static void ule_slow_start(struct stubd *s, unsigned i, uint64_t now)
 {
@@ -709,7 +710,8 @@ static void ule_slow_start(struct stubd *s, unsigned i, uint64_t now)
 	unsigned bits = ULE_SLOW_STEP1 & ~t->q.pend, k;
 
 	for (k = 0; k < ULE_SLOW_BITS; k++)
-		if (t->q.conf[k] && now - t->q.conf[k] < ULE_ONCE_MS)
+		if (t->q.conf[k] && now - t->q.conf[k] <
+		    (1u << k == ULE_SLOW_TIME ? ULE_TIME_ONCE_MS : ULE_ONCE_MS))
 			bits &= ~(1u << k);
 	s->ule_state[i].start_due = 0;
 	if (bits)
@@ -740,6 +742,20 @@ static void ule_slow_step2(struct stubd *s, unsigned i, uint64_t now)
 	fflush(stdout);
 }
 
+/* What became of the last target, for those who show it. */
+static void ule_order(struct ule_tx *t, const char *result)
+{
+	t->q.order = strcmp(result, "confirmed") ? result : "taken";
+	t->q.tell = 1;
+}
+
+/* 1 if the last target is still under way. */
+int ule_order_open(const struct ule_tx *t)
+{
+	return t->q.order && (!strcmp(t->q.order, "waiting") ||
+			      !strcmp(t->q.order, "delivered"));
+}
+
 /* One of them no longer waits. */
 static void ule_slow_end(struct stubd *s, unsigned i, unsigned bit,
 			 const char *result)
@@ -747,6 +763,8 @@ static void ule_slow_end(struct stubd *s, unsigned i, unsigned bit,
 	struct ule_tx *t = &s->ule_tx[i];
 
 	t->q.pend &= ~bit;
+	if (bit == ULE_SLOW_TARGET)
+		ule_order(t, result);
 	printf("ule: device %u: %s %s\n", i + 1u,
 	       ule_slow_what[ule_slow_bit(bit)], result);
 	if (t->waiting && t->slow == bit) {
@@ -764,8 +782,10 @@ static void ule_target_end(struct stubd *s, unsigned i, const char *result)
 	const unsigned job = s->ule_tx[i].q.job;
 
 	s->ule_tx[i].q.job = 0;
-	if (job)
-		ctl_ule_job(s, i, job, result);
+	if (!job)
+		return;
+	ule_order(&s->ule_tx[i], result);
+	ctl_ule_job(s, i, job, result);
 }
 
 /* The records of one of them; 0: there is nothing to send. */
@@ -856,6 +876,7 @@ static const char *ule_slow_conf(struct stubd *s, unsigned i, int ok,
 		t->q.job = t->job;
 		t->q.since = now;
 		t->q.end = now + 60000u * (uint64_t)ule_slow_min(s, i);
+		ule_order(t, "delivered");
 		return "delivered";
 	}
 	ule_slow_later(t, now);
@@ -1126,6 +1147,8 @@ const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
 		s->ule_tx[i].q.target = (uint8_t)(v / 5u);
 		printf("ule: device %u: target %u.%u C\n", i + 1u, v / 10u,
 		       v % 10u);
+		s->ule_tx[i].q.ordered = now;
+		ule_order(&s->ule_tx[i], "waiting");
 		ule_slow_add(s, i, ULE_SLOW_TARGET, now);
 	}
 	fflush(stdout);
@@ -1369,6 +1392,7 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 			printf("ule: cannot store the kind of device %u\n",
 			       i + 1u);
 	}
+	s->ule_tx[i].q.tell = 0;
 	ctl_ule_state(s, -1, i, now);
 }
 
@@ -1436,7 +1460,11 @@ static void ule_answer(struct stubd *s, unsigned i, const uint8_t *p,
 		case ULE_FRITZ_TIME_DUE:
 			if (s->ule_tx[i].q.pend ||
 			    s->ule_tab.dev[i].kind == ULE_KIND_THERMO) {
-				if (!(s->ule_tx[i].q.pend & ULE_SLOW_TIME))
+				const uint64_t had = s->ule_tx[i].q.conf[
+					ule_slow_bit(ULE_SLOW_TIME)];
+
+				if (!(s->ule_tx[i].q.pend & ULE_SLOW_TIME) &&
+				    (!had || now - had >= ULE_TIME_ONCE_MS))
 					ule_slow_add(s, i, ULE_SLOW_TIME, now);
 				return;
 			}
@@ -1709,8 +1737,16 @@ void ule_tick(struct stubd *s, uint64_t now)
 		if (s->ule_state[i].want >= 0 &&
 		    now >= s->ule_state[i].want_until)
 			ule_want_end(s, i, now);
-		if (ule_slow_due(s, i, now))
-			continue;
+		{
+			const int slow = ule_slow_due(s, i, now);
+
+			if (t->q.tell) {
+				t->q.tell = 0;
+				ctl_ule_state(s, -1, i, now);
+			}
+			if (slow)
+				continue;
+		}
 		ule_due(s, i, now);
 		if (t->waiting && t->cmd) {
 			/* late, a command would do harm: out of the chip */

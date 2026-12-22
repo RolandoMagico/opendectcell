@@ -33,11 +33,12 @@ tick 100
 # its wheel, before the command: does not count
 chip 0152 00 01 0c 00 92 00 00 2d 28 20 2a 00 08 0a 6a e4 5c 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ctl ule-watch
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=200
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=200 order=waiting wanted=190
 ev ok verb=ule-watch devices=1
 chip 015d 00 00 05 00 00 00 10
 ev ule-job id=0010 job=5 result=delivered
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=200 order=delivered wanted=190
 tick 100
 chip 0152 00 01 0c 00 92 00 00 2d 26 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule-job id=0010 job=5 result=confirmed
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=190
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=190 order=taken
