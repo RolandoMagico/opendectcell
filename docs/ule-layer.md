@@ -393,6 +393,63 @@ Expiring commands and `ule-forget` passed on the radio too
 ([bench-7590ax-ule-watch.md](journals/bench-7590ax-ule-watch.md)
 [CR 7590AX/A-0028]).
 
+## The radiator controller (Thermo 301)
+
+Facts: ule-stub-mails.md §22 [CR 7590AX/A-0034]. Only with `-a ulesend`. **Not yet on the
+radio.**
+
+**It is recognised by what it says**, so without a new registration:
+- a message with `0x92` or `0x90` makes a device of unknown kind a thermostat;
+- before that, a device of unknown kind whose message holds the sleep time `0x0004` and
+  **nothing else** gets step 1 below. A Control 350 has always sent its state or a question
+  for the time with it [CR 7590AX/A-0023, A-0025], a plug never sent `0x0004`. Devices known as
+  plug or contact are treated as before.
+- The kind thermostat is **not stored yet**: an older `dect-stubd` would refuse the whole
+  device file. After a restart it is unknown until the device's next report. This version
+  already reads a file that has it.
+
+**What it is sent after its location registration**, in steps:
+
+| Step | Records | When |
+|---|---|---|
+| 1 | `0x07` and the time `0x03`; then the queries `0x20` and `0x92` | by itself, once per location registration, and `ule-start id=N step=1` |
+| 2 | `0x90`: `02`, D1 with its key lock as last reported (else 0) | only `ule-start id=N step=2` |
+| 3 | `0x92`: `02 00 FF FF FF 80 80 80`, rest 0, changes nothing | only `ule-start id=N step=3` |
+
+The language in `0x07` is sent as 0 (*assumed* harmless). Steps 2 and 3 go to a thermostat or
+to a device of unknown kind, never to a plug or contact.
+
+**The target:** `ule-target id=N temp=215`, in 0.1 °C like all temperatures here, 80 to 280 in
+steps of 5, else `bad-temp`. Only to a device known as a thermostat, only on this command.
+"Off" and "always on" are not offered.
+
+**It sleeps, so its jobs wait longer** than a plug's 20 s: twice the sleep time it reported,
+plus 1 minute, so 31 minutes for 15, and 31 if it has not said. It is not woken (`0x0300`),
+as the stock base only does so if the device reported a wake interval.
+- One job at a time lies in the chip, so that it is there when the device reports in. While
+  others wait, `0x015C` has P52 bit 0 set: more follows.
+- What the chip gives back is sent again after 1, 2, 4 … 60 s, after `0x015E` with P3 `0x09`. So is
+  what was open when the device located again.
+- The time would be old after such a wait: a job that holds it is taken back after 60 s and
+  sent with the new time, as the stock base does (*assumed* there, §19).
+- **There is one target, not a queue.** A new one replaces the one that waits. If that is
+  in the chip already, it is taken back first, so an old target never follows a newer one.
+- If the device reports another target meanwhile, its wheel was turned: the target that waits
+  is dropped (`result=replaced`). *Limit:* a job in the chip can reach the device before that
+  report reaches us.
+
+**Its answers:** `ok … queued=1`, as the job has no number until it goes to the chip.
+`ule-query id=N` asks a thermostat for `0x20` and `0x92`; `what=thermostat` also asks a device
+of unknown kind.
+
+**Its values:** the lines `ule` have `kind=thermostat`, `temp` (0.1 °C, from `0x92`, offset
+included), `target` (0.1 °C, or `off`, `on`), `battery` (%, from `0x90`), `low=1` for a low
+battery, `lock` (0, 1). state.json has the same names. `0x07`, `0x90` and `0x92` are in the log as
+raw data, also with `ulequiet`. A `0x90` that wants an answer is not answered yet: the log
+says so. That D4 is percent and not a voltage is *assumed*.
+
+Home Assistant and LuCI follow once the values are confirmed on the device.
+
 ## Not planned
 
 - HAN-FUN (ETSI devices): none of the user's devices need it.

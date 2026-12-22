@@ -169,12 +169,8 @@ observation (section 9).
 
 **FRITZ!Smart Thermo 301**
 - Type `0x20`: `D0-D3` the reading (unit open; the host adds a set offset).
-- Set-points: type `0x92`, L 12.
-  - `D0` `0x02`; `D1-D2` two temperature bytes; `D3` one more byte.
-  - `D4` the offset, sign inverted (`0x80` none); `D5-D6` `80 80`.
-  - `D7-D10` a time (32 bits, local, `0` none).
-  - Which byte is which temperature, and the unit: open.
-- State: type `0x90` (layout open).
+- Temperatures `0x92` and state `0x90`: §22. An earlier layout of `0x92` here was one
+  byte off from `D1` on.
 
 **FRITZ!Smart Control 350**: a door and window contact without keys
 [CR 7590AX/A-0023]; earlier text here took it for a push-button. *Observed*:
@@ -738,3 +734,49 @@ of plain records without the 2 header bytes; from the fourth on all is
 encrypted. Everything in them came again encrypted.
 
 **Empty packets** (40 zero bytes, flags `0x08`) come from encrypted devices too.
+
+## 22. The Thermo 301
+
+[CR 7590AX/A-0034]. *Analysed* (FRITZ!OS 08.25) unless marked otherwise.
+
+**Observed** (firmware 5.35, 2026-12-22): it registers with DSAA and sends its data
+unencrypted, like the Control 350. After each location registration came one empty packet
+and **only** `[0004: 00 0f]`, the sleep time; the unit is minutes (the maintainer's word). Then
+nothing, also when its wheel was turned, and it did not ask for the time. *Assumed*: it
+reports only after the base has sent it the records below.
+
+**What the stock base sends after the location registration**, in this order:
+
+| Type | L | Data | |
+|---|---|---|---|
+| `0x07` | 15 | `01 01 0C 00 FF FF FF`, D7 the language, rest 0 | as to all (§19) |
+| `0x03` | 6 | the time, set | only if the clock is set |
+| `0x20` | 1 | `01` | query, if it reported a temperature sensor |
+| `0x0D` | ? | its name | only if one is stored |
+| `0x90` | 10 | `02`, D1 flags, rest 0 | sets the key lock |
+| `0x9B` | 1 | `01` or `00` | adaptive heating |
+| `0x9D` | 4 | `02`, lock, lower, upper limit | only devices that can |
+| `0x92` | 12 | `02 00`, target, … | target `FF`: leave it as it is |
+| `0x91`, `0x93` | | week plan, holidays | not described |
+
+There is also a plain query of `0x92`: L 12, `01`, rest 0. Which of these the device needs
+at least is open.
+
+**`0x92`, temperatures**, unit 0.5 °C:
+
+| Byte | Base to device (D0 `02`) | Device to base |
+|---|---|---|
+| D1 | `00` | the measured temperature, `FD`-`FF` none |
+| D2 | target: `FD` off, `FE` always on, `FF` leave | the target |
+| D3, D4 | economy and comfort temperature, `FF` leave | the same |
+| D5 | offset, sign inverted, `80` leave | the same |
+| D6, D7 | open-window detection: sensitivity, minutes (*assumed*), `80` leave | the same |
+| D8-D11 | a time, 32 bits, local, s since 1970, `0` none | the last change (*assumed*) |
+
+- The temperature shown is D1 plus the base's offset, so D1 - D5.
+- The device's record can be shorter: D6, D7 only from 8 bytes on, D8-D11 from 12.
+- To change the target alone: `02 00 <target> FF FF 80 80 80`, then `0` or the time (*assumed*).
+
+**`0x90`, state, device to base:** D1 bit 0 it wants an answer (`0x90`, L 10, `02`, D1 with bit 1
+only), bit 1 the key lock, bit 7 battery low; D4 the battery in percent, or, if it reported
+an interface version below `0x0105`, its voltage in 50 mV. D2, D3 and D5 open.
