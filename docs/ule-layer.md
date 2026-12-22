@@ -346,8 +346,8 @@ could send it. An Energy 200 sends some right after its enrolment
 **State (2026-12-22):** on the radio, an Energy 200 registered, took the time,
 answered queries and switched, six commands out of six
 ([bench-7590ax-ule-switch.md](journals/bench-7590ax-ule-switch.md)
-[CR 7590AX/A-0027]). Next: states and readings for the user (control socket,
-`state.json`), and the Thermo 301.
+[CR 7590AX/A-0027]). Next: Home Assistant over MQTT, so far a design
+([home-assistant.md](home-assistant.md)), then the Thermo 301.
 
 ## Not planned
 

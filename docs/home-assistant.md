@@ -1,0 +1,241 @@
+# ULE devices in Home Assistant over MQTT (design, 2026-12-22)
+
+**Not built.** The maintainer asked for the design first; section 10 lists what
+is to be decided before any code. Devices so far: the FRITZ!Smart Control 350
+(contact) and the Energy 200 (plug); their records are in
+[ule-stub-mails.md](ule-stub-mails.md) §7, §19-§21 [CR 7590AX/A-0023, A-0027].
+What the base does with them today is in [ule-layer.md](ule-layer.md).
+
+Facts about Home Assistant are from its documentation
+([MQTT](https://www.home-assistant.io/integrations/mqtt/),
+[binary sensor](https://www.home-assistant.io/integrations/binary_sensor.mqtt/),
+[switch](https://www.home-assistant.io/integrations/switch.mqtt/),
+[sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)), read on
+2026-12-22.
+
+## 1. Pieces
+
+```
+devices ~~ air ~~ chip ── dect-stubd ──(control socket)── dect-mqtt ──(MQTT)── broker ── Home Assistant
+```
+
+- **`dect-stubd`** keeps the radio, the keys and the devices' last values. It
+  gets no network code.
+- **`dect-mqtt`**, new, a small C program in a package of its own,
+  `opendectcell-mqtt`: a client of the control socket and of the broker. It
+  translates, and holds neither keys nor radio logic. If it dies, the base runs on.
+- **The broker** is not on this box: the one Home Assistant already uses
+  (decision 1).
+
+Why a C program with `libmosquitto` and not a script around `mosquitto_pub`:
+one lasting connection is needed for the last will (section 4), and no password
+may stand on a command line, where every local process can read it. No ucode
+binding for MQTT was found.
+
+Other boxes: a separate package that nothing depends on. Without it, and
+without the new options, nothing changes.
+
+## 2. Control socket, new messages
+
+The socket takes four clients at once, and clients ignore verbs they do not
+know, so baresip is not affected.
+
+| Message | Direction | When |
+|---|---|---|
+| `ule-watch` | client → stubd | asks for the messages below from now on; only a client that asks gets them |
+| `ule device=3 id=0012 kind=plug seen=12 switch=on power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230` | stubd → client | after `ule-watch` once per device, then at each report. Raw integers in the devices' units; a value not known since the start is left out |
+| `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100` | stubd → client | the same for a contact |
+| `ule-job device=3 job=7 result=confirmed` (or `failed`, `expired`) | stubd → client | the end of a job |
+
+- `id` is the device number in hex. It stays the same while the device is
+  registered, also after it registers again. `device=N` is the place in the table.
+- `kind` follows from what the device has reported (`0x40`: plug, `0x11`:
+  contact) and is stored, so that it is known right after a start.
+- `seen` is seconds since its last message.
+
+## 3. What Home Assistant shows
+
+One Home Assistant device per ULE device, by **device discovery** (one message
+with all components).
+
+| Device | Component | From | Notes |
+|---|---|---|---|
+| Energy 200 | switch | `0x40` D1 | not optimistic: shows what the plug reports |
+| | sensor, W | `0x23` value 1 / 100 | `device_class` power |
+| | sensor, A | value 2 / 10000 | current |
+| | sensor, V | value 3 / 1000 | voltage |
+| | sensor, kWh | value 4 / 1000 | energy, `total_increasing`; **meaning and unit *assumed***, to be checked over a day against the power |
+| | sensor | value 5 / 1000 | power factor |
+| | sensor, degrees C | `0x20` / 10 | *assumed* unit |
+| Control 350 | binary sensor | `0x11` D6, 1 is open | `device_class` window or door |
+| | sensor, % | `0x02` D0 | battery, *assumed* |
+
+A value marked *assumed* is published all the same, but as a diagnostic entity,
+until it is confirmed.
+
+**Topics**, with `<base>` made up at the first start (8 random hex digits, kept
+in the configuration):
+
+| Topic | Content | Retained |
+|---|---|---|
+| `opendectcell/<base>/status` | `online`, `offline` (also the last will) | yes |
+| `opendectcell/<base>/<id>/state` | all values as one JSON object | yes |
+| `opendectcell/<base>/<id>/availability` | `online`, `offline` | yes |
+| `opendectcell/<base>/<id>/set` | `ON`, `OFF`, from Home Assistant | must not be |
+| `homeassistant/device/odc_<base>_<id>/config` | discovery | no |
+
+No RFPI, IPUI, PMID or serial number goes to the broker, neither as an id nor as
+a value.
+
+**Discovery is not retained.** It is sent after each connect and again, after a
+random delay of up to 5 s, when Home Assistant announces itself on
+`homeassistant/status`. Its documentation recommends that over retaining. States
+are retained, so that the values are there at once.
+
+## 4. Switching
+
+1. Home Assistant publishes `ON` or `OFF` to `…/set`.
+2. `dect-mqtt` sends `ule-switch` to `dect-stubd`, which wakes the plug.
+3. The plug switches and reports; the report changes the state in Home
+   Assistant. On the bench that took at most 1 s.
+
+**A command must not take effect late.** A heater that comes on ten minutes
+after the click is worse than one that does not come on. So:
+- a **retained** command is ignored, and the client connects with a clean
+  session, so the broker holds no commands back for it;
+- a command is dropped if the base is not ready or the plug has no key; it is
+  not queued;
+- a job is woken again after 3 and 7 s if it is not confirmed. After 20 s
+  `dect-stubd` drops it in the chip (`0x015E`, P3 `0x08`) and reports `expired`.
+  Home Assistant then still shows the old state. That this drop works on the radio
+  is **not yet observed**;
+- of several commands within a job's time only the last one counts.
+
+**A crossing report:** if a job meets the plug's regular report, that report
+still holds the old state [CR 7590AX/A-0027]. While a switch job is open, the state
+from a report is held back until the job is done, at most 20 s.
+
+Only a plug can be switched (`ule-switch` refuses others). `option switch '0'`
+per device makes a plug read-only, for example for a freezer.
+
+## 5. Availability
+
+- **The base:** `status`, with the last will. If the box or `dect-mqtt` goes
+  away, the broker says `offline`, and all entities become unavailable.
+  `dect-mqtt` also says `offline` when it loses `dect-stubd`.
+- **The plug** reports every 2 minutes. After **5 minutes** without a message it
+  is `offline`.
+- **The contact** sends nothing while nothing changes; none was seen in
+  5 1/2 minutes [CR 7590AX/A-0025]. So **a contact with an empty battery or out of
+  range looks like a closed window.** We cannot tell until its report interval is
+  known, if it has one. `seen` is published as "last report", so an automation
+  can watch it. A long run settles whether it reports by itself.
+
+An entity needs both, base and device (`availability_mode: all`).
+
+## 6. Restarts
+
+| What restarts | What happens |
+|---|---|
+| **The box or `dect-stubd`** | The devices' keys and values are in RAM and gone. The plug located again within seconds on the bench [CR 7590AX/A-0021]; until then it is `offline`. The contact locates only at its next change; until then its state is published as `None`, which Home Assistant shows as **unknown** (decision 3) |
+| **`dect-mqtt`** | connects again, `ule-watch` gives all values |
+| **The broker** | `dect-mqtt` tries again after 1 s, doubling to 60 s, for ever; then sends status, discovery and all states anew, also if the broker lost its retained messages |
+| **Home Assistant** | announces itself; discovery and states are sent again |
+| **The network** | as the broker |
+| **The chip or the daemon crashes** | procd restarts `dect-stubd`; after five quick crashes in a row it gives up, as today, and the base stays `offline` |
+
+At boot the clock may not be set yet. A device that asks for the time then gets no
+answer, and asks again when it locates the next time.
+
+## 7. Running all the time
+
+Today the ULE options are switched on by hand for each test. New:
+
+- `/etc/config/opendectcell`, `config ule 'ule'`, `option enabled '0'`: with `1`
+  the init script passes `ulesend` instead of the board's `ule`. The registration
+  window stays closed until `/etc/init.d/opendectcell register`.
+- With `main.enabled` `1` the base starts at boot, and **the radio transmits all the
+  time**, as any DECT base does (decision 4).
+- Without a handset line no SIP starts; telephony is not needed.
+- `uledump`, `ulekey` and `verbose` stay off: a dump holds keys.
+- **The log:** one line per report is about 2000 lines a day per plug. In service
+  only changes, errors and commands are logged; the rest with `verbose`.
+- **Flash:** nothing is written regularly. The device file changes only at an
+  enrolment.
+- **Removing a device** does not exist yet and is needed: `ule-forget device=N`
+  (`0x015E`, `0x015F` with P3 `0`, then the file), after which `dect-mqtt` clears its
+  topics. The first Energy 200, with the fault, is still registered.
+
+Before this is called finished it runs for several days: memory, reconnects, the
+contact over nights, the plug's energy value.
+
+## 8. The broker's credentials
+
+- A file of its own, **`/etc/config/opendectcell-mqtt`**, installed with mode 0600
+  and read by root alone, not the shared `/etc/config/opendectcell`. It is in the
+  package's conffiles, so a sysupgrade keeps it. It holds host, port, user,
+  password, `tls`, `ca_file`, `<base>` and the devices' names.
+- The init script writes what `dect-mqtt` needs to
+  `/var/run/opendectcell/mqtt.conf`, mode 0600. Never on a command line, never
+  in the log, not in the output of an error.
+- `dect-mqtt` reads that file, opens the control socket and then **drops root**
+  for a user of its own. The control socket can also deregister handsets, so
+  `dect-stubd` must not see `dect-mqtt` as an all-powerful client: after
+  `ule-watch` that connection may only use the `ule-` verbs, without
+  `ule-forget`.
+- **A user of its own on the broker**, not the one Home Assistant uses. If the
+  broker has access lists: write `opendectcell/<base>/#` and
+  `homeassistant/device/#`, read `opendectcell/<base>/+/set` and
+  `homeassistant/status`.
+- **Without TLS the password and all values cross the network in clear.** That is
+  tolerable only in one's own LAN; over anything else TLS is a must (decision 2).
+  With TLS the broker's certificate is always checked; there is no switch to
+  turn that off.
+- Whoever may write to the broker may switch the plug. This cannot be solved here.
+- [privacy-and-data.md](privacy-and-data.md) gets the new files and says that
+  window and power data leave the box.
+
+## 9. Packages in the image
+
+| Package | For | Needs |
+|---|---|---|
+| `opendectcell-mqtt` (new) | `dect-mqtt` | `opendectcell`, one of the libraries below |
+| `libmosquitto-nossl` | without TLS | `libcares` |
+| `libmosquitto-ssl` | with TLS | `libcares`, `libopenssl` |
+
+Dependencies as in OpenWrt's `net/mosquitto` (2.0.23, master, 2026-12-22). Not needed:
+the broker `mosquitto`, `mosquitto-client`. For the first test
+`mosquitto-client` on another computer is enough.
+
+`libmosquitto` was missing from OpenWrt's 25.12 feed for some architectures in
+December 2026 ([openwrt/packages#31813](https://github.com/openwrt/packages/issues/31813),
+closed 2026-12-19). Whether it builds in the image's tree, and what `libopenssl`
+adds in size there, is to be checked by whoever builds the image.
+
+This stage changes more than `dect-stubd`: the init script, the package's
+Makefile and a new package. So it needs a **full image**.
+
+## 10. Decisions
+
+| | Question | Recommendation |
+|---|---|---|
+| 1 | Which broker, and at which address? | the one Home Assistant uses, for example its Mosquitto add-on; not on the box |
+| 2 | TLS to the broker? | without, if box and broker are in the same trusted LAN; with, otherwise |
+| 3 | The contact after a restart of the base: "unknown", or the last known state? | "unknown" until it reports. The last state may be wrong, and a window shown as closed that is open is the worse mistake |
+| 4 | May the base run, and transmit, all the time from boot? | yes, else Home Assistant has nothing to show; switched on by the maintainer after the first test |
+| 5 | Names, and is the Control 350 on a window or a door? | names in the configuration, Home Assistant can rename them |
+
+## 11. Order of work
+
+Each step is of use alone and has its own test:
+
+1. `dect-stubd`: decode the readings, last values, `ule-watch`, `ule-job`, retries
+   and expiry, `ule-forget`. Unit tests and golden traces; on the bench by exchanging
+   `dect-stubd` alone.
+2. `dect-mqtt` against a broker on a computer; no radio needed, a fake
+   `dect-stubd` plays the recorded reports.
+3. The package, the init script, the configuration. Full image.
+4. Bench card with Home Assistant: values, switching, every restart of section 6.
+5. A run of several days, then `ule` and MQTT switched on for good.
+
+Later: a page in LuCI, the Thermo 301.
