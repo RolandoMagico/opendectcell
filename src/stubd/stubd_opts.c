@@ -15,7 +15,7 @@ static const char *const audio_word_keys[] = {
 	"seqstep", "play", "playpcm", "playraw", "led",
 	"statefile", "profiles", "ctl", "linename", "remote", "sockgroup",
 	"clip", "memdump", "latemail", "timesync", "codeclist", "infoie",
-	"lane2", "lane3", "cnip", "rfpicheck", "ulestore",
+	"lane2", "lane3", "cnip", "rfpicheck", "ulestore", "uledump",
 };
 
 static int audio_word_key(const char *key, size_t klen)
@@ -425,6 +425,12 @@ int parse_audio(struct audio_cfg *a, const char *spec)
 			if (!path)
 				return -1;
 			a->ule_store = path;
+		} else if (eq && klen == 7 && !memcmp(key, "uledump", 7)) {
+			char *path = audio_value(eq, spec);
+
+			if (!path)
+				return -1;
+			a->ule_dump = path;
 		} else if (!eq && klen == 5 && !memcmp(key, "noled", 5)) {
 			a->no_led = 1;
 		} else if (!eq && klen == 8 && !memcmp(key, "noremode", 8)) {
@@ -621,6 +627,8 @@ void usage(void)
 		"           ulereg       ule, and enrol FRITZ!Smart devices while\n"
 		"           registration is open; enter the stored ones at the start\n"
 		"           ulestore=PATH  their file (" ULE_STORE_PATH ")\n"
+		"           uledump=PATH   bench: append the devices' KEYS and raw\n"
+		"           packets to this file (mode 0600)\n"
 		"           nooverlap    CONNECT a handset's call at once instead of\n"
 		"           SETUP-ACK, digits, then CONNECT dialwait=MS (3000)\n"
 		"           after the last digit\n"

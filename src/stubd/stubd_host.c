@@ -323,13 +323,14 @@ static int base_ule_registered(void *ctx, const struct dect_ule_rec *r)
 	printf("ule: device %d %s, number 0x%04x\n", i + 1,
 	       was < 0 ? "stored" : "stored again", (unsigned)d.number);
 	fflush(stdout);
+	memset(&s->ule_sec[i], 0, sizeof(s->ule_sec[i]));	/* until it locates */
 	s->ule_enrolled = 1;
 	return 0;
 }
 
 /* dect_base's ule_find(): the TPUI for a device that locates. */
 static int base_ule_find(void *ctx, const uint8_t *id, size_t id_len,
-			 uint8_t tpui[3])
+			 uint8_t tpui[3], uint8_t uak[DECT_MM_UAK_LEN])
 {
 	const struct stubd *s = ctx;
 	const int i = ule_table_find(&s->ule_tab, id, id_len);
@@ -337,17 +338,127 @@ static int base_ule_find(void *ctx, const uint8_t *id, size_t id_len,
 	if (i < 0 || !s->ule_tab.dev[i].number)
 		return -1;
 	ule_dev_pmid(&s->ule_tab.dev[i], tpui);
+	memcpy(uak, s->ule_tab.dev[i].uak, DECT_MM_UAK_LEN);
 	return 0;
 }
 
-/* dect_base's ule_located(): now the chip gets its PMID [CR 7590AX/A-0017]. */
-static void base_ule_located(void *ctx, const uint8_t *id, size_t id_len)
+/*
+ * -a uledump: "<what> <hex> <hex> ...", one line. A bench aid, so a limit on
+ * its length, and a failure only ends it.
+ */
+#define ULE_DUMP_LINES	5000u
+
+static void ule_dump_hex(FILE *f, const uint8_t *p, size_t n)
+{
+	size_t i;
+
+	fputc(' ', f);
+	for (i = 0; i < n; i++)
+		fprintf(f, "%02x", p[i]);
+}
+
+static FILE *ule_dump_open(struct stubd *s)
+{
+	FILE *f;
+	int fd;
+
+	if (!s->audio.ule_dump || s->ule_dumped >= ULE_DUMP_LINES)
+		return NULL;
+	s->ule_dumped++;
+	fd = open(s->audio.ule_dump,
+		  O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0600);
+	f = fd < 0 ? NULL : fdopen(fd, "a");
+	if (f)
+		return f;
+	if (fd >= 0)
+		close(fd);
+	printf("ule: cannot write %s: %s\n", s->audio.ule_dump,
+	       strerror(errno));
+	s->ule_dumped = ULE_DUMP_LINES;
+	return NULL;
+}
+
+/* A 0x0152 of an enrolled device: decrypt it and log what it says. */
+void ule_rx_mail(struct stubd *s, const struct dect_mail *m)
+{
+	char line[1024];
+	struct ule_rx r;
+	uint8_t pmid[3];
+	unsigned i;
+	size_t n = 0;
+	FILE *f;
+
+	if (ule_rx_decode(m, &r))
+		return;
+	for (i = 0; i < s->ule_tab.n; i++) {
+		ule_dev_pmid(&s->ule_tab.dev[i], pmid);
+		if (!memcmp(pmid, r.pmid, sizeof(pmid)))
+			break;
+	}
+	if (i == s->ule_tab.n) {
+		printf("ule: data from a device we do not hold\n");
+		return;
+	}
+	f = ule_dump_open(s);
+	if (f) {
+		fprintf(f, "rx %u %02x", i + 1u, r.flags);
+		ule_dump_hex(f, r.payload, ULE_PAYLOAD_LEN);
+		fputc('\n', f);
+		fclose(f);
+	}
+	if (r.flags & ULE_RX_CONTROL)
+		return;		/* not analysed [CR 7590AX/A-0019 §B.1] */
+	switch (ule_sec_rx(&s->ule_sec[i], s->base.rfpi,
+			   s->ule_tab.dev[i].number, r.payload, &n)) {
+	case ULE_SEC_MSG:
+		(void)ule_describe_records(s->ule_sec[i].buf, n, line,
+					   sizeof(line));
+		printf("ule: device %u says, %u bytes:%s\n", i + 1u,
+		       (unsigned)n, line);
+		break;
+	case ULE_SEC_MIC:
+		printf("ule: device %u: wrong MIC, message dropped (%u in a "
+		       "row)\n", i + 1u, s->ule_sec[i].bad);
+		break;
+	case ULE_SEC_FORM:
+		printf("ule: device %u: malformed message dropped\n", i + 1u);
+		break;
+	case ULE_SEC_NO_KEY:
+		printf("ule: device %u: no key yet, it has to locate first\n",
+		       i + 1u);
+		break;
+	case ULE_SEC_MORE:
+		break;
+	}
+	fflush(stdout);
+}
+
+/*
+ * dect_base's ule_located(): the key of its data, and its PMID for the chip
+ * [CR 7590AX/A-0017, A-0019].
+ */
+static void base_ule_located(void *ctx, const struct dect_ule_loc *l)
 {
 	struct stubd *s = ctx;
-	const int i = ule_table_find(&s->ule_tab, id, id_len);
+	const int i = ule_table_find(&s->ule_tab, l->id, l->id_len);
+	FILE *f;
 
 	if (i < 0)
 		return;
+	ule_sec_key(&s->ule_sec[i], l->key);
+	f = ule_dump_open(s);
+	if (f) {
+		fprintf(f, "auth %d %04x", i + 1,
+			(unsigned)s->ule_tab.dev[i].number);
+		ule_dump_hex(f, s->base.rfpi, sizeof(s->base.rfpi));
+		ule_dump_hex(f, s->ule_tab.dev[i].uak, ULE_UAK_LEN);
+		ule_dump_hex(f, l->rs, sizeof(l->rs));
+		ule_dump_hex(f, l->rand_f, sizeof(l->rand_f));
+		ule_dump_hex(f, l->rand_p, sizeof(l->rand_p));
+		ule_dump_hex(f, l->key, sizeof(l->key));
+		fputc('\n', f);
+		fclose(f);
+	}
 	if (ule_pmid_mail(s, &s->ule_tab.dev[i]))
 		printf("ule: could not send device %d's PMID\n", i + 1);
 	else

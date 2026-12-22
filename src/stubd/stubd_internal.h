@@ -54,6 +54,7 @@
 
 #include "ssc_align.h"
 #include "ule_mail.h"
+#include "ule_sec.h"
 #include "ule_store.h"
 
 #include "dect_mail.h"
@@ -555,6 +556,8 @@ struct stubd {
 	/* ULE devices (-a ulereg), stubd_host.c */
 	struct ule_table ule_tab;
 	struct ule_caps  ule_caps;	/* the chip's last figures, 0xF602 */
+	struct ule_sec ule_sec[ULE_DEV_MAX];	/* per ule_tab.dev; in RAM only */
+	unsigned ule_dumped;		/* lines written to uledump */
 	int ule_restored;		/* the stored PMIDs went to the chip */
 	int ule_enrolled;		/* a device enrolled: close the window */
 	/*
@@ -884,6 +887,12 @@ struct stubd {
 		 */
 		int      ule_reg;
 		const char *ule_store;	/* ulestore=PATH, NULL = the default */
+		/*
+		 * uledump=PATH (bench): every key and every packet of the ULE
+		 * devices as hex lines, to check the encryption off the box.
+		 * Holds keys: mode 0600, never to be handed on.
+		 */
+		const char *ule_dump;
 		/*
 		 * nocallstatus: no <<CALL-INFORMATION>> call status in our
 		 * answers to a handset's call. By default CONNECT carries
@@ -1426,6 +1435,7 @@ void ab_tick(struct stubd *s, uint64_t now);
 /* ---- defined in stubd_host.c ---- */
 void ule_setup(struct stubd *s);
 void ule_tick(struct stubd *s, uint64_t now);
+void ule_rx_mail(struct stubd *s, const struct dect_mail *m);
 extern const struct dect_base_ops base_ops;
 uint8_t stubd_sub_slot(const struct stubd *s);
 void hs_load(struct stubd *s, unsigned i);

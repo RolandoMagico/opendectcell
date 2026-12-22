@@ -8,6 +8,7 @@
 #include "check.h"
 #include "../src/stubd/ule_store.h"
 #include "../src/stubd/ule_mail.h"
+#include "../src/stubd/ule_sec.h"
 
 static const uint8_t pmid[3] = { 0x0a, 0xbc, 0xde };
 
@@ -112,16 +113,17 @@ static void test_rx(void)
 	CHECK(strstr(line, "too short") != NULL);
 	m.param_len = 47;
 	m.param[1] = 0x80;
-	memcpy(m.param + 2, "\x02\x00\x40\x00\x02\x01", 6);
+	m.param[2] = 0x05;
+	m.param[3] = 0x80 | 36u << 1 | 1u;
 	m.param[42] = 0x34; m.param[43] = 0x12;
 	memcpy(m.param + 44, pmid, 3);
 	CHECK_EQ(ule_rx_decode(&m, &r), 0);
 	CHECK_EQ(r.flags, 0x80);
 	CHECK_EQ(r.id, 0x1234);
 	CHECK(!memcmp(r.pmid, pmid, 3));
-	CHECK_EQ(r.payload[2], 0x40);
+	CHECK_EQ(r.payload[0], 0x05);
 	ule_describe(&m, 0, line, sizeof(line));
-	CHECK(strstr(line, "[0040 switch-230v: 02 01]") != NULL);
+	CHECK(strstr(line, "seq 261, 36 bytes, more follows") != NULL);
 	CHECK(strstr(line, "pmid [hidden]") != NULL);
 	CHECK(strstr(line, "0abcde") == NULL);
 	ule_describe(&m, 1, line, sizeof(line));
@@ -266,8 +268,112 @@ static void test_store(void)
 	(void)unlink(path);
 }
 
+/* One packet of a message, as in 0x0152 P2-P41. */
+static void packet(uint8_t p[40], uint64_t cnt, const uint8_t *d, size_t n, int more)
+{
+	memset(p, 0, 40);
+	p[0] = (uint8_t)cnt;
+	p[1] = (uint8_t)((cnt >> 1 & 0x80u) | n << 1 | (more ? 1u : 0u));
+	memcpy(p + 2, d, n);
+}
+
+/*
+ * The encryption. The expected bytes come from a CCM in Python on openssl's
+ * AES, itself checked with vector 1 of RFC 3610.
+ */
+static void test_sec(void)
+{
+	static const uint8_t rfpi[5] = { 0x01, 0x23, 0x45, 0x67, 0x89 };
+	static const uint8_t plain[32] = {
+		0x02, 0x00, 0x40, 0x00, 0x02, 0x01, 0x14, 0x00,
+		0x23, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+		0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00,
+		0x00, 0x04, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00 };
+	static const uint8_t want[36] = {
+		0x7d, 0x26, 0xce, 0x71, 0x45, 0x60, 0xe9, 0xff,
+		0xc9, 0x01, 0x68, 0x6a, 0x4b, 0x22, 0xe4, 0xb7,
+		0x37, 0xc9, 0x03, 0x6b, 0x14, 0xbf, 0x6b, 0x43,
+		0x17, 0x0f, 0xed, 0x19, 0x1e, 0xf7, 0x9f, 0x45,
+		0x88, 0x93, 0x08, 0x33 };
+	static const uint8_t want_nonce[13] = {
+		0, 0, 0, 0, 0, 0x01, 0xff, 0xcf, 0x10, 0x00, 0x10, 0x87, 0 };
+	struct ule_sec s;
+	uint8_t key[16], nonce[13], msg[80], p[40];
+	char line[300];
+	unsigned i;
+	size_t n = 0;
+
+	for (i = 0; i < 16; i++)
+		key[i] = (uint8_t)(0x10u + i);
+	ule_nonce(nonce, rfpi, 0x0010, 0x1FF, 1);
+	CHECK(!memcmp(nonce, want_nonce, 13));
+	memcpy(msg, plain, 32);
+	ule_ccm_seal(key, nonce, msg, 32, msg + 32);
+	CHECK(!memcmp(msg, want, 36));
+	ule_nonce(nonce, rfpi, 0x0010, 0, 0);
+	CHECK_EQ(nonce[11], 0x07);
+
+	/* no key: nothing; then packet 0x1FF after lost ones */
+	memset(&s, 0, sizeof(s));
+	packet(p, 0x1FF, msg, 36, 0);
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_NO_KEY);
+	ule_sec_key(&s, key);
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_MSG);
+	CHECK_EQ(n, 32u);
+	CHECK(!memcmp(s.buf, plain, 32));
+	CHECK_EQ(s.rx, 0x200u);
+	ule_describe_records(s.buf, n, line, sizeof(line));
+	CHECK(strstr(line, "[0040 switch-230v: 02 01]") != NULL);
+	/* the same again: a repeat does not pass */
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_MIC);
+	CHECK_EQ(s.rx, 0x200u);
+	CHECK_EQ(s.bad, 1u);
+
+	/* two packets, over the wrap of the 9 bits; one tag for both */
+	for (i = 0; i < 40; i++)
+		msg[i] = (uint8_t)i;
+	ule_nonce(nonce, rfpi, 0x10, 0x3FF, 1);
+	ule_ccm_seal(key, nonce, msg, 34, msg + 34);
+	packet(p, 0x3FF, msg, 36, 1);
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_MORE);
+	packet(p, 0x400, msg + 36, 2, 0);
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_MSG);
+	CHECK_EQ(n, 34u);
+	for (i = 0; i < 34; i++)
+		CHECK_EQ(s.buf[i], i);
+	CHECK_EQ(s.rx, 0x401u);
+	CHECK_EQ(s.bad, 0u);
+
+	/* the second packet lost: dropped, and the next message is read */
+	packet(p, 0x401, msg, 36, 1);
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_MORE);
+	memcpy(msg, plain, 6);
+	ule_nonce(nonce, rfpi, 0x10, 0x403, 1);
+	ule_ccm_seal(key, nonce, msg, 6, msg + 6);
+	packet(p, 0x403, msg, 10, 0);
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_MSG);
+	CHECK_EQ(n, 6u);
+	/* another device number, a length over 36, no room for a MIC */
+	packet(p, 0x404, msg, 10, 0);
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x11, p, &n), ULE_SEC_MIC);
+	p[1] = 37u << 1;
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_FORM);
+	packet(p, 0x404, msg, 4, 0);
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_FORM);
+	/* a message without end stops at our limit */
+	packet(p, 0x404, msg, 36, 1);
+	for (i = 0; i < 14; i++) {
+		p[0] = (uint8_t)(4u + i);
+		CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_MORE);
+	}
+	p[0] = 4u + 14u;
+	CHECK_EQ(ule_sec_rx(&s, rfpi, 0x10, p, &n), ULE_SEC_FORM);
+	CHECK_EQ(s.rx, 0x404u);
+}
+
 int main(void)
 {
+	test_sec();
 	test_store();
 	test_caps();
 	test_records();

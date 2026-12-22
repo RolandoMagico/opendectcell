@@ -1191,3 +1191,9 @@ of it runs. Tests: `test_mm.c`, `test_base.c`, the daemon's `register-ule` trace
 `dect_base_ule_tick()` takes `now`; new `DECT_BASE_ULE_HOLD_MS` (10.5 s) and `ule_release_at` in `struct dect_base_link`; `struct dect_mm` gains `ule_rx`, the last MM
 message type, for the log. The base used to release the link at once, and the device did not locate. Only after a ULE enrolment; nothing changes for handsets or with
 `cfg.ule` all zero. Tests: `test_base.c`, the daemon's `register-ule` trace. Not yet confirmed on the radio.
+
+**164.** dect_mm.h, dect_base.h, dect_dsaa2.h, dect_proto.h, 2026-12-22, from the clean room [CR 7590AX/A-0019]: **a ULE device proves its UAK when it locates.** New
+`dect_dsaa2_auth()`; `dect_mm_ule_find` and `ops->ule_find` also return the UAK; `ops->ule_located()` takes the new `struct dect_ule_loc` with the key of the device's
+data; `struct dect_mm` gains `ule_auth_len`, `ule_tpui`, `ule_codecs`, `ule_rand_p` and `ule_key`. A stored device's {LOCATE-REQUEST} is answered with
+{AUTHENTICATION-REQUEST} (DSAA2), and with {LOCATE-ACCEPT} only after the right RES. Handsets keep DSAA; with `cfg.ule` all zero nothing of it runs. Tests:
+`test_dsaa2.c`, `test_mm.c`, the daemon's `register-ule` trace. Not yet confirmed on the radio.

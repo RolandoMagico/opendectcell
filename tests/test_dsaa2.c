@@ -2,7 +2,7 @@
 /*
  * Tests for src/libopendectcell/dect_dsaa2.c: AES-128 against the vectors of
  * FIPS 197 (appendix B and C.1), DSAA2 against values computed with openssl's
- * AES from the formulas of [CR 7590AX/A-0016]. There is no vector from a
+ * AES from the formulas of [CR 7590AX/A-0016, A-0019]. There is no vector from a
  * real device yet.
  */
 #include "check.h"
@@ -50,5 +50,13 @@ int main(void)
 	CHECK(!memcmp(out, want_ks, 16));
 	dect_dsaa2_res(out, rand_f, rand_p, res);
 	CHECK(!memcmp(res, want_res, 4));
+
+	/* an authentication with the UAK 30 31 .. 3f, RS 00 01 .. 0f */
+	for (i = 0; i < 16; i++)
+		p[i] = (uint8_t)(0x30u + i);
+	dect_dsaa2_auth(p, k, rand_f, rand_p, res, out);
+	CHECK(!memcmp(res, "\xce\xf6\xe1\x19", 4));
+	CHECK(!memcmp(out, "\x2e\xd5\x24\x17\x6b\xb4\x0b\xc5"
+			   "\x2c\x43\x66\x2a\x81\x51\xb7\xae", 16));
 	return CHECK_DONE();
 }

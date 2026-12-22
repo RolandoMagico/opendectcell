@@ -4,6 +4,7 @@
  * (ule_mail.h, docs/ule-stub-mails.md [CR 7590AX/A-0013, A-0014]).
  */
 #include "ule_mail.h"
+#include "ule_sec.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -279,6 +280,7 @@ size_t ule_describe(const struct dect_mail *m, int show_ids, char *buf,
 	struct ule_rx r;
 	struct ule_conf cf;
 	struct ule_lu10 l;
+	struct ule_pkt pk;
 
 	if (!cap)
 		return 0;
@@ -291,7 +293,13 @@ size_t ule_describe(const struct dect_mail *m, int show_ids, char *buf,
 	} else if (!ule_rx_decode(m, &r)) {
 		outf(&o, "ule: rx data id 0x%04x flags 0x%02x", r.id, r.flags);
 		out_pmid(&o, r.pmid, show_ids);
-		out_records(&o, r.payload, ULE_PAYLOAD_LEN);
+		/* encrypted: only the packet's header can be read */
+		ule_pkt_parse(r.payload, &pk);
+		if (r.flags & ULE_RX_CONTROL)
+			outf(&o, " control");
+		else
+			outf(&o, " seq %u, %u bytes%s", pk.seq, pk.n,
+			     pk.more ? ", more follows" : "");
 	} else if (!ule_conf_decode(m, &cf)) {
 		outf(&o, "ule: tx conf job 0x%04x status 0x%02x%s", cf.job,
 		     cf.status, cf.status & 0x08u ? " (error?)" : "");
@@ -318,5 +326,17 @@ size_t ule_describe(const struct dect_mail *m, int show_ids, char *buf,
 			return 0;
 		}
 	}
+	return o.n;
+}
+
+size_t ule_describe_records(const uint8_t *p, size_t n, char *buf,
+			    size_t cap)
+{
+	struct out o = { buf, cap, 0 };
+
+	if (!cap)
+		return 0;
+	buf[0] = '\0';
+	out_records(&o, p, n);
 	return o.n;
 }

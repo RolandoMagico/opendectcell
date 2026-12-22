@@ -5224,11 +5224,11 @@ static int ule_store(void *ctx, const uint8_t *id, size_t id_len,
 }
 
 static int ule_find(void *ctx, const uint8_t *id, size_t id_len,
-		    uint8_t tpui[3])
+		    uint8_t tpui[3], uint8_t uak[DECT_MM_UAK_LEN])
 {
 	struct dect_base *b = ctx;
 
-	return b->ops->ule_find(b->ctx, id, id_len, tpui);
+	return b->ops->ule_find(b->ctx, id, id_len, tpui, uak);
 }
 
 /* ULE devices on a link set up afresh: the settings and who keeps them. */
@@ -5245,14 +5245,21 @@ static void ule_arm(struct dect_base *b, struct dect_base_link *bl)
 static void ule_located(struct dect_base *b, struct dect_base_link *bl)
 {
 	struct dect_mm *mm = &bl->link.mm;
-	const size_t n = mm->ule_loc_len;
+	struct dect_ule_loc l;
 
-	if (!n)
+	if (!mm->ule_loc_len)
 		return;
+	memset(&l, 0, sizeof(l));
+	memcpy(l.id, mm->ule_loc_id, mm->ule_loc_len);
+	l.id_len = (uint8_t)mm->ule_loc_len;
+	memcpy(l.key, mm->ule_key, sizeof(l.key));
+	memcpy(l.rs, mm->rs, sizeof(l.rs));
+	memcpy(l.rand_f, mm->rand_f, sizeof(l.rand_f));
+	memcpy(l.rand_p, mm->ule_rand_p, sizeof(l.rand_p));
 	mm->ule_loc_len = 0;
-	dect_base_log(b, "reg: a ULE device located");
+	dect_base_log(b, "reg: a ULE device located, its key proven");
 	if (b->ops && b->ops->ule_located)
-		b->ops->ule_located(b->ctx, mm->ule_loc_id, n);
+		b->ops->ule_located(b->ctx, &l);
 }
 
 /*
@@ -5276,7 +5283,7 @@ void dect_base_ule_tick(struct dect_base *b, uint64_t now)
 		if (!bl->ule_release_at)
 			bl->ule_release_at = now + DECT_BASE_ULE_HOLD_MS;
 		if (now < bl->ule_release_at || l->mm.ident_pending ||
-		    dect_cc_busy(&l->cc))
+		    l->mm.pt_auth || dect_cc_busy(&l->cc))
 			return;
 	}
 	if (l->mm.out_count || l->lapc.outstanding || l->lapc.txq_count)

@@ -3,7 +3,8 @@
  * The STUB's ULE primitives and the payload records of the vendor-format
  * devices: encode and decode only. No I/O, no daemon state; tested by
  * tests/test_ule.c. The facts are in docs/ule-stub-mails.md
- * [CR 7590AX/A-0013, A-0014], all analysed, none yet seen on the wire;
+ * [CR 7590AX/A-0013, A-0014]; 0x0152, 0x015F and 0xF602 seen on the wire,
+ * the others analysed only;
  * the design is docs/ule-layer.md.
  *
  * Byte order: 16-bit STUB parameters are little-endian, except the device
@@ -115,5 +116,9 @@ void ule_enc_page(struct dect_mail *m, uint16_t devno);
  */
 size_t ule_describe(const struct dect_mail *m, int show_ids, char *buf,
 		    size_t cap);
+
+/* The records of a decrypted message as text, with a leading blank each. */
+size_t ule_describe_records(const uint8_t *p, size_t n, char *buf,
+			    size_t cap);
 
 #endif

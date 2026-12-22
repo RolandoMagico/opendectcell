@@ -105,6 +105,14 @@ struct dect_ule_rec {
 	uint8_t uak[DECT_MM_UAK_LEN];
 };
 
+/* A ULE device that located, for ops->ule_located() (API 164). */
+struct dect_ule_loc {
+	uint8_t id[DECT_MM_PORTID_MAX];
+	uint8_t id_len;
+	uint8_t key[16];	/* the key of its data, new each time; its counters start at 0 */
+	uint8_t rs[16], rand_f[8], rand_p[8];	/* what it was derived from, with the UAK */
+};
+
 /* What the host does for the stack (S1c, S2.1). Any may be NULL. */
 struct dect_base_ops {
 	/* Store record i, which changed (r is it, the working copy). */
@@ -215,13 +223,16 @@ struct dect_base_ops {
 	int  (*ule_registered)(void *ctx, const struct dect_ule_rec *r);
 	/*
 	 * A location registration on any link (API 162): 0 and the TPUI if the
-	 * identity is a stored ULE device's, else -1. The TPUI's three octets
+	 * identity is a stored ULE device's, with its UAK (API 164), else -1. The TPUI's three octets
 	 * are also its PMID in the chip.
 	 */
 	int  (*ule_find)(void *ctx, const uint8_t *id, size_t id_len,
-			 uint8_t tpui[3]);
-	/* ... its accept is on the way: enter the PMID in the chip (API 162). */
-	void (*ule_located)(void *ctx, const uint8_t *id, size_t id_len);
+			 uint8_t tpui[3], uint8_t uak[DECT_MM_UAK_LEN]);
+	/*
+	 * ... it proved the UAK and its accept is on the way: enter the PMID
+	 * in the chip, take the key of its data (API 164: a struct).
+	 */
+	void (*ule_located)(void *ctx, const struct dect_ule_loc *l);
 };
 
 /*

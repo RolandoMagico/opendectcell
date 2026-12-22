@@ -108,3 +108,21 @@ void dect_dsaa2_res(const uint8_t ks[DECT_DSAA2_KEY_LEN],
 	dect_aes128(ks, in, o);
 	memcpy(res, o, DECT_DSAA2_RES_LEN);
 }
+
+void dect_dsaa2_auth(const uint8_t uak[DECT_DSAA2_KEY_LEN],
+		     const uint8_t rs[DECT_DSAA2_RS_LEN],
+		     const uint8_t rand_f[DECT_DSAA2_RAND_LEN],
+		     const uint8_t rand_p[DECT_DSAA2_RAND_LEN],
+		     uint8_t res[DECT_DSAA2_RES_LEN],
+		     uint8_t dck[DECT_DSAA2_KEY_LEN])
+{
+	uint8_t ks[16], t[16];
+
+	dect_dsaa2_ks(uak, rs, ks);
+	memcpy(t, rand_f, 8);
+	memcpy(t + 8, rand_p, 8);
+	dect_aes128(ks, t, t);
+	memcpy(res, t, DECT_DSAA2_RES_LEN);
+	t[15] ^= 0x01u;
+	dect_aes128(ks, t, dck);
+}

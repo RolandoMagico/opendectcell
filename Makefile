@@ -28,8 +28,8 @@ XCC     := $(TCBIN)/arm-openwrt-linux-gcc
 # The daemon's own files (src/stubd/README.md); the tests compile them into one unit (tests/stubd_unit.h).
 STUBD_C := src/stubd/dect-stubd.c src/stubd/stubd_link.c src/stubd/stubd_audio.c src/stubd/stubd_host.c src/stubd/stubd_calls.c \
 	src/stubd/stubd_handsets.c src/stubd/stubd_ctl.c src/stubd/stubd_cell.c src/stubd/stubd_opts.c
-STUBD_H := src/stubd/stubd_internal.h src/stubd/ssc_align.h src/stubd/ule_mail.h src/stubd/ule_store.h
-STUBD_SRC := $(STUBD_C) src/stubd/ssc_align.c src/stubd/ule_mail.c src/stubd/ule_store.c src/libopendectcell/dect_mail.c src/libopendectcell/dect_session.c \
+STUBD_H := src/stubd/stubd_internal.h src/stubd/ssc_align.h src/stubd/ule_mail.h src/stubd/ule_store.h src/stubd/ule_sec.h
+STUBD_SRC := $(STUBD_C) src/stubd/ssc_align.c src/stubd/ule_mail.c src/stubd/ule_store.c src/stubd/ule_sec.c src/libopendectcell/dect_mail.c src/libopendectcell/dect_session.c \
 	src/libopendectcell/dect_cs.c src/libopendectcell/dect_lc.c src/libopendectcell/dect_lapc.c \
 	src/libopendectcell/dect_nwk.c src/libopendectcell/dect_dsaa.c src/libopendectcell/dect_dsaa2.c src/libopendectcell/dect_mm.c src/libopendectcell/dect_cc.c src/libopendectcell/dect_iwu.c src/libopendectcell/dect_contacts.c src/libopendectcell/dect_calls.c \
 	src/libopendectcell/dect_clip.c src/libopendectcell/dect_callinfo.c src/libopendectcell/dect_audio.c \
@@ -167,9 +167,9 @@ $(BUILD)/test_ssc_align: tests/test_ssc_align.c src/stubd/ssc_align.c src/stubd/
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(SAN) -o $@ tests/test_ssc_align.c src/stubd/ssc_align.c
 
-$(BUILD)/test_ule: tests/test_ule.c src/stubd/ule_mail.c src/stubd/ule_mail.h src/stubd/ule_store.c src/stubd/ule_store.h src/libopendectcell/dect_mail.h tests/check.h
+$(BUILD)/test_ule: tests/test_ule.c src/stubd/ule_mail.c src/stubd/ule_mail.h src/stubd/ule_store.c src/stubd/ule_store.h src/stubd/ule_sec.c src/stubd/ule_sec.h src/libopendectcell/dect_dsaa2.c src/libopendectcell/dect_dsaa2.h src/libopendectcell/dect_mail.h tests/check.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(SAN) -Isrc/libopendectcell -DBUILD_DIR='"$(BUILD)"' -o $@ tests/test_ule.c src/stubd/ule_mail.c src/stubd/ule_store.c
+	$(CC) $(CFLAGS) $(SAN) -Isrc/libopendectcell -DBUILD_DIR='"$(BUILD)"' -o $@ tests/test_ule.c src/stubd/ule_mail.c src/stubd/ule_store.c src/stubd/ule_sec.c src/libopendectcell/dect_dsaa2.c
 
 $(BUILD)/test_callinfo: tests/test_callinfo.c src/libopendectcell/dect_callinfo.c src/libopendectcell/dect_nwk.c src/libopendectcell/dect_callinfo.h tests/check.h
 	@mkdir -p $(BUILD)

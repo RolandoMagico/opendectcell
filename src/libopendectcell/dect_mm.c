@@ -108,6 +108,7 @@ void dect_mm_wipe(struct dect_mm *mm)
 	secure_zero(mm->rs, sizeof(mm->rs));
 	secure_zero(mm->rand_f, sizeof(mm->rand_f));
 	secure_zero(mm->cfg.pin, sizeof(mm->cfg.pin));
+	secure_zero(mm->ule_key, sizeof(mm->ule_key));
 	mm->uak_known = 0;
 }
 
@@ -339,6 +340,9 @@ static void send_auth_request_fp(struct dect_mm *mm, uint8_t octet5);
 
 #define PT_AUTH_TERMINATE	1u	/* before its own deregistration */
 #define PT_AUTH_LOCATE		2u	/* before its location registration */
+#define PT_AUTH_ULE		3u	/* ... a ULE device's, with DSAA2 */
+
+static void send_ule_locate_accept(struct dect_mm *mm);
 
 static void terminate_answer(struct dect_mm *mm, int accept, uint8_t why)
 {
@@ -400,6 +404,18 @@ static void on_terminate_request(struct dect_mm *mm, const uint8_t *ies,
 /* The end of our authentication of the PT, for whichever procedure. */
 static void pt_auth_result(struct dect_mm *mm, int ok)
 {
+	if (mm->pt_auth == PT_AUTH_ULE) {
+		mm->pt_auth = 0;
+		mm->pt_auth_deadline_ms = 0;
+		if (ok) {
+			mm->stats.locate_auth_ok++;
+			send_ule_locate_accept(mm);
+		} else {
+			mm->stats.locate_auth_failed++;
+			send_locate_reject(mm, DECT_MM_REJECT_AUTH_FAILED);
+		}
+		return;
+	}
 	if (mm->pt_auth == PT_AUTH_LOCATE) {
 		mm->pt_auth = 0;
 		mm->pt_auth_deadline_ms = 0;
@@ -445,13 +461,41 @@ static int check_res(const struct dect_mm *mm, const uint8_t *ies,
 	return memcmp(res, xres, DECT_AUTH_RES_LEN) == 0;
 }
 
+/*
+ * A ULE device's: <<RAND>> (RAND_P) and <<RES>>, checked with DSAA2
+ * [CR 7590AX/A-0019 §C]. 1 if it holds the UAK; mm->ule_key then is the key
+ * of its data.
+ */
+static int check_ule_res(struct dect_mm *mm, const uint8_t *ies,
+			 size_t ies_len)
+{
+	uint8_t xres[DECT_DSAA2_RES_LEN];
+	const uint8_t *rand_p, *res;
+	size_t rand_len, res_len;
+
+	rand_p = dect_nwk_find_ie(ies, ies_len, DECT_IE_RAND, &rand_len);
+	res = dect_nwk_find_ie(ies, ies_len, DECT_IE_RES, &res_len);
+	if (!rand_p || rand_len != sizeof(mm->ule_rand_p) || !res ||
+	    res_len != sizeof(xres))
+		return 0;
+	memcpy(mm->ule_rand_p, rand_p, sizeof(mm->ule_rand_p));
+	dect_dsaa2_auth(mm->cipher_uak, mm->rs, mm->rand_f, mm->ule_rand_p,
+			xres, mm->ule_key);
+	return memcmp(res, xres, sizeof(xres)) == 0;
+}
+
 /* The handset's AUTHENTICATION-REPLY to our challenge (pt_auth). */
 static void on_auth_reply_pt(struct dect_mm *mm, const uint8_t *ies,
 			     size_t ies_len)
 {
 	uint8_t dck[DECT_CIPHER_KEY_LEN], xres[DECT_AUTH_RES_LEN];
-	int ok = check_res(mm, ies, ies_len, dck, xres) == 1;
+	int ok;
 
+	if (mm->pt_auth == PT_AUTH_ULE) {
+		pt_auth_result(mm, check_ule_res(mm, ies, ies_len));
+		return;
+	}
+	ok = check_res(mm, ies, ies_len, dck, xres) == 1;
 	if (ok)
 		mm->authenticated = 1;
 	pt_auth_result(mm, ok);
@@ -907,10 +951,9 @@ static void learn_self_description(struct dect_mm *mm, const uint8_t *ies,
  * codec list only to a device that sent one. The TPUI assignment then runs
  * as a handset's does.
  */
-static void send_ule_locate_accept(struct dect_mm *mm, const uint8_t *id,
-				   size_t id_len, const uint8_t t[3],
-				   int codecs)
+static void send_ule_locate_accept(struct dect_mm *mm)
 {
+	const uint8_t *t = mm->ule_tpui;
 	const uint8_t tpui[5] = { TPUI_ID_TYPE, TPUI_ID_LEN, t[0], t[1], t[2] };
 	const uint8_t area[1] = { (uint8_t)(0x40u | ari_len(mm->cfg.rfpi)) };
 	size_t plen = mm->cfg.ule.prop_len;
@@ -929,12 +972,11 @@ static void send_ule_locate_accept(struct dect_mm *mm, const uint8_t *id,
 		off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off,
 				      DECT_IE_ESCAPE_TO_PROPRIETARY,
 				      mm->cfg.ule.prop, plen);
-	if (codecs)
+	if (mm->ule_codecs)
 		off = put_codec_list(mm, b, off);
 	txq_commit(mm, idx, off);
 	mm->stats.ule_located++;
-	memcpy(mm->ule_loc_id, id, id_len);
-	mm->ule_loc_len = id_len;
+	mm->ule_loc_len = mm->ule_auth_len;
 	mm->tpui_confirmed = 0;
 	mm->tpui_timed_out = 0;
 	mm->tpui_rejected = 0;
@@ -958,7 +1000,7 @@ static void on_locate_request(struct dect_mm *mm, const uint8_t *ies,
 {
 	const uint8_t *la, *pid;
 	size_t la_len, pid_len;
-	uint8_t tpui[3];
+	uint8_t tpui[3], ule_uak[DECT_MM_UAK_LEN];
 
 	mm->stats.locate_req++;
 
@@ -974,14 +1016,32 @@ static void on_locate_request(struct dect_mm *mm, const uint8_t *ies,
 		send_locate_reject(mm, DECT_MM_REJECT_IE_ERROR);
 		return;
 	}
-	/* A ULE device: no handset record, no key asked, its own TPUI. */
+	/*
+	 * A ULE device: no handset record, its own TPUI. It proves its UAK
+	 * first, always: the key of its data comes from that
+	 * [CR 7590AX/A-0019 §C].
+	 */
 	if (mm->cfg.ule.enabled && mm->ule_find && pid_len &&
 	    pid_len <= sizeof(mm->ule_loc_id) &&
-	    !mm->ule_find(mm->ule_ctx, pid, pid_len, tpui)) {
-		send_ule_locate_accept(mm, pid, pid_len, tpui,
-				       dect_nwk_find_ie(ies, ies_len,
-							DECT_IE_CODEC_LIST,
-							&la_len) != NULL);
+	    !mm->ule_find(mm->ule_ctx, pid, pid_len, tpui, ule_uak)) {
+		if (mm->pt_auth)
+			return;		/* its repeat while we wait */
+		if (!rand_f || !rs) {
+			send_locate_reject(mm, DECT_MM_REJECT_AUTH_FAILED);
+			return;
+		}
+		memcpy(mm->ule_loc_id, pid, pid_len);
+		mm->ule_auth_len = pid_len;
+		memcpy(mm->ule_tpui, tpui, sizeof(mm->ule_tpui));
+		mm->ule_codecs = dect_nwk_find_ie(ies, ies_len,
+						  DECT_IE_CODEC_LIST,
+						  &la_len) != NULL;
+		memcpy(mm->cipher_uak, ule_uak, sizeof(mm->cipher_uak));
+		memcpy(mm->rand_f, rand_f, sizeof(mm->rand_f));
+		memcpy(mm->rs, rs, sizeof(mm->rs));
+		mm->pt_auth = PT_AUTH_ULE;
+		mm->pt_auth_deadline_ms = 0;
+		send_auth_request_fp(mm, 0x18u);	/* store the key, no. 8 */
 		return;
 	}
 	/* Only handsets we hold a subscription for; none held, none known. */
@@ -1082,12 +1142,15 @@ static void send_auth_request_fp(struct dect_mm *mm, uint8_t octet5)
 	if (!b)
 		return;
 	at[2] = octet5;
+	if (mm->pt_auth == PT_AUTH_ULE)
+		at[0] = AUTH_ALG_DSAA2;
 	off = hdr(mm, b, DECT_TI_ORIGINATOR, DECT_MM_AUTHENTICATION_REQUEST);
 	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_AUTH_TYPE, at, sizeof(at));
 	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RAND,
 			      mm->rand_f, sizeof(mm->rand_f));
 	off = dect_nwk_put_ie(b, DECT_LAPC_MSG_MAX, off, DECT_IE_RS,
-			      mm->rs, KEY_ALLOC_RS_LEN);
+			      mm->rs, mm->pt_auth == PT_AUTH_ULE ?
+			      sizeof(mm->rs) : KEY_ALLOC_RS_LEN);
 	txq_commit(mm, idx, off);
 }
 
