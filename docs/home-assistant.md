@@ -24,8 +24,8 @@ devices ~~ air ~~ chip ── dect-stubd ──(control socket)── dect-mqtt 
 - **`dect-mqtt`**, new, a small C program in a package of its own,
   `opendectcell-mqtt`: a client of the control socket and of the broker. It
   translates, and holds neither keys nor radio logic. If it dies, the base runs on.
-- **The broker** is not on this box: the one Home Assistant already uses
-  (decision 1).
+- **The broker** is not on this box: the one that already runs next to Home
+  Assistant in the LAN (decision 1).
 
 Why a C program with `libmosquitto` and not a script around `mosquitto_pub`:
 one lasting connection is needed for the last will (section 4), and no password
@@ -191,6 +191,14 @@ contact over nights, the plug's energy value.
   tolerable only in one's own LAN; over anything else TLS is a must (decision 2).
   With TLS the broker's certificate is always checked; there is no switch to
   turn that off.
+- **With TLS, `host` must be the name in the certificate**, not an address or a
+  local name that the certificate does not hold. If the box cannot resolve that
+  name, it gets an entry of its own (`/etc/config/dhcp`, `config domain`, name
+  and LAN address), so the connection stays in the LAN and the check still
+  works. For a certificate of one's own authority: `ca_file`; for a public one
+  the package `ca-bundle`. To be tried in step 2 of section 11.
+- Address, port, user and password have no default. While one is missing,
+  `dect-mqtt` does not start and the log says which.
 - Whoever may write to the broker may switch the plug. This cannot be solved here.
 - [privacy-and-data.md](privacy-and-data.md) gets the new files and says that
   window and power data leave the box.
@@ -201,7 +209,7 @@ contact over nights, the plug's energy value.
 |---|---|---|
 | `opendectcell-mqtt` (new) | `dect-mqtt` | `opendectcell`, one of the libraries below |
 | `libmosquitto-nossl` | without TLS | `libcares` |
-| `libmosquitto-ssl` | with TLS | `libcares`, `libopenssl` |
+| `libmosquitto-ssl` | with TLS | `libcares`, `libopenssl`; `ca-bundle` for a public certificate |
 
 Dependencies as in OpenWrt's `net/mosquitto` (2.0.23, master, 2026-12-22). Not needed:
 the broker `mosquitto`, `mosquitto-client`. For the first test
@@ -219,8 +227,8 @@ Makefile and a new package. So it needs a **full image**.
 
 | | Question | Recommendation |
 |---|---|---|
-| 1 | Which broker, and at which address? | the one Home Assistant uses, for example its Mosquitto add-on; not on the box |
-| 2 | TLS to the broker? | without, if box and broker are in the same trusted LAN; with, otherwise |
+| 1 | Which broker? | **settled 2026-12-22:** the maintainer's existing one, at a fixed LAN address; ports 1883 and 8883 are open and reachable from the box. The address is set on the box only |
+| 2 | TLS to the broker? | without, if box and broker are in the same trusted LAN; with, otherwise. Without is simpler here: the box does not resolve the public name of the server today |
 | 3 | The contact after a restart of the base: "unknown", or the last known state? | "unknown" until it reports. The last state may be wrong, and a window shown as closed that is open is the worse mistake |
 | 4 | May the base run, and transmit, all the time from boot? | yes, else Home Assistant has nothing to show; switched on by the maintainer after the first test |
 | 5 | Names, and is the Control 350 on a window or a door? | names in the configuration, Home Assistant can rename them |
