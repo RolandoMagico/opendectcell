@@ -74,6 +74,13 @@ struct ule_fritz_values {
 	uint32_t meter[ULE_FRITZ_METERS]; /* power, current, voltage, energy, factor */
 };
 
+/*
+ * The standby rule in a plug's answer (docs/ule-stub-mails.md §19): 1 it switches
+ * itself off after *s seconds below *power (0.01 W), 0 it has no active rule,
+ * -1 r is no such answer.
+ */
+int ule_fritz_standby(const struct ule_rec *r, uint32_t *power, uint32_t *s);
+
 /* Take what record r holds into v: the ULE_FRITZ_HAS_ bit, 0 if nothing. */
 unsigned ule_fritz_read(struct ule_fritz_values *v, const struct ule_rec *r);
 

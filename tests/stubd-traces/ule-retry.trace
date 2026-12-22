@@ -34,6 +34,9 @@ chip 015d 00 10 02 00 00 00 10
 ev ule-job id=0010 job=2 result=retry
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0
+# it has no standby rule, so it is not asked for one
+chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0
 tick 1900
 tick 200
 mail 015e 00 00 10 09 00 00 10 00

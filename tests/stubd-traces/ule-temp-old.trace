@@ -22,6 +22,9 @@ chip 0152 00 01 04 00 20 00 00 00 00 e6 00 00 00 00 00 00 00 00 00 00 00 00 00 0
 ev ule device=1 id=0010 kind=plug seen=0 temp=230
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=230
+# it has no standby rule, so it is not asked for one
+chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=230
 tick 299000
 mail f600
 mail f600

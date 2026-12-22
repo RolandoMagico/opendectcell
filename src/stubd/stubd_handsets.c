@@ -120,6 +120,13 @@ static void state_ule(const struct stubd *s, FILE *f, uint64_t now)
 					(unsigned long)st->v.meter[k]);
 			if (st->v.known & ULE_FRITZ_HAS_TEMP)
 				fprintf(f, ",\"temp\":%ld", (long)st->v.temp);
+			if (st->rule == RULE_SET)
+				fprintf(f, ",\"standby\":{\"active\":true,"
+					"\"power\":%lu,\"seconds\":%lu}",
+					(unsigned long)st->rule_power,
+					(unsigned long)st->rule_s);
+			else if (st->rule == RULE_NONE)
+				fprintf(f, ",\"standby\":{\"active\":false}");
 		} else if (kind == ULE_KIND_CONTACT) {
 			if (st->v.known & ULE_FRITZ_HAS_CONTACT)
 				fprintf(f, ",\"open\":%u",

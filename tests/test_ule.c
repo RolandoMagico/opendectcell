@@ -203,6 +203,40 @@ static void test_encode(void)
 	CHECK(!memcmp(m.param, "\x0a\x01\x02", 3));	/* big-endian */
 }
 
+static void test_standby(void)
+{
+	/* the answer observed [CR 7590AX/A-0030 §3], then made up */
+	uint8_t d[24] = { 0, 0, 0, 0, 0x14, 0, 5, 0, 0, 0, 0xC8, 0, 0, 7, 8,
+			  0, 0, 0, 0x0F };
+	struct ule_rec r = { 24, ULE_FRITZ_STANDBY, 0, d };
+	uint32_t p = 0, s = 0;
+
+	CHECK_EQ(ule_fritz_standby(&r, &p, &s), 1);
+	CHECK_EQ(p, 200u);
+	CHECK_EQ(s, 1800u);
+	d[10] = 0;			/* no power */
+	CHECK_EQ(ule_fritz_standby(&r, &p, &s), 0);
+	d[9] = d[10] = 0xFF;
+	CHECK_EQ(ule_fritz_standby(&r, &p, &s), 0);
+	d[9] = 0;
+	d[13] = d[14] = 0;		/* no time */
+	CHECK_EQ(ule_fritz_standby(&r, &p, &s), 0);
+	d[13] = d[14] = 0xFF;
+	CHECK_EQ(ule_fritz_standby(&r, &p, &s), 0);
+	d[13] = 0;
+	d[0] = 1;			/* a query */
+	CHECK_EQ(ule_fritz_standby(&r, &p, &s), -1);
+	d[0] = 0;
+	d[4] = 1;			/* another kind of rule */
+	CHECK_EQ(ule_fritz_standby(&r, &p, &s), -1);
+	d[4] = 0x14;
+	r.len = 14;
+	CHECK_EQ(ule_fritz_standby(&r, &p, &s), -1);
+	r.len = 24;
+	r.type = ULE_FRITZ_COUNTDOWN;
+	CHECK_EQ(ule_fritz_standby(&r, &p, &s), -1);
+}
+
 static void test_readings(void)
 {
 	/* made-up figures in the layout of [CR 7590AX/A-0023, A-0027] */
@@ -600,6 +634,7 @@ int main(void)
 	test_sec_tx();
 	test_sec();
 	test_store();
+	test_standby();
 	test_readings();
 	test_caps();
 	test_records();

@@ -110,3 +110,14 @@ unsigned ule_fritz_read(struct ule_fritz_values *v, const struct ule_rec *r)
 	v->known |= has;
 	return has;
 }
+
+int ule_fritz_standby(const struct ule_rec *r, uint32_t *power, uint32_t *s)
+{
+	if (r->type != ULE_FRITZ_STANDBY || r->len < 15u || r->data[0] ||
+	    be32(r->data + 1) != 0x14u)
+		return -1;
+	*power = be32(r->data + 7);
+	*s = be32(r->data + 11);
+	/* [CR 7590AX/A-0031] */
+	return *power && *power != 0xFFFFu && *s && *s != 0xFFFFu;
+}

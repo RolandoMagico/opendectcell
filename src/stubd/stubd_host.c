@@ -874,6 +874,7 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 	struct ule_dev *d = &s->ule_tab.dev[i];
 	uint8_t kind = d->kind;
 	struct ule_rec r;
+	uint32_t power, secs;
 	unsigned got;
 	size_t off = 0;
 	int on;
@@ -891,6 +892,14 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 				st->on = (int8_t)on;
 				st->want = st->held = -1;
 			}
+			continue;
+		}
+		on = ule_fritz_standby(&r, &power, &secs);
+		if (on >= 0) {
+			st->rule = on ? RULE_SET : RULE_NONE;
+			st->rule_power = power;
+			st->rule_s = secs;
+			st->rule_at = 0;
 			continue;
 		}
 		got = (unsigned)ule_fritz_read(&st->v, &r);
@@ -917,6 +926,10 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 		else
 			st->v.known &= ~ULE_FRITZ_HAS_TEMP;
 	}
+	if (kind == ULE_KIND_PLUG && s->audio.ule_send && !st->rule &&
+	    !st->rule_at && now >= st->rule_due &&
+	    st->rule_tries < ULE_RULE_TRIES)
+		st->rule_at = now + ULE_ASK_MS;
 	st->heard = 1;
 	st->seen = now;
 	if (kind != d->kind) {
@@ -1142,6 +1155,10 @@ static void base_ule_located(void *ctx, const struct dect_ule_loc *l)
 	s->ule_state[i].temp_due = 1;
 	s->ule_state[i].temp_tries = 0;
 	s->ule_state[i].ask_at = 0;
+	/* and it may have been at another base meanwhile */
+	s->ule_state[i].rule = RULE_UNKNOWN;
+	s->ule_state[i].rule_tries = 0;
+	s->ule_state[i].rule_due = s->ule_state[i].rule_at = 0;
 	if (s->audio.ule_key)
 		ule_chip_key(s, l);
 	f = ule_dump_open(s);
@@ -1171,7 +1188,9 @@ static void ule_due(struct stubd *s, unsigned i, uint64_t now)
 	static const uint8_t get[1] = { ULE_FRITZ_GET };
 	struct ule_state *st = &s->ule_state[i];
 	struct ule_tx *t = &s->ule_tx[i];
+	uint8_t d[ULE_FRITZ_ASK_MAX];
 	const char *why;
+	unsigned k;
 
 	if (t->c.again) {
 		if (now >= t->c.until) {
@@ -1189,8 +1208,23 @@ static void ule_due(struct stubd *s, unsigned i, uint64_t now)
 		fflush(stdout);
 		return;
 	}
-	if (!st->ask_at || now < st->ask_at || t->waiting)
+	if (t->waiting)
 		return;
+	if (!st->ask_at || now < st->ask_at) {
+		if (!st->rule_at || now < st->rule_at)
+			return;
+		for (k = 0; ule_asks[k].type != ULE_FRITZ_STANDBY; k++)
+			;
+		memset(d, 0, sizeof(d));
+		memcpy(d, ule_asks[k].d, sizeof(ule_asks[k].d));
+		(void)ule_cmd(s, i, ule_asks[k].type, d, ule_asks[k].n,
+			      "a query for the standby rule", 1, now);
+		st->rule_tries++;
+		st->rule_due = now + ULE_TEMP_MS;
+		st->rule_at = 0;
+		fflush(stdout);
+		return;
+	}
 	/* it has located: the one we know may be from before a power cut */
 	if (st->temp_due == 1)
 		st->v.known &= ~ULE_FRITZ_HAS_TEMP;

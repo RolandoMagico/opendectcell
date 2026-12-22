@@ -37,6 +37,7 @@
 #define ULE_TX_WAIT_MS		15000u	/* ours: how long a 0x015D may take */
 #define ULE_ASK_MS		3000u	/* ours: after a plug's first message */
 #define ULE_TEMP_MS		300000u	/* ours: a temperature is old then */
+#define ULE_RULE_TRIES		3u	/* the same for its standby rule */
 #define ULE_TEMP_TRIES		3u	/* unanswered: it has no sensor */
 #define ULE_CMD_WAIT_MS		20000u	/* ours: then a command expires */
 #define ULE_DROP_MORE		0x01u	/* 0x015E P3 bit 0: more follows (assumed) */

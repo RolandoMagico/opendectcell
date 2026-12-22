@@ -592,6 +592,13 @@ struct stubd {
 		uint64_t temp_due;	/* the temperature is old then, 0: open */
 		unsigned temp_tries;	/* queries since the last one */
 		uint64_t ask_at;	/* ask for it then, 0: no */
+		/* the plug's own standby rule (docs/ule-layer.md) */
+		enum { RULE_UNKNOWN, RULE_NONE, RULE_SET } rule;
+		uint32_t rule_power;	/* 0.01 W */
+		uint32_t rule_s;
+		unsigned rule_tries;	/* queries since it located */
+		uint64_t rule_due;	/* not asked for before then */
+		uint64_t rule_at;	/* ask for it then, 0: no */
 	} ule_state[ULE_DEV_MAX];
 	unsigned ule_dumped;		/* lines written to uledump */
 	int ule_restored;		/* the stored PMIDs went to the chip */

@@ -30,6 +30,9 @@ ev error verb=ule-forget reason=not-allowed
 # a plug, and a contact with its battery
 chip 0152 00 01 02 00 40 00 00 00 14 00 23 00 00 00 01 d0 00 00 01 7d 00 03 86 96 00 0d 09 22 00 00 02 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0 switch=off power=464 current=381 voltage=231062 energy=854306 factor=532
+# it has no standby rule, so it is not asked for one
+chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=plug seen=0 switch=off power=464 current=381 voltage=231062 energy=854306 factor=532
 chip 0152 00 01 04 00 20 00 00 00 00 e6 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0 switch=off power=464 current=381 voltage=231062 energy=854306 factor=532 temp=230
 chip 0152 00 01 07 00 11 00 00 80 00 00 00 00 01 02 00 02 00 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 11
@@ -100,4 +103,4 @@ ev ule device=2 id=0011 kind=contact seen=46 open=1 battery=90
 ev ok verb=ule-watch devices=2
 # for the page in LuCI: the same values
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":5000,"switch":"on","power":464,"current":381,"voltage":231062,"energy":854306,"factor":532,"temp":230},{"id":"0011","kind":"contact","seen_ms_ago":46500,"open":1,"battery":90}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":5000,"switch":"on","power":464,"current":381,"voltage":231062,"energy":854306,"factor":532,"temp":230,"standby":{"active":false}},{"id":"0011","kind":"contact","seen_ms_ago":46500,"open":1,"battery":90}]}}
