@@ -289,6 +289,10 @@ bring an old time later. Whether a single job can be taken back is open
 message must be encrypted, with a send counter; its question is logged and
 left unanswered until that is built.
 
+**State (2026-12-22):** built, tested off the box only (`test_ule`, the golden trace
+`ule-time`); the card is
+[bench-7590ax-ule-time.md](journals/bench-7590ax-ule-time.md).
+
 ## Not planned
 
 - HAN-FUN (ETSI devices): none of the user's devices need it.
