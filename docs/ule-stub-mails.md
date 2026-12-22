@@ -618,3 +618,46 @@ paging the 101st), or from the 11th if the job is older than 30 s (the unit is
 was found to take back a single job, only all jobs of one device. A job
 with the time is replaced after about 60 s by one with the new time
 (*assumed*).
+
+## 20. Sending to a plug: waking, retries, models
+
+From [CR 7590AX/A-0026], *analysed* except where noted.
+
+**Waking.** The stock base wakes an Energy 200 for each job: `0x015C`, then at
+once `0x0300` (§3). Not if the device was in contact less than 3 s ago
+(the unit is *assumed*, here and below); it then sends without waking and sets a
+timer of 7 s. Without a confirmation it wakes again after 3, 7, 10, 13 and then
+every 15 s, with `0x015E` (P3 bit 2) and `0x0300`; the job stays in the STUB.
+Without waking a job may lie there for up to 2 minutes: the base reckons with a
+reporting interval of 120 s for these plugs, which fits what was *observed*
+(§7).
+
+**Sending again.** The host's queue holds the plain text. A job sent again is
+encrypted again, with a new id and the send counter of that moment; the same
+cipher text never goes out twice.
+
+**A new key while a job is open:** once the device has located, the base sends
+`0x015E` with P3 `0x09` and the job again. *Assumed*: after the `0x015F`; no need
+for that order was found.
+
+**Before switching** the base demands nothing. In practice the device has got
+`0x07` and mostly `0x03` by then (§19). Whether the device itself needs them is
+open.
+
+**The device's report `0x40`:** the base looks at D1 only, not at D0. What D0 is
+in an answer to a query is open.
+
+**Models.** The base goes by a 16-bit device type:
+
+| Type | Device | Woken |
+|---|---|---|
+| `0x0701`, `0x0702`, `0x0704` | FRITZ!Smart Energy 230, 200, 210 | always |
+| `0x060E` | FRITZ!Smart Energy 250 | only if it reported a wake interval |
+| `0x0703` | FRITZ!DECT Repeater 100 | always |
+| `0x0606`, `0x0607` | FRITZ!Smart Thermo 301 | only if it reported a wake interval |
+| `0x060D` | Control 350 | only if it reported a wake interval |
+
+*Assumed*, from two devices: the high byte is the third byte of
+MODEL-IDENTIFIER, and the whole type stands little-endian at the start of
+sub-element `03` in ESCAPE-TO-PROPRIETARY. What can be switched follows from the
+functions a device reports, not from its type.

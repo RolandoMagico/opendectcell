@@ -16,8 +16,8 @@ The card answers:
 - `dect-stubd` from opendectcell `fc2e640` or later. Only this program differs from
   the image with `8e7759c`; init script, library packages and kernel module are the
   same. `dect-stubd --help 2>&1 | grep ule-switch` must print a line.
-- The second FRITZ! Energy device: note the model and the article number from
-  its label, no serial number. Freed from its stock box or reset, that box out
+- The second FRITZ! Energy device, an Energy 200 like the first [CR
+  7590AX/A-0026]. Freed from its stock box or reset, that box out
   of reach or with its DECT off.
 - **A harmless load** in it: a lamp. No heater, fridge, computer or medical
   device: the socket may switch at any moment, also a while after a command.
@@ -88,7 +88,10 @@ sleep 5; logread | sed -n '/E.4 query/,$p' | grep "ule: "
 - `ok verb=ule-query job=…`, then `confirmed (status 0x00)`.
 - **Pass:** a `says … [0040 switch-230v: …]` line comes within a few seconds
   of the confirmation, out of the 2-minute rhythm. This is the proof that the
-  device decrypts what we send. Note the bytes.
+  device decrypts what we send. Note the bytes: if the first one is `01`, the
+  build of `fc2e640` writes no `switch on`/`off` line after it.
+- No answer within 10 s: the job may wait up to 2 minutes. Repeat it once
+  with `page=1`.
 - `reason=waiting`: the last job is still open; wait 15 s.
 
 ## E.5: switch, without paging
@@ -111,7 +114,10 @@ logger -t bench "E.5 on"; dect-stubd --ctl 'ule-switch device=N state=on'
 - Then leave it on for 5 minutes: does it stay on? (The first device switched
   itself off after 3 to 4 s.)
 
-## E.6: with paging, only if E.5 was slow
+## E.6: with paging
+
+The stock base wakes the plug for every job [CR 7590AX/A-0026 §3], so run this
+also if E.5 was fast.
 
 ```
 logger -t bench "E.6 off"; dect-stubd --ctl 'ule-switch device=N state=off page=1'
@@ -142,7 +148,7 @@ uci set opendectcell.main.enabled=0; uci commit opendectcell
 ## Send back
 
 - `/tmp/switch.log` without IPUI and RFPI, all `ule:` lines in full;
-- the model and article number, the lamp's power, the times when it switched;
+- the lamp's power, the times when it switched;
 - **not** the dump, **not** `/etc/opendectcell/ule/devices`.
 
 ## Results

@@ -314,7 +314,8 @@ of its own, 0 after each location registration.
   until the device has located again.
 - **A new key with a job still open:** the chip then holds a message that the
   device can no longer decrypt. We drop it with `0x015E`, P3 `0x08`, before
-  the `0x015F` (order *assumed*, Q-0018).
+  the `0x015F`. The stock base does it after it and with P3 `0x09`, because it
+  sends the job again [CR 7590AX/A-0026 §1]; we do not.
 
 **Commands** on the control socket (bridge-interface.md §2.2), so also with
 `dect-stubd --ctl`:
@@ -325,9 +326,10 @@ of its own, 0 after each location registration.
 | `ule-switch device=N state=on` or `off` | `0x40`: `02 01` or `02 00` |
 
 - N is the number in the log's `ule: device N`.
-- `page=1` also sends `0x0300`, which wakes a sleeping device. Whether a plug
-  needs it is open (Q-0018); without it the job may wait until the device
-  reports, up to about 2 minutes.
+- `page=1` also sends `0x0300`, which wakes a sleeping device. The stock
+  base does that for every job to an Energy 200; without it the job may wait
+  up to 2 minutes, until the plug reports [CR 7590AX/A-0026 §3]. It becomes
+  the default for plugs once the bench has shown that it works.
 - **`ule-switch` only goes to a device that has reported a switch state since
   the daemon started.** So a wrong number never sends a switch command to a
   contact or a radiator controller. `ule-query` brings the report forward.
