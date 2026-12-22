@@ -700,22 +700,34 @@ static void ule_slow_add(struct stubd *s, unsigned i, unsigned bits,
 }
 
 /*
- * Device i is awake: the start records it has not had for a while. It may locate
- * several times within seconds, and fetches the time only if it lies in the chip
- * by then [CR 7590AX/A-0034 §7, A-0036 §2].
+ * Device i is awake: all its start records, each time it locates. If one location
+ * of a round goes without, it is back after 2 minutes and not after 16
+ * [CR 7590AX/A-0037]. Two sets are a second apart; the later one then waits.
  */
 static void ule_slow_start(struct stubd *s, unsigned i, uint64_t now)
 {
-	const struct ule_tx *t = &s->ule_tx[i];
-	unsigned bits = ULE_SLOW_STEP1 & ~t->q.pend, k;
+	struct ule_tx *t = &s->ule_tx[i];
+	const uint64_t next = t->q.started ? t->q.started + ULE_START_MS : 0;
+	const unsigned bits = ULE_SLOW_STEP1 & ~t->q.pend;
 
-	for (k = 0; k < ULE_SLOW_BITS; k++)
-		if (t->q.conf[k] && now - t->q.conf[k] <
-		    (1u << k == ULE_SLOW_TIME ? ULE_TIME_ONCE_MS : ULE_ONCE_MS))
-			bits &= ~(1u << k);
 	s->ule_state[i].start_due = 0;
 	if (bits)
 		ule_slow_add(s, i, bits, now);
+	if (now < next)
+		t->q.again = next;
+	t->q.started = now < next ? next : now;
+}
+
+/*
+ * Which of those that wait goes first: the target after the time, as the device
+ * goes by the time of the change, and before the queries, so that they bring it.
+ */
+static unsigned ule_slow_next(unsigned pend)
+{
+	if ((pend & ULE_SLOW_TARGET) &&
+	    !(pend & (ULE_SLOW_VERSION | ULE_SLOW_TIME)))
+		return ULE_SLOW_TARGET;
+	return 1u << ule_slow_bit(pend);
 }
 
 /* Step 2, if the query has brought no values. */
@@ -917,7 +929,7 @@ static int ule_slow_due(struct stubd *s, unsigned i, uint64_t now)
 	if (t->waiting || t->q.redo)
 		(void)ule_drop(s, i, ULE_DROP_JOBS | ULE_DROP_MORE);
 	t->q.redo = 0;
-	bit = 1u << ule_slow_bit(t->q.pend);
+	bit = ule_slow_next(t->q.pend);
 	n = ule_slow_put(s, i, bit, p);
 	if (!n) {
 		ule_slow_end(s, i, bit, "not sent: our clock is not set");

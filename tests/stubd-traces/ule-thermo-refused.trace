@@ -42,7 +42,15 @@ tick 1000
 # maybe from before the delivery
 chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 order=delivered wanted=190
-tick 10000
+tick 5000
+# in the same round still
+chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 order=delivered wanted=190
+# and in the next
+tick 30000
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 30000
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
 chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule-job id=0010 job=5 result=failed
 ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 order=failed

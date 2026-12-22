@@ -597,6 +597,7 @@ struct stubd {
 			uint64_t until[ULE_SLOW_BITS];
 			uint64_t conf[ULE_SLOW_BITS];	/* confirmed then, or 0 */
 			uint64_t again;		/* not sent before then */
+			uint64_t started;	/* its last start records */
 			unsigned tries;		/* given back so often */
 			int      redo;		/* drop it in the chip first */
 			uint8_t  target;	/* wanted, 0.5 degrees C */
