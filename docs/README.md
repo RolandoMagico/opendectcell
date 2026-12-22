@@ -69,7 +69,7 @@ chip. They are the basis for the code.
 |---|---|
 | [stub-api.md](stub-api.md) | Catalogue of the messages ("mails") between the router and the chip firmware |
 | [ule-layer.md](ule-layer.md) | Design of the ULE layer in dect-stubd: where it lives, the steps U1-U5 |
-| [home-assistant.md](home-assistant.md) | The ULE devices in Home Assistant over MQTT: design, step 1 (`dect-stubd`) built |
+| [home-assistant.md](home-assistant.md) | The ULE devices in Home Assistant over MQTT: how it works, its settings, the page in LuCI |
 | [ule-stub-mails.md](ule-stub-mails.md) | What the chip firmware offers for ULE devices and what the host must do itself (analysed, 7590 AX 08.25) |
 | [stub-pcm-control-channel.md](stub-pcm-control-channel.md) | How those mails travel on the PCM bus: framing, checksums, audio paths |
 | [stub-loader-protocol.md](stub-loader-protocol.md) | Uploading the chip firmware over the UART |

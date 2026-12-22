@@ -21,6 +21,7 @@ Contents:
    - [VoIP Profiles](#23-voip-profiles)
    - [Phonebook](#24-phonebook)
    - [Advanced](#26-advanced)
+   - [Smart home](#27-smart-home)
 3. [Status > DECT: the DECT Monitor](#3-status--dect-the-dect-monitor)
 4. [Cell mode: the box as a controller's cell](#4-cell-mode-the-box-as-a-controllers-cell)
 5. [When something doesn't work](#5-when-something-doesnt-work)
@@ -67,8 +68,9 @@ Once the packages and the chip firmware are installed
 
 ## 2. Network > DECT
 
-The page has up to six tabs: *General*, *Handsets*, *VoIP Profiles*,
-*Phonebook* (only with the `opendectcell-carddav` package), *Firmware* and *Advanced*. If
+The page has up to seven tabs: *General*, *Handsets*, *VoIP Profiles*,
+*Phonebook* (only with the `opendectcell-carddav` package), *Smart home* (only on boxes
+whose DECT chip offers ULE), *Firmware* and *Advanced*. If
 the box is a cell of a controller, the page looks different: see
 [section 4](#4-cell-mode-the-box-as-a-controllers-cell).
 
@@ -362,6 +364,30 @@ board profile.
 
 On a FRITZ!Box 7520, 7530 or 7412, leave all of these empty.
 
+### 2.7 Smart home
+
+FRITZ!Smart sockets and door or window contacts (DECT-ULE), and their way to Home
+Assistant. Only on boxes whose DECT chip offers it: the FRITZ!Box 7590 AX v2.
+
+| Field | What it does |
+|---|---|
+| **Use smart home devices** | Switches the service on. It needs the DECT base, which then transmits all the time, so the page asks first and ticks *Enable the DECT base* with it |
+| **Devices** | State, readings and last report of each device, refreshed every few seconds. A contact is *not known yet* after a restart until it is opened or closed. **Edit** sets the name and the kind of a contact (door, window) for Home Assistant and counts after *Save & Apply*. **Remove** deletes the device's key for good |
+| **Register a device** | Opens the registration, as for a handset. Then start the registration at the device; it asks for no PIN |
+
+With the package `opendectcell-mqtt` also:
+
+| Field | What it does |
+|---|---|
+| **Show them in Home Assistant** | Sends the devices to an MQTT broker that Home Assistant uses too. They appear there by themselves, and sockets can be switched from there |
+| **Connection** | Whether the broker is connected, or why not |
+| **Broker**, **Port** | The broker's address or name; 1883, with TLS usually 8883 |
+| **User name** | A user of its own on the broker |
+| **Password** | Only says whether one is set. *Set…* stores a new one, which counts at once; the page cannot read it back |
+| **Encrypt (TLS)**, **CA certificate** | Without TLS the password and all values cross the network in clear. With it the broker's certificate is always checked |
+
+More: [home-assistant.md](home-assistant.md).
+
 ## 3. Status > DECT: the DECT Monitor
 
 The Monitor shows what the base is doing, refreshed every 2 seconds. It
@@ -543,6 +569,9 @@ More causes and fixes are in [install.md](install.md#when-something-doesnt-work)
 | Calls connect but one side hears nothing | NAT: try *NAT traversal for media: STUN* in the profile, or check *Network interface* |
 | A call is not HD | Both ends need G.722: the handset (Status: *G.722, wideband*), the profile's codecs, and the other party's phone |
 | Phonebook: *Last sync: failed* | The reason follows. Check the server address (https only), user name and app password, and that at least one book is ticked |
+| Smart home: *Not connected: Lookup error* | The box cannot resolve the broker's name. After a restart it knows names from DHCP only once the device renews its lease: use the broker's address, or a static lease with a DNS entry |
+| Smart home: *Not connected: … not authorised* | User name or password. Set the password again |
+| Smart home: *Not running* | Status > System Log, lines with `opendectcell-mqtt` or `mqtt:`: usually a setting is missing |
 | A handset searches for its base after a restart | Handsets wait longer and longer between searches. Give it half a minute, or press a key on it |
 
 If you are stuck, please open an issue: [CONTRIBUTING.md](../CONTRIBUTING.md)
@@ -563,6 +592,7 @@ reboot and a firmware upgrade (sysupgrade keeps them). For the command line:
 | A VoIP profile | `config voip 'voip<N>'`: `name`, `line_name`, `display`, `user`, `authuser`, `password`, `domain`, `register`, `regint`, `transport`, `outbound`, `outbound2`, `sipnat`, `medianat`, `stunserver`, `stunuser`, `stunpass`, `rtpkeep`, `media_auto`, `codec`, `ptime`, `dtmf`, `rel100`, `mwi`, `transfer`, `enc_auto`, `mediaenc`, `extra` |
 | Settings for all profiles | `opendectcell.main.sip_port`, `.rtp_ports`, `.net_interface`, `.dns_server`, `.rtp_dscp`, `.sip_dscp`, `.jitter`, `.tls_verify`, `.tls_cafile` |
 | Phonebook | `config carddav 'carddav'`: `enabled`, `url`, `username`, `password`, `list book`, `default`, `interval`, `ca_file`, `allow_clear` |
+| Smart home | `opendectcell.ule.enabled`; the rest in `/etc/config/opendectcell-mqtt`: `config mqtt 'mqtt'` (`enabled`, `host`, `port`, `username`, `tls`, `ca_file`) and one `config device` per device (`id`, `name`, `class`). The password: `/etc/opendectcell-mqtt.password` |
 | Advanced | `opendectcell.main.firmware_dir`, `.first`, `.second`, `.fw_allow_unverified`, `.uart`, `.factory_mtd`, `.factory_offset`, `.mode`, `.stores`, `.options` |
 | Cell mode | `opendectcell.main.role` (`cell`), `.cell_plain_rtp` |
 

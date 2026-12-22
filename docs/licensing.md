@@ -27,7 +27,7 @@ Counts are of files carrying `SPDX-License-Identifier` (build artefacts and git-
 | PC tools | `tools/` | GPL-2.0-or-later | 28 files with a header; `tools/release/OPENWRT_VERSION` (a version string) has none |
 | Tests | `tests/` | GPL-2.0-or-later | 36 files; the `*.trace` replay files have no header |
 | OpenWrt feed: package and scripts | `openwrt/net/opendectcell/` | GPL-2.0-or-later (headers) | `PKG_LICENSE:=GPL-2.0-or-later GPL-2.0-only`, `PKG_LICENSE_FILES:=LICENSE`. The config, keep lists and `opendectcell.ntp-hotplug` have no header |
-| OpenWrt feed: LuCI app | `openwrt/applications/luci-app-opendectcell/` | GPL-2.0-or-later | `PKG_LICENSE:=GPL-2.0-or-later` in its `Makefile`; both JS views carry the header; `menu.d` and `acl.d` JSON and the `.pot` file have no header |
+| OpenWrt feed: LuCI app | `openwrt/applications/luci-app-opendectcell/` | GPL-2.0-or-later | `PKG_LICENSE:=GPL-2.0-or-later` in its `Makefile`; its JS files carry the header; `menu.d` and `acl.d` JSON and the `.pot` file have no header |
 | OpenWrt feed: kernel-module packages | `openwrt/kernel/*/Makefile` | GPL-2.0-only (headers) | the Makefiles only; see section 4 |
 | OpenWrt feed: patched uclient module | `openwrt/utils/ucode-mod-opendectcell-uclient/` | Makefile GPL-2.0-or-later; `PKG_LICENSE:=ISC` | two patches to uclient, no header on the patch files; `PKG_LICENSE_FILES` is empty |
 | Board and handset profiles | `boards/`, `profiles/` | no header | data files; covered by the repository statement only |

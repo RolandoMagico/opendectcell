@@ -34,7 +34,7 @@ Pass: both devices are listed, with their `kind`.
 ## H.2: the broker (the maintainer)
 
 In an editor, so that the password is in no shell history: `vi
-/etc/config/opendectcell-mqtt`. Set `host`, `username`, `password`, `enabled '1'`, and
+/etc/config/opendectcell-mqtt`. Set `host`, `username`, `option password '…'`, `enabled '1'`, and
 the two devices with names; the contact with `class 'door'`. Then:
 
 ```

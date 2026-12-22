@@ -1,0 +1,65 @@
+# Bench card: the Smart home tab in LuCI
+
+Step 6 of [home-assistant.md](../home-assistant.md) §11, on the box, in a browser. So
+far the page has only run in a stand-in for LuCI, never in LuCI itself.
+
+**The maintainer runs L.2 to L.5** or agrees to each: L.2 switches the radio on, L.4
+types a password, L.5 deletes a device's key. No name, address or password goes into
+the results or a screenshot.
+
+## Before
+
+- An image with this branch and `luci-app-opendectcell`, `opendectcell-mqtt`.
+- Save a copy of `/etc/opendectcell/ule/devices`, on the box only: L.5 removes a device.
+
+## L.1: the upgrade, nothing pressed yet
+
+```
+ls -l /etc/opendectcell-mqtt.password /var/run/opendectcell-mqtt/status   # the first -rw-------
+grep -c "option password" /etc/config/opendectcell-mqtt                    # 0
+logread | grep "the password is now in"
+```
+
+- The password typed in for the last test has moved, and MQTT is connected as before.
+- Do the last command and the page show no password? Search the browser's network
+  view for it too.
+
+## L.2: the tab
+
+Network > DECT > Smart home.
+
+- Both devices with state, readings and "last report"; it counts on by itself.
+- *Connection*: connected since the right time.
+- The other tabs are as before; *Status > DECT* works.
+- With ULE off: tick *Use smart home devices*. The question comes; *Cancel* unticks it
+  again; *Yes* also ticks *Enable the DECT base*.
+
+## L.3: a name and a class
+
+*Edit* both devices, *Save & Apply*. Pass: the names are in the table; Home Assistant
+has them (unless it was renamed there); only the needed services restart.
+
+## L.4: the password
+
+1. *Change…*, a **wrong** one: *Not connected* with the reason within about 1 minute.
+2. *Change…*, the right one: connected again.
+3. *Remove*: *not set*. Then set it again. (An empty write through LuCI is untested.)
+4. `ls -l /etc/opendectcell-mqtt.password` is still `-rw-------`; `logread` holds no
+   password.
+
+## L.5: remove and register
+
+1. *Remove* the contact, read the question, *Cancel*: nothing happens.
+2. *Remove* it for real: gone from the table and from Home Assistant.
+3. *Register a device*, start the registration at the contact: it comes back as a new
+   device.
+
+## L.6: temperature
+
+Pull the socket for a minute and put it back. Over 20 minutes the temperature changes
+or is confirmed about every 5 to 7 minutes, without anything pressed.
+
+## Send back
+
+Pass or fail per step, the browser's console errors, and what reads badly or is
+missing on the page.

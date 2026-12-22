@@ -208,7 +208,7 @@ contact over nights, the plug's energy value.
 - A file of its own, **`/etc/config/opendectcell-mqtt`**, installed with mode 0600
   and read by root alone, not the shared `/etc/config/opendectcell`. It is in the
   package's conffiles, so a sysupgrade keeps it. It holds host, port, user,
-  password, `tls`, `ca_file`, `<base>` and the devices' names.
+  `tls`, `ca_file`, `<base>` and the devices' names.
 - **An init script of its own**, `/etc/init.d/opendectcell-mqtt`: new settings
   restart `dect-mqtt` only, not the base. It writes what `dect-mqtt` needs to
   `/var/run/opendectcell-mqtt/conf`, mode 0600. Never on a command line, never
@@ -297,7 +297,7 @@ Each step is of use alone and has its own test:
 4. **Passed** (2026-12-22, [CR 7590AX/A-0029]). Bench card with Home Assistant:
    values, switching, every restart of section 6.
 5. A run of several days, then `ule` and MQTT switched on for good.
-6. The page in LuCI, section 12.
+6. **Built.** The page in LuCI, section 12. Not yet run on a box.
 
 Later: the Thermo 301.
 
