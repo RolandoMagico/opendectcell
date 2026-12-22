@@ -450,16 +450,20 @@ raw data, also with `ulequiet`. A `0x90` that wants an answer is not answered ye
 says so. That D4 is percent and not a voltage is *assumed*.
 
 Bench card: [bench-7590ax-ule-thermo301.md](journals/bench-7590ax-ule-thermo301.md).
-**Next, proposed and not built** (after [CR 7590AX/A-0034 §6, §7]):
-1. *Step 2 by itself, without undoing a key lock.* After a location the query goes out
-   first. Only if it is confirmed and no `0x90` or `0x92` follows within 10 s does step 2 go out,
-   with the lock last reported. A device that still reports after a restart of
-   the base so never gets it. If the lock is not known, step 2 goes only to a device that has
-   just registered; else the log and state.json say that it is needed.
-2. *No repeats when it locates again soon.* What was confirmed less than 10 minutes ago is not
-   sent again; the time only if it asks. `0x03` goes in a job of its own.
-3. *Its kind and its lock are stored.* The device file then holds kind 3, which `dect-stubd` from
-   `c0e03c1` on reads and an older one refuses. The lock needs a place beside it.
+**Next, proposed and not built** (after [CR 7590AX/A-0034 §6, §7, A-0035]):
+1. *One record per job*, the next after the confirmation, as at the stock base: `0x07`, `0x03`,
+   then the queries. Now two records share a job.
+2. *Step 2 by itself, without undoing a key lock.* The queries go out first. Only if that for
+   `0x92` is confirmed and no `0x90` or `0x92` follows within 10 s does step 2 go out, with the
+   lock last reported, or off for a device that has reported none; both values are the stock
+   base's. It sends step 2 each time; asking first is ours, as the lock may have been changed
+   at the device while the base was off. A query for `0x90` is not known.
+3. *No repeats when it locates again soon.* What was confirmed less than 10 minutes ago is not
+   sent again; the time only if it asks. This is ours, for the battery: the stock base starts
+   over unless the last time was about 1 s ago.
+4. *Its kind and its lock are stored*, the lock as at the stock base. The device file then holds
+   kind 3, which `dect-stubd` from `c0e03c1` on reads and an older one refuses. The lock needs a
+   place beside it.
 
 Home Assistant and LuCI follow once the values are confirmed on the device.
 

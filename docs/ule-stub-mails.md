@@ -780,3 +780,10 @@ at least is open.
 **`0x90`, state, device to base:** D1 bit 0 it wants an answer (`0x90`, L 10, `02`, D1 with bit 1
 only), bit 1 the key lock, bit 7 battery low; D4 the battery in percent, or, if it reported
 an interface version below `0x0105`, its voltage in 50 mV. D2, D3 and D5 open.
+
+**How the stock base sends them** [CR 7590AX/A-0035], *analysed*:
+- One record per job, and one job at a time in the chip; the next after status `0x00`.
+- At each location registration all of them again, unless the last was at most about 1 s ago.
+  One that still waits in the host's queue is replaced by a new one of its type.
+- No query for `0x90` was found. It takes over the key lock from the device's `0x90`, stores it
+  and sends it back at the next location registration. For a new device it is off.
