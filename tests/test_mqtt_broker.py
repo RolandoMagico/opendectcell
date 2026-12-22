@@ -212,7 +212,7 @@ def main():
             f.write('host 127.0.0.1\nport %d\nuser box\npassword %s\nbase %s\n'
                     'device 0011\nname Example\nclass door\n' % (p or port, password, BASE))
         log = open(os.path.join(d, 'log'), 'a')
-        return subprocess.Popen([sys.argv[1], '-c', c, '-s', sock, '-f', os.path.join(d, 'status')], stdout=log, stderr=log)
+        return subprocess.Popen([sys.argv[1], '-c', c, '-s', sock, '-f', os.path.join(d, 'status'), '-t', os.path.join(d, 'time-valid')], stdout=log, stderr=log)
 
     def log():
         with open(os.path.join(d, 'log')) as f:
@@ -257,7 +257,8 @@ def main():
         box = start_box()
         check(c.wait(TOP + 'status', lambda p: p == 'offline'), 'without dect-stubd: offline')
         st = status({'connected': True, 'base': False, 'error': ''})
-        check(st and abs(st['since'] - time.time()) < 60, 'the status: connected')
+        check(st and st['since'] == 0, 'the clock is not set yet: no date')
+        t0 = time.time()
         ps = subprocess.run(['ps', '-ax', '-o', 'args'], capture_output=True, text=True).stdout
         mine = [x for x in ps.split('\n') if x.startswith(sys.argv[1])]
         check(len(mine) == 2 and not any('pw-' in x for x in mine), 'two processes, no password: %r' % mine)
@@ -272,6 +273,7 @@ def main():
         check(c.wait(TOP + 'status', lambda p: p == 'online'), 'the base is online')
         check(status({'connected': True, 'base': True}), 'the status: the base is there')
         st = json.loads(c.last[TOP + '0012/state'][1])
+        check(st['last_report'] is None, 'no date for the last report either')
         check(st['switch'] == 'OFF' and st['power'] == 4.64 and st['voltage'] == 231.058, 'the plug: %r' % st)
 
         # a report comes through at once
@@ -279,6 +281,14 @@ def main():
         stubd.say(CONTACT % 1)
         check(c.wait(TOP + '0011/state', lambda p: json.loads(p)['open'] == 'ON', 3), 'the door opens')
         check(time.time() - t < 0.5, 'within half a second')
+
+        # NTP sets the clock
+        open(os.path.join(d, 'time-valid'), 'w').close()
+        m = c.wait(TOP + '0011/state', lambda p: json.loads(p)['last_report'], 8)
+        check(m and json.loads(m[1])['last_report'].startswith(time.strftime('%Y-%m-%dT%H', time.gmtime(t0))),
+              'the last report again, with its date: %r' % (m,))
+        st = status({'connected': True})
+        check(st and abs(st['since'] - t0) < 10, 'connected since then: %r' % st)
 
         # switching, and a retained command that must not count
         c.publish(SET, 'ON')

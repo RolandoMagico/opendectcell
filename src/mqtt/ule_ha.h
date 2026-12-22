@@ -45,7 +45,6 @@ struct ha_dev {
 	int      plug, contact;
 	int      heard;
 	uint64_t seen;		/* our clock, ms */
-	int64_t  seen_epoch;	/* the wall clock, 0: not set */
 	unsigned known;		/* bit per ha_value */
 	long long val[HA_VALUES];
 	/* what the broker has */
@@ -78,6 +77,7 @@ struct ha {
 	int asked;		/* the device whose command waits for ok, -1 */
 	uint64_t now;		/* of the last call */
 	uint64_t birth_at;	/* send all again then, 0: no */
+	int64_t wall;		/* the wall clock at our clock's 0, s; 0: not set */
 };
 
 void ha_init(struct ha *h, const char *base, const char *version,
@@ -86,10 +86,12 @@ void ha_init(struct ha *h, const char *base, const char *version,
 /* The device with this id, made if it is new. NULL: no id, or no room. */
 struct ha_dev *ha_dev(struct ha *h, const char *id);
 
-/* A line from dect-stubd, without its newline. epoch 0: clock not set. */
-void ha_ctl_line(struct ha *h, const char *line, size_t len, uint64_t now,
-		 int64_t epoch);
+/* A line from dect-stubd, without its newline. */
+void ha_ctl_line(struct ha *h, const char *line, size_t len, uint64_t now);
 void ha_ctl_down(struct ha *h);
+
+/* Before the lines of the same moment: the wall clock, 0: not set. If it was set or moved, last_report is said again. */
+void ha_clock(struct ha *h, uint64_t now, int64_t epoch);
 
 void ha_mqtt_up(struct ha *h, uint64_t now);
 void ha_mqtt_down(struct ha *h);

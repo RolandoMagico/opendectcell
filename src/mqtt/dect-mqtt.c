@@ -21,6 +21,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#ifdef __linux__
+#include <sys/timex.h>
+#endif
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -40,6 +44,9 @@
 #endif
 
 #define CTL_PATH	"/var/run/opendectcell.sock"
+/* there while ntpd says that the clock is right (opendectcell.ntp-hotplug) */
+#define CLOCK_PATH	"/var/run/opendectcell/time-valid"
+#define CLOCK_ASK_MS	5000u
 #define RUN_USER	"opendectcell-mqtt"
 #define CA_BUNDLE	"/etc/ssl/certs/ca-certificates.crt"
 #define KEEPALIVE_S	15
@@ -122,7 +129,10 @@ static int fd_send(int to, int fd)
 	return sendmsg(to, &m, MSG_NOSIGNAL) == 1 ? 0 : -1;
 }
 
-/* 1: *fd holds it, 0: dect-stubd is not there, -1: the parent is gone. */
+/*
+ * 1: *fd holds it, 0: dect-stubd is not there, 2: the clock is set, 3: it is
+ * not, -1: the parent is gone.
+ */
 static int fd_recv(int from, int *fd)
 {
 	char c = 0;
@@ -139,6 +149,8 @@ static int fd_recv(int from, int *fd)
 	m.msg_controllen = sizeof(u.b);
 	if (recvmsg(from, &m, 0) != 1)
 		return -1;
+	if (c == 'T' || c == 't')
+		return c == 'T' ? 2 : 3;
 	h = CMSG_FIRSTHDR(&m);
 	if (c != 'y' || !h || h->cmsg_type != SCM_RIGHTS)
 		return 0;
@@ -146,7 +158,29 @@ static int fd_recv(int from, int *fd)
 	return 1;
 }
 
-static int parent_run(int pair, pid_t child, const char *ctl)
+/*
+ * Has the clock been set since the start of the box? An old but plausible time
+ * is all it has before [CR 7590AX/A-0030 §1]. With a file of one's own only that
+ * file counts.
+ */
+static int clock_set(const char *file)
+{
+	struct stat st;
+
+	if (!stat(file ? file : CLOCK_PATH, &st))
+		return 1;
+#ifdef __linux__
+	if (!file) {
+		struct timex tx;
+
+		memset(&tx, 0, sizeof(tx));
+		return adjtimex(&tx) >= 0 && !(tx.status & STA_UNSYNC);
+	}
+#endif
+	return 0;
+}
+
+static int parent_run(int pair, pid_t child, const char *ctl, const char *clock_file)
 {
 	struct sigaction sa;
 	int st = 0, i, fd = -1;
@@ -157,6 +191,12 @@ static int parent_run(int pair, pid_t child, const char *ctl)
 	sigaction(SIGTERM, &sa, NULL);
 	sigaction(SIGINT, &sa, NULL);
 	while (!parent_stop && read(pair, &c, 1) == 1) {
+		if (c == 't') {
+			c = clock_set(clock_file) ? 'T' : 't';
+			if (send(pair, &c, 1, MSG_NOSIGNAL) != 1)
+				break;
+			continue;
+		}
 		/*
 		 * 'k': the child has it. Not closed before: macOS drops a
 		 * socket that is only under way.
@@ -202,16 +242,19 @@ struct worker {
 	unsigned wait;		/* before the next attempt, ms */
 	int said;		/* the last failure is in the log */
 	char err[160];		/* it, for the status file */
-	int64_t since;		/* connected since, 0: no clock */
+	uint64_t since;		/* connected since, our clock */
+	int clock;		/* the wall clock has been set */
+	uint64_t clock_at;	/* ask the parent again then */
 	int status;		/* the status file, -1 */
 	char status_is[STATUS_LEN + 1u];
 };
 
-static int64_t epoch_now(void)
+/* The wall clock, 0 while it is not set. */
+static int64_t epoch_now(const struct worker *w)
 {
 	const time_t t = time(NULL);
 
-	return t >= EPOCH_MIN ? (int64_t)t : 0;
+	return w->clock && t >= EPOCH_MIN ? (int64_t)t : 0;
 }
 
 /*
@@ -226,7 +269,8 @@ static void w_status(struct worker *w)
 	n = snprintf(b, sizeof(b), "{\"connected\":%s,\"since\":%lld,"
 		     "\"base\":%s,\"error\":\"%s\"}",
 		     w->up == 2 ? "true" : "false",
-		     w->up == 2 ? (long long)w->since : 0LL,
+		     w->up == 2 && w->ha.wall ? (long long)w->ha.wall +
+		     (long long)(w->since / 1000u) : 0LL,
 		     w->ha.ready ? "true" : "false", w->err);
 	if (w->status < 0 || n < 0 || (size_t)n >= STATUS_LEN)
 		return;
@@ -277,7 +321,6 @@ static void w_ctl(void *ctx, const char *line)
 
 static void w_ctl_read(struct worker *w, uint64_t now)
 {
-	const int64_t epoch = epoch_now();
 	const ssize_t n = recv(w->ctl, w->in + w->in_len,
 			       sizeof(w->in) - w->in_len, MSG_DONTWAIT);
 	char *nl;
@@ -292,7 +335,7 @@ static void w_ctl_read(struct worker *w, uint64_t now)
 	while ((nl = memchr(w->in, '\n', w->in_len)) != NULL) {
 		const size_t l = (size_t)(nl - w->in);
 
-		ha_ctl_line(&w->ha, w->in, l, now, epoch);
+		ha_ctl_line(&w->ha, w->in, l, now);
 		memmove(w->in, nl + 1, w->in_len - l - 1u);
 		w->in_len -= l + 1u;
 	}
@@ -313,7 +356,7 @@ static void on_connect(struct mosquitto *m, void *ctx, int rc)
 	w->wait = 0;
 	w->said = 0;
 	w->err[0] = 0;
-	w->since = epoch_now();
+	w->since = mono_ms();
 	printf("mqtt: connected to the broker\n");
 	ha_set_pattern(w->ha.base, topic, sizeof(topic));
 	(void)mosquitto_subscribe(m, NULL, topic, 0);
@@ -458,20 +501,32 @@ static int child_run(int pair, const struct mqtt_conf *c, int status)
 
 			if (r < 0)
 				break;		/* the parent stops */
-			w.asked = 0;
-			if (r > 0 && write(pair, "k", 1) != 1)
+			if (r >= 2) {
+				/* once set, it stays right */
+				w.clock = r == 2;
+				w.clock_at = now + CLOCK_ASK_MS;
+			}
+			if (r < 2)
+				w.asked = 0;
+			if (r == 1 && write(pair, "k", 1) != 1)
 				break;
-			if (r > 0)
+			if (r == 1)
 				w.ctl = fd;
-			else
+			else if (!r)
 				w.ctl_at = now + CTL_RETRY_MS;
 		}
+		ha_clock(&w.ha, now, epoch_now(&w));
 		if (w.ctl >= 0 && p[1].fd == w.ctl && p[1].revents)
 			w_ctl_read(&w, now);
 		if (w.ctl < 0 && !w.asked && now >= w.ctl_at) {
 			if (write(pair, "c", 1) != 1)
 				break;
 			w.asked = 1;
+		}
+		if (!w.clock && now >= w.clock_at) {
+			if (write(pair, "t", 1) != 1)
+				break;
+			w.clock_at = now + CLOCK_ASK_MS;
 		}
 		w_mqtt_loop(&w, c, p[2].revents, now);
 		ha_tick(&w.ha, mono_ms());
@@ -521,12 +576,12 @@ int main(int argc, char **argv)
 {
 	static struct mqtt_conf conf;
 	const char *path = NULL, *ctl = CTL_PATH, *user = RUN_USER;
-	const char *status = NULL;
+	const char *status = NULL, *clock_file = NULL;
 	char err[320];
 	int pair[2], opt;
 	pid_t pid;
 
-	while ((opt = getopt(argc, argv, "c:f:s:u:V")) != -1) {
+	while ((opt = getopt(argc, argv, "c:f:s:t:u:V")) != -1) {
 		switch (opt) {
 		case 'c':
 			path = optarg;
@@ -536,6 +591,9 @@ int main(int argc, char **argv)
 			break;
 		case 's':
 			ctl = optarg;
+			break;
+		case 't':
+			clock_file = optarg;
 			break;
 		case 'u':
 			user = optarg;
@@ -551,7 +609,7 @@ int main(int argc, char **argv)
 	}
 	if (!path || optind < argc) {
 		fprintf(stderr, "usage: dect-mqtt -c CONF [-f STATUS] "
-			"[-s SOCKET] [-u USER]\n"
+			"[-s SOCKET] [-t CLOCKFILE] [-u USER]\n"
 			"dect-stubd's ULE devices for Home Assistant, over "
 			"MQTT (docs/home-assistant.md)\n");
 		return 2;
@@ -588,5 +646,5 @@ int main(int argc, char **argv)
 	close(pair[1]);
 	signal(SIGPIPE, SIG_IGN);
 	memset(&conf, 0, sizeof(conf));
-	return parent_run(pair[0], pid, ctl);
+	return parent_run(pair[0], pid, ctl, clock_file);
 }

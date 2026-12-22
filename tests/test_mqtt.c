@@ -67,7 +67,8 @@ static void expect_(const char *w, int line)
 
 static void ctl(const char *line, uint64_t now)
 {
-	ha_ctl_line(&h, line, strlen(line), now, EPOCH);
+	h.wall = EPOCH - (int64_t)(now / 1000u);
+	ha_ctl_line(&h, line, strlen(line), now);
 }
 
 static void msg(const char *topic, const char *payload, int retained,
@@ -145,7 +146,8 @@ static void test_values(void)
 			"switch=on power=0 current=0 voltage=0 energy=5 "
 			"factor=0 temp=-7";
 
-		ha_ctl_line(&h, l, sizeof(l) - 1u, T0, 1835481599);
+		h.wall = 1835481599 - (int64_t)(T0 / 1000u);
+		ha_ctl_line(&h, l, sizeof(l) - 1u, T0);
 	}
 	EXPECT("R opendectcell/ab12/0012/state {\"switch\":\"ON\",\"power\":null,"
 	       "\"current\":null,\"voltage\":null,\"power_factor\":null,"
@@ -265,6 +267,13 @@ static void test_switch(void)
 	ha_tick(&h, T0 + 50000u);
 	EXPECT("R opendectcell/ab12/0012/state *");
 	ctl("ule-job id=0012 job=4 result=confirmed", T0 + 50001u);
+	EXPECT_END();
+
+	/* the clock is moved: the reports' dates with it, and only then */
+	ha_clock(&h, T0 + 56000u, EPOCH + 56 - 50 + 1);
+	EXPECT_END();
+	ha_clock(&h, T0 + 57000u, EPOCH + 3000);
+	EXPECT("R opendectcell/ab12/0012/state *");
 	EXPECT_END();
 
 	/* refused: not tried again */

@@ -105,7 +105,6 @@ static void dev_clear(struct ha_dev *d)
 {
 	d->present = d->plug = d->contact = d->heard = 0;
 	d->known = 0;
-	d->seen_epoch = 0;
 	d->announced = 0;
 	d->online = d->want = d->sent = -1;
 	d->busy_until = 0;
@@ -291,6 +290,7 @@ static void send_state(struct ha *h, struct ha_dev *d)
 {
 	static struct text t;
 	const enum ha_value main = d->plug ? HA_SWITCH : HA_OPEN;
+	const int64_t at = h->wall ? h->wall + (int64_t)(d->seen / 1000u) : 0;
 	char topic[HA_TOPIC_MAX];
 
 	t.len = 0;
@@ -312,9 +312,8 @@ static void send_state(struct ha *h, struct ha_dev *d)
 	}
 	put(&t, ",\"last_report\":");
 	/* 2000 to 2099: what put_time() can say */
-	if (d->heard && d->seen_epoch >= 946684800 &&
-	    d->seen_epoch < 4102444800LL)
-		put_time(&t, d->seen_epoch);
+	if (d->heard && at >= 946684800 && at < 4102444800LL)
+		put_time(&t, at);
 	else
 		put(&t, "null");
 	put(&t, "}");
@@ -479,8 +478,7 @@ static void take(struct ha_dev *d, const struct dect_ctl_msg *m,
 	d->known |= BIT(v);
 }
 
-static void ule_line(struct ha *h, const struct dect_ctl_msg *m, uint64_t now,
-		     int64_t epoch)
+static void ule_line(struct ha *h, const struct dect_ctl_msg *m, uint64_t now)
 {
 	struct ha_dev *d = ha_dev(h, dect_ctl_get(m, "id"));
 	const char *kind = dect_ctl_get(m, "kind"), *sw;
@@ -492,10 +490,8 @@ static void ule_line(struct ha *h, const struct dect_ctl_msg *m, uint64_t now,
 	d->plug = kind && !strcmp(kind, "plug");
 	d->contact = kind && !strcmp(kind, "contact");
 	d->heard = !dect_ctl_get_uint(m, "seen", 0, 0xFFFFFFFFu, &seen);
-	if (d->heard) {
+	if (d->heard)
 		d->seen = now - 1000u * (uint64_t)seen;
-		d->seen_epoch = epoch ? epoch - (int64_t)seen : 0;
-	}
 	take(d, m, "power", HA_POWER);
 	take(d, m, "current", HA_CURRENT);
 	take(d, m, "voltage", HA_VOLTAGE);
@@ -532,8 +528,24 @@ static void gone(struct ha *h, struct ha_dev *d)
 	dev_clear(d);
 }
 
-void ha_ctl_line(struct ha *h, const char *line, size_t len, uint64_t now,
-		 int64_t epoch)
+void ha_clock(struct ha *h, uint64_t now, int64_t epoch)
+{
+	const int64_t wall = epoch ? epoch - (int64_t)(now / 1000u) : 0;
+	const int64_t d = wall - h->wall;
+	unsigned i;
+
+	/* both count seconds: 2 s of play */
+	if (!wall == !h->wall && d >= -2 && d <= 2)
+		return;
+	h->wall = wall;
+	if (!h->mqtt || !h->ready)
+		return;
+	for (i = 0; i < h->n; i++)
+		if (h->dev[i].announced && h->dev[i].heard)
+			send_state(h, &h->dev[i]);
+}
+
+void ha_ctl_line(struct ha *h, const char *line, size_t len, uint64_t now)
 {
 	const char *verb, *result;
 	struct dect_ctl_msg m;
@@ -544,7 +556,7 @@ void ha_ctl_line(struct ha *h, const char *line, size_t len, uint64_t now,
 		return;
 	verb = dect_ctl_get(&m, "verb");
 	if (!strcmp(m.verb, "ule")) {
-		ule_line(h, &m, now, epoch);
+		ule_line(h, &m, now);
 	} else if (!strcmp(m.verb, "ule-job")) {
 		d = ha_dev(h, dect_ctl_get(&m, "id"));
 		result = dect_ctl_get(&m, "result");
