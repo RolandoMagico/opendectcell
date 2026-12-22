@@ -6,7 +6,7 @@ and the card changes the heating**: run only with the maintainer's agreement.
 
 ## Before
 
-- Three packages change: `opendectcell` (`dect-stubd`), `opendectcell-mqtt` (`dect-mqtt`) and
+- Three packages change (for the repeat of A.3 only `dect-stubd`): `opendectcell` (`dect-stubd`), `opendectcell-mqtt` (`dect-mqtt`) and
   `luci-app-opendectcell`. The device file keeps its format (`DUL4`).
 - MQTT is set up as in [bench-7590ax-home-assistant.md](bench-7590ax-home-assistant.md).
 - Note the present target. A step "wait" is up to 16 minutes, 31 at most.
@@ -27,12 +27,14 @@ and the card changes the heating**: run only with the maintainer's agreement.
 - The values agree with LuCI, Network > DECT, Smart home, and Status > DECT.
 - It stays available over an hour, while it sleeps.
 
-## A.3: the time at each location
+## A.3: the start records at each location
 
-For at least three wakes, more than a minute apart:
-- `the time sent` in the same second as the first `located`, `confirmed` at the second.
-- Does it still ask (`date-time: 01 00 00 01 01 00`)? How often does it locate now? (Before:
-  twice, and the answer was not fetched [CR 7590AX/A-0036 §2].)
+Over at least an hour without commands:
+- At **each** location version, time and both queries are sent and `confirmed`, also at the
+  second to fourth of a round.
+- The rounds are about 16 minutes apart, not 2. Note how many locations a round has.
+- Once with a target that waits: it is `delivered` once in the round, not at each location.
+  Is it `taken` in the same round or in the next? No `failed` in between.
 
 ## A.4: a target from Home Assistant
 
@@ -107,7 +109,9 @@ times of six. The device still locates again 1 to 3 s later, and asks for the ti
 five of the six. So a confirmed time does not prevent the question. Cause open. Before the box had
 its own time nothing was sent, as meant.
 
-**Reports, open:** since the first target the device reports mostly every 2 to 2.5 minutes, not
-every 16, also between two targets, while it still names 15 minutes. Whether the changed
-target or the base causes it is not known; it matters for the battery (70 % so far). Next:
-wait without commands.
+**Reports:** since the first target the device reports mostly every 2 to 2.5 minutes, not
+every 16, also between two targets, while it still names 15 minutes. Without commands 22
+intervals in a row were 2:05 to 2:21 minutes. With `ule-start step=1` by hand at each
+location the next round came after 16 min 2 s. So each location needs its start records; up to
+`3355d3f` they went out once in 10 minutes. Changed after that; A.3 is to be repeated, and a
+target now takes up to 16 minutes.

@@ -416,9 +416,12 @@ record per job, the next after the confirmation, as at the stock base [CR 7590AX
 | 2 | `0x90`: `02`, D1 with its key lock as last reported | by itself if step 1 brings no values, and `ule-start id=N step=2` |
 | 3 | `0x92`: `02 00 FF FF FF 80 80 80`, rest 0, changes nothing | only `ule-start id=N step=3` |
 
-- **No repeats:** of step 1 and 2 nothing is sent by itself again within 10 minutes after its
-  confirmation, only the time after 1 minute. It was seen to locate four times within 7 s.
-  This is ours, for its battery: the stock base starts over.
+- **Step 1 goes out at every location**, in full, as at the stock base. The device locates two
+  to four times, 1 to 3 s apart, each time it wakes. If one of these gets no start records, it
+  is back after about 2 minutes, not after 16: about 50 locations an hour, not 15
+  [CR 7590AX/A-0037]. Which of the four records it needs is not known, nor why it locates so
+  often. Two sets go out at least 1 s apart; if a location comes sooner, its set waits for that.
+- Step 2 is not repeated by itself within 10 minutes.
 - **Step 2 by itself** goes out 3 s after the query for `0x92` was confirmed, if neither `0x90` nor
   `0x92` has come in the last 10 minutes, and only to a known thermostat. The stock base always
   sends it; asking first is ours, as the lock may have been changed at the device while the base
@@ -442,6 +445,8 @@ steps of 5, else `bad-temp`. Only to a device known as a thermostat, only on thi
 **It sleeps, so its jobs wait longer** than a plug's 20 s: twice the sleep time it reported,
 plus 1 minute, so 31 minutes for 15, and 31 if it has not said. It is not woken (`0x0300`),
 as the stock base only does so if the device reported a wake interval.
+- The order: version, time, target, then the queries. A target is delivered once, not at each
+  location of a round.
 - One job at a time lies in the chip, so that it is there when the device reports in. While
   others wait, `0x015C` has P52 bit 0 set: more follows.
 - What the chip gives back is sent again after 1, 2, 4 … 60 s, after `0x015E` with P3 `0x09`. So is
@@ -457,7 +462,9 @@ as the stock base only does so if the device reported a wake interval.
   the device tells which is newer, its wheel or the command. Without a set clock the command is
   refused (`no-clock`).
 - **Status `0x00` is only `delivered`.** `confirmed` comes when the device reports the target in
-  `0x92`. If it reports another one 10 s or more after the delivery, or none within twice its
+  `0x92`. It is asked for them right after the target, so that may come in the same round. What
+  still names the old target within 60 s of the delivery is from that round and no failure
+  [CR 7590AX/A-0036 §4]. If it reports another one later, or none within twice its
   sleep time and 1 minute, the result is `failed`, and the log names both. It is not sent again.
 
 **Its answers:** `ok … queued=1`, as the job has no number until it goes to the chip.
@@ -472,13 +479,8 @@ says so. That D4 is percent and not a voltage is *assumed*.
 
 Bench card: [bench-7590ax-ule-thermo301.md](journals/bench-7590ax-ule-thermo301.md).
 
-**The time is ready at each location** (decision of the maintainer, 2026-12-22). The device
-fetches a job only if one lies in the chip when it locates, and asks for the time at its second
-location, 1 to 2 s after the first [CR 7590AX/A-0036 §2]. So the time is handed over at the first
-one, without waiting for the question, unless it was confirmed within the last minute; a
-question in that minute is not answered again. On the box the time is confirmed on the first
-link, but the device mostly locates and asks again all the same; why is open
-[CR 7590AX/A-0037].
+**The time is ready at each location**, as part of step 1. A question for it within a minute
+after it was confirmed is not answered again: the next location brings it anyway.
 
 **In Home Assistant and LuCI:** [home-assistant.md](home-assistant.md) §13.
 

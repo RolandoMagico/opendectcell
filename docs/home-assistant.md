@@ -358,7 +358,8 @@ still load the value into the browser.
 
 Wanted by the maintainer (2026-12-22). What the device does: ule-layer.md, "The radiator
 controller". It sleeps about 16 minutes between two reports, so a new target needs that long at
-most as a rule; on the bench 5 minutes [CR 7590AX/A-0036 §3]. `dect-stubd` gives up after 31.
+most as a rule. The 3 to 5 minutes seen on the bench came from missing start records
+[CR 7590AX/A-0037]. `dect-stubd` gives up after 31.
 
 **A target that waits must not look like one that is set.** `dect-stubd` keeps the order, not
 `dect-mqtt` or the page, so that all see the same, whoever gave it:
