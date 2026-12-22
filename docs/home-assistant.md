@@ -288,4 +288,50 @@ Each step is of use alone and has its own test:
 4. Bench card with Home Assistant: values, switching, every restart of section 6.
 5. A run of several days, then `ule` and MQTT switched on for good.
 
-Later: a page in LuCI, the Thermo 301.
+6. The page in LuCI, section 12.
+
+Later: the Thermo 301.
+
+## 12. The page in LuCI (planned, not built)
+
+Wanted by the maintainer (2026-12-22) as the next step after the test of step 4.
+It does not start before that.
+
+**What it does**
+- switches the ULE service (`config ule`) and MQTT on and off;
+- takes the broker's address, user and password, and shows whether `dect-mqtt` is
+  connected, or why not;
+- lists the devices with state, readings and last report; changes a name and a
+  contact's class (door, window);
+- opens the registration window, and removes a device.
+
+**Proposal: a tab in `luci-app-opendectcell`**, not an app of its own. The
+registration window and the service's switch are there already, and the CardDAV
+tab shows the pattern: it appears only if its package is installed. Here the tab
+appears on boards with `ule=1` in their profile, its MQTT half only with
+`opendectcell-mqtt`. Other boxes see no change.
+
+**The password is written, never read.** A masked field is not enough: LuCI
+would still load the value into the browser. So the password moves out of
+`/etc/config/opendectcell-mqtt` into a file of its own, mode 0600, which the
+page's rights (ACL) allow to write but not to read. The page shows only "is
+set" and an empty field; an empty field keeps the old one. It never is an argument
+of a command, as those can show up in process lists and logs. A password already in
+the configuration is taken over once. The same rights must then not give read access
+to anything else that holds it (`/var/run/opendectcell-mqtt/conf`).
+
+**Removing asks first**, names the device, and says that its key is deleted for
+good and that it has to be registered again. The page sends `ule-forget id=…`,
+never the place in the list, which can have changed meanwhile.
+
+**Enabling the service asks too:** the base then transmits all the time.
+
+**What it needs beside the page**
+- `dect-mqtt`: a status file without secrets (connected, since when, the last
+  error), which the page may read.
+- The devices from `ule-watch`, or as a part of `state.json`; to be decided when
+  building. `--ctl` always waits a second, too slow for a list that refreshes.
+- Rights for exactly these commands and files, and tests for them
+  (`tests/test_luci_acl.py`).
+- An entry in [luci-manual.md](luci-manual.md) and
+  [privacy-and-data.md](privacy-and-data.md).
