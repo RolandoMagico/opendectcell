@@ -310,11 +310,19 @@ static void test_a_ule_device_enrols(void)
 		b.main_link.link.lapc.outstanding = 0;	/* as if both messages were acknowledged */
 		b.main_link.link.lapc.txq_count = 0;
 		b.main_link.link.mm.out_count = 0;
-		dect_base_tick(&b, 300, 0);
+		/* ... and then held for it to locate, from the first tick (200) */
+		dect_base_tick(&b, 200 + DECT_BASE_ULE_HOLD_MS - 1, 0);
+		CHECK_EQ(n_sent, 0u);
+		/* a procedure still runs: kept until that ended */
+		b.main_link.link.mm.ident_pending = 1;
+		dect_base_tick(&b, 200 + DECT_BASE_ULE_HOLD_MS, 0);
+		CHECK_EQ(n_sent, 0u);
+		b.main_link.link.mm.ident_pending = 0;
+		dect_base_tick(&b, 201 + DECT_BASE_ULE_HOLD_MS, 0);
 		CHECK_EQ(n_sent, 1u);
 		CHECK_EQ(sent[0].prim, 0x0202);
 		CHECK_EQ(sent[0].param[0], 1);
-		dect_base_tick(&b, 400, 0);
+		dect_base_tick(&b, 300 + DECT_BASE_ULE_HOLD_MS, 0);
 		CHECK_EQ(n_sent, 1u);
 	}
 }

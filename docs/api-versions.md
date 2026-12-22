@@ -1186,3 +1186,8 @@ replaces `dect_mm_set_ule_store()` and adds the host's `find`; `struct dect_mm_u
 loses `pmid` and `pmid_known`, `struct dect_base_link` `tag` and `tag_known` for `ule_release`. A stored device's {LOCATE-REQUEST}, on the main or a side link, is
 answered with the host's TPUI, which is also its PMID; after an enrolment the base releases the link (0x0202). Off by default as in 161: with `cfg.ule` all zero nothing
 of it runs. Tests: `test_mm.c`, `test_base.c`, the daemon's `register-ule` trace. Not yet confirmed on the radio.
+
+**163.** dect_base.h, dect_mm.h, dect_proto.h, 2026-12-22, from the first enrolment on the radio [CR 7590AX/A-0018]: **the link is held after a ULE device's accept.**
+`dect_base_ule_tick()` takes `now`; new `DECT_BASE_ULE_HOLD_MS` (10.5 s) and `ule_release_at` in `struct dect_base_link`; `struct dect_mm` gains `ule_rx`, the last MM
+message type, for the log. The base used to release the link at once, and the device did not locate. Only after a ULE enrolment; nothing changes for handsets or with
+`cfg.ule` all zero. Tests: `test_base.c`, the daemon's `register-ule` trace. Not yet confirmed on the radio.

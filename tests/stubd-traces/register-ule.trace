@@ -1,8 +1,9 @@
 # A ULE device enrols (docs/ule-layer.md, U4) while the registration window is
 # open: DSAA2 from the fixed code 00 00 00 00, the accept with element 78, and
-# the base releases the link. The device comes back to locate, gets the TPUI
-# 00 and its number, and the chip gets that as its PMID (0x015f). No handset
-# slot, no 0x020a. Identities and the randomness are made up.
+# the base holds the link. The device locates on it, gets the TPUI 00 and its
+# number, and the chip gets that as its PMID (0x015f). The base releases the
+# link 10.5 s after the accept. Later it locates on a link of its own. No
+# handset slot, no 0x020a. Identities and the randomness are made up.
 store 1
 args -a ulereg,ulestore=build/stubd-test-run/ule-devices
 start
@@ -28,8 +29,16 @@ tick 200
 pp 85 40 0a 03 02 48 00 0c 08 01 02 03 04 05 06 07 08 0d 04 ba 08 aa 03
 fp 05 41 0c 08 ab d0 f5 1a 3f 64 89 ae 0d 04 76 3d 06 d8 0e 10 d3 f8 1d 42 67 8c b1 d6 fb 20 45 6a 8f b4 d9 fe
 fp 85 45 05 07 80 a8 03 11 22 33 44 06 07 a0 a5 00 01 23 45 60 78 03 0b 74 01
-mail 0202 01
 tick 500
+# {LOCATE-REQUEST}
+pp 05 54 05 07 80 a8 03 11 22 33 44
+fp 85 55 05 05 a0 94 00 00 10 07 01 64 7b 09 81 0b 74 03 04 00 80 00 00
+mail 015f 00 00 10 01
+# {TEMPORARY-IDENTITY-ASSIGN-ACK}
+pp 85 5d
+tick 9000
+tick 1500
+mail 0202 01
 down
 mail 022c 01
 # the window closes behind it

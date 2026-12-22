@@ -601,6 +601,7 @@ void dect_base_link_open(struct dect_base *b, struct dect_base_link *bl,
 	bl->enrol_routed = 0;
 	bl->enrol_switched = 0;
 	bl->ule_release = 0;
+	bl->ule_release_at = 0;
 	bl->handle = handle;
 	dect_link_init(&bl->link, handle, cfg);
 	if (b->cfg.verbose || b->cfg.log_raw)
@@ -727,6 +728,7 @@ void dect_base_side_open(struct dect_base *b, struct dect_base_link *bl,
 	bl->enrol_routed = 0;
 	bl->enrol_switched = 0;
 	bl->ule_release = 0;
+	bl->ule_release_at = 0;
 	bl->handle = handle;
 	dect_link_init(&bl->link, handle, cfg);
 	if (b->cfg.verbose || b->cfg.log_raw)
@@ -4897,11 +4899,13 @@ static void ule_enrolment(struct dect_base *b)
 	if (mm->state == bl->reported_state)
 		return;
 	bl->reported_state = mm->state;
+	bl->ule_release = 0;
+	bl->ule_release_at = 0;
 	if (mm->state == DECT_MM_WAIT_AUTH) {
 		dect_base_log(b, "reg: a ULE device asks for access, DSAA2 key "
 			      "allocation sent");
 	} else if (mm->state == DECT_MM_REGISTERED) {
-		bl->ule_release = 1;
+		bl->ule_release = 2;
 		dect_base_log(b, "reg: ULE device registered (authentication "
 			      "code %d of %u)", mm->ule_ac + 1,
 			      (unsigned)mm->cfg.ule.n_ac);
@@ -5246,18 +5250,19 @@ static void ule_located(struct dect_base *b, struct dect_base_link *bl)
 	if (!n)
 		return;
 	mm->ule_loc_len = 0;
-	bl->ule_release = 0;		/* it still has its TPUI to confirm */
 	dect_base_log(b, "reg: a ULE device located");
 	if (b->ops && b->ops->ule_located)
 		b->ops->ule_located(b->ctx, mm->ule_loc_id, n);
 }
 
 /*
- * The enrolment of a ULE device ended, and the device has our last message:
- * release the link, as the stock base does [CR 7590AX/A-0017 §4]. The device
- * then comes back to locate.
+ * The enrolment of a ULE device ended. Refused: release the link once the
+ * device has our last message. Accepted: hold it, so that the device can
+ * locate on it, and release it then unless a procedure still runs
+ * [CR 7590AX/A-0018 §A]; the stock base keeps it in that case, we release it
+ * when that has ended.
  */
-void dect_base_ule_tick(struct dect_base *b)
+void dect_base_ule_tick(struct dect_base *b, uint64_t now)
 {
 	struct dect_base_link *bl = &b->main_link;
 	const struct dect_link *l = &bl->link;
@@ -5265,13 +5270,23 @@ void dect_base_ule_tick(struct dect_base *b)
 	/* a timer ends an enrolment too, with no segment to report it */
 	if (bl->active && l->mm.ule)
 		ule_enrolment(b);
-	if (!bl->active || !bl->ule_release || l->mm.out_count ||
-	    l->lapc.outstanding || l->lapc.txq_count)
+	if (!bl->active || !bl->ule_release)
+		return;
+	if (bl->ule_release == 2) {
+		if (!bl->ule_release_at)
+			bl->ule_release_at = now + DECT_BASE_ULE_HOLD_MS;
+		if (now < bl->ule_release_at || l->mm.ident_pending ||
+		    dect_cc_busy(&l->cc))
+			return;
+	}
+	if (l->mm.out_count || l->lapc.outstanding || l->lapc.txq_count)
 		return;
 	bl->ule_release = 0;
+	bl->ule_release_at = 0;
 	chip_mail(b, 0x0202u, &bl->handle, 1);
 	dect_base_log(b, "link: released after the ULE enrolment (0x0202 on "
-		      "handle %u)", (unsigned)bl->handle);
+		      "handle %u, the device's last MM message 0x%02x)",
+		      (unsigned)bl->handle, (unsigned)l->mm.ule_rx);
 }
 
 void dect_base_main_open(struct dect_base *b, uint8_t handle)
@@ -5629,6 +5644,10 @@ void dect_base_conn_down(struct dect_base *b, uint8_t handle, int known)
 	}
 	if (ml->active)
 		dect_base_log(b, "reg: connection released%s", tpui_outcome(&ml->link.mm));
+	if (ml->active && ml->ule_release)
+		dect_base_log(b, "link: the ULE device ended it itself, its "
+			      "last MM message 0x%02x",
+			      (unsigned)ml->link.mm.ule_rx);
 	dect_mm_wipe(&ml->link.mm);
 	ml->active = 0;
 	(void)dect_base_serve(b, 0, " (link released)");
@@ -6078,7 +6097,7 @@ void dect_base_tick(struct dect_base *b, uint64_t now, int radio_on)
 			b->ops->call_down(b->ctx);
 	}
 	pump(b, &b->main_link);
-	dect_base_ule_tick(b);
+	dect_base_ule_tick(b, now);
 }
 
 int dect_base_name_ok(const char *nm)

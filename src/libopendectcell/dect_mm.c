@@ -1481,6 +1481,8 @@ void dect_mm_rx(struct dect_mm *mm, const uint8_t *msg, size_t len,
 		mm->stats.bad_ti++;
 		return;
 	}
+	if (mm->cfg.ule.enabled)
+		mm->ule_rx = h.msg_type;
 
 	switch (h.msg_type) {
 	case DECT_MM_ACCESS_RIGHTS_REQUEST:

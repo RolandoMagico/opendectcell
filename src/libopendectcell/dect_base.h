@@ -315,7 +315,8 @@ struct dect_base_link {
 	int      nlr_armed;		/* a call ended, release pending */
 	int      nlr_lia;		/* ... and it was list access: DISC first */
 	uint64_t nlr_disc_at;		/* ... DISC queued at, 0 = not yet */
-	int      ule_release;		/* a ULE enrolment ended: release the link (API 162) */
+	int      ule_release;		/* a ULE enrolment ended: 1 refused, release the link; 2 accepted, hold it first */
+	uint64_t ule_release_at;	/* ... held until, 0 = not started (API 163) */
 };
 
 /*
@@ -1326,10 +1327,13 @@ void dect_base_lists_tick(struct dect_base *b, uint64_t now);
  */
 void dect_base_nlr_tick(struct dect_base *b, uint64_t now);
 /*
- * A ULE enrolment on the main link ended: report it, and release the link once
- * the device has our last message (API 162). After dect_link_tick().
+ * A ULE enrolment on the main link ended: report it, and release the link:
+ * after a refusal once the device has our last message, after an accept
+ * DECT_BASE_ULE_HOLD_MS later, so that it can locate on this link
+ * [CR 7590AX/A-0018 §A]. After dect_link_tick() (`now`: API 163).
  */
-void dect_base_ule_tick(struct dect_base *b);
+#define DECT_BASE_ULE_HOLD_MS	10500u
+void dect_base_ule_tick(struct dect_base *b, uint64_t now);
 
 /*
  * A call's ciphering, when and what follows (S3v). The main link:

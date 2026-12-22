@@ -674,7 +674,7 @@ static void loop_tick(struct stubd *s, uint64_t now)
 		 * docs/spec-conformance.md.
 		 */
 		dect_link_tick(&s->base.main_link.link, now);
-		dect_base_ule_tick(&s->base);
+		dect_base_ule_tick(&s->base, now);
 		lapc_failed_note(s, &s->base.main_link.link, "main");
 		cap_tick(s, &s->base.main_link.link);
 		names_tick(s);		/* a handset renamed one */

@@ -21,7 +21,7 @@
  * a stable signature: treat it as a build-time guard. The record of each
  * version is docs/api-versions.md.
  */
-#define OPENDECTCELL_API_VERSION 162
+#define OPENDECTCELL_API_VERSION 163
 
 /* Task identifiers (the src/dst bytes of a mail). */
 #define DECT_TASK_CONTACT_DST	0x02u	/* contact destination task [CR A-0003] */

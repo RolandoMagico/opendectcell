@@ -447,6 +447,7 @@ struct dect_mm {
 	 */
 	uint8_t  ule_loc_id[DECT_MM_PORTID_MAX];
 	size_t   ule_loc_len;
+	uint8_t  ule_rx;	/* the last MM message type of a ULE device, for the log (API 163) */
 
 	/*
 	 * Call-time ciphering: the FP authenticates the PP with the stored UAK to
