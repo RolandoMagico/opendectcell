@@ -7,17 +7,16 @@ agreement for this card.
 The card answers:
 - whether the device accepts our DSAA2, so whether the computation and the
   fixed code are right;
-- whether it then comes back to locate, as A-0017 expects (*assumed* there),
-  and takes the TPUI that becomes its PMID;
+- whether it then locates on the same link, which we hold for 10.5 s
+  (A-0018 §A), and takes the TPUI that becomes its PMID;
 - whether the device then sends data (`0x0152`), and still does after a
   restart of the service.
 
 ## Before
 
-- An image with opendectcell from `3ac2231` or later. **Not** the image built
-  with `a7db4a8`: it enters a wrong PMID and refuses the location
-  registration. `strings /usr/sbin/dect-stubd | grep "ULE device located"` must
-  print a line.
+- An image with opendectcell from `4c41ea3` or later; older ones release the link
+  too early. `strings /usr/sbin/dect-stubd | grep "last MM message"` must print
+  a line.
 - The service off, the radio parked.
 - The Energy 200 removed from its stock FRITZ!Box (or reset to factory
   settings), that box out of reach or its DECT off.
@@ -37,7 +36,8 @@ ps w | grep [d]ect-stubd
 logread | grep "ule:"
 ```
 
-Pass: `ulereg` on the command line, `ule: 0 devices stored`, and an
+Pass: `ulereg` on the command line, `ule: 0 devices stored` (`1 device stored`
+if the file of the first run is still there, which is fine), and an
 `ule: caps queue …` line.
 
 ## U4.2: register the device
@@ -51,12 +51,13 @@ Put the Energy 200 into registration mode and watch its LED.
 
 Expected in the log, in this order:
 - `reg: a ULE device asks for access, DSAA2 key allocation sent`
-- `ule: device 1 stored, number 0x0010`
+- `ule: device 1 stored, number 0x0010` (or `stored again`)
 - `reg: ULE device registered (authentication code 1 of 2)`
-- `link: released after the ULE enrolment (0x0202 …)`
-- `reg: registration closed (ULE device enrolled)`, once the link is down
-- a new link, then `reg: a ULE device located`
+- `reg: a ULE device located`, within 10 s and on the same link
 - `ule: device 1 located, its PMID entered in the chip`
+- `link: released after the ULE enrolment (0x0202 …)`, about 10 s after
+  `registered`; or `link: the ULE device ended it itself …`
+- `reg: registration closed (ULE device enrolled)`, once the link is down
 
 If it fails, the line says where:
 - `reg: it proposed …` instead of the first line: the request did not name
@@ -64,11 +65,12 @@ If it fails, the line says where:
 - `ULE device rejected (authentication failed)`: the device's RES did not
   match, or an element was missing or wrong;
 - `ULE device rejected (no answer, or it refused the key allocation)`;
-- registered in the log, but the device's LED says no: our reply or the
-  ACCEPT is not what it expects;
-- registered, but no `located` line within 2 minutes: the device does not
-  locate by itself, or not after this ACCEPT. Unplug it, plug it in again and
-  wait 2 minutes; note whether the line comes then;
+- registered, no `located`, and `the ULE device ended it itself` soon after: it
+  probably refused our AUTHENTICATION-REPLY or the ACCEPT. Note the time
+  between the two lines and the message number;
+- registered, no `located`, and we released after 10 s: it stayed silent. Note
+  the message number (`0x40` is its AUTHENTICATION-REQUEST, so nothing came
+  after it). Unplug it, plug it in again, wait 2 minutes;
 - located again and again: it does not take our LOCATE-ACCEPT.
 
 One more try is enough; do not repeat beyond that.
@@ -117,4 +119,12 @@ again, the device needs a reset to factory settings; then delete the file.
 
 ## Results
 
-Not run yet.
+**2026-12-22, `bcb93ca`** [CR 7590AX/A-0018 §B]:
+- U4.1 passed.
+- U4.2: registered at the first try with authentication code 1 (all zero). Our
+  base released the link within the same second; no `located`, no new link in
+  5 minutes, not after unplugging either. LED: fast blinking for some seconds.
+- U4.3: not possible without a PMID.
+- U4.4 and U4.5 passed; the device file is still on the box.
+
+**Second run, with the link held:** not run yet.
