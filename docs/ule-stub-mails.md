@@ -3,8 +3,9 @@
 What the STUB offers a host for ULE (DECT Ultra Low Energy, ETSI TS 102 939)
 devices, and what the host must do itself. Source: the clean room's analysis
 of the vendor's host side for the FRITZ!Box 7590 AX, firmware 08.25
-[CR 7590AX/A-0013]. Everything here is *analysed*: nothing has been seen on the
-wire, and no ULE device has talked to openDECTcell yet. Whether other boxes'
+[CR 7590AX/A-0013]. Everything here is *analysed* unless marked *observed*; the registration, the
+location registration and incoming data have been seen with one device (§15,
+§16). Whether other boxes'
 08.25 builds have the same primitives is not known.
 
 Notation as in [stub-api.md](stub-api.md): `P<n>` is parameter byte n, the
@@ -55,8 +56,9 @@ ULE-specific configuration mail at start-up was found.
 | `0x0300` | H→C | 3 or 7 | P0 `0x0A` (ULE paging); P1-P2 device number, **big-endian**; long form P3-P6 a 32-bit value (meaning open) | Wake a sleeping device |
 | `0x015E` | H→C | 8 | P0-P2 PMID; P3 `0x08` (*assumed*: drop queued data); P4-P5 `0`; P6-P7 device number. PMID and number `0`: all devices | Before removing a device |
 
-For ETSI ULE the 40-byte payload is the already encrypted frame. Its first
-bytes carry counter bits, from which the host advances the DLC counter. The
+The 40-byte payload is the already encrypted frame, for the vendor-format
+devices too (§16). Its first bytes carry counter bits, from which the host
+advances the DLC counter. The
 host keeps the number of open `0x015C` jobs two below the queue size from
 `0xF602`. When the queue is full it rejects the job and sends `0x015E`.
 
@@ -119,8 +121,8 @@ openDECTcell need not copy this layout; it shows what a host must keep.
 Facts in sections 7 to 10 are from [CR 7590AX/A-0014], *analysed*. Unlike the
 STUB parameters, multi-byte fields inside the payload are **big-endian**.
 
-The 40 bytes of `0x0152` and `0x015C` hold a sequence of records, the same
-in both directions:
+A decrypted message (§16) holds a sequence of records, the same in both
+directions:
 
 | Byte | Content |
 |---|---|
@@ -289,9 +291,10 @@ Further points:
   as they stand in the elements.
 - **AES:** that the routine is standard AES-128 is *assumed* (no test
   vector).
-- **What is dropped:** the second 16-byte output of each RES computation.
-- **`0x0208`** is not part of this flow; when it comes for a DSAA2 device
-  is open.
+- **What is dropped:** the second 16-byte output of each RES computation (in a
+  later authentication it is the data's key, §17).
+- **`0x0208`** is not part of this flow; it follows the authentication at the
+  location registration (§17).
 - **DSAA:** for DSAA the host does not compute. It hands K, RAND and RS to
   the STUB, which returns the result.
 
@@ -316,7 +319,6 @@ twice [CR 7590AX/A-0015], so the base is *assumed* to need DSAA2.
 
 Still open:
 - how the host picks the number range;
-- when `0x0208` comes for a DSAA2 device;
 - an AES test vector;
 - whether Thermo 301 and Control 350 send `0x0B74`.
 
@@ -325,13 +327,14 @@ Still open:
 From [CR 7590AX/A-0017], *analysed* except where noted.
 
 **The PMID is the TPUI the base assigns.** It comes neither from a STUB mail
-of the link nor from the device's IPUI. The order (*assumed*, not observed):
+of the link nor from the device's IPUI. The order (*observed* with the Energy
+200, except for the hold's length [CR 7590AX/A-0019 §A]):
 1. After ACCESS-RIGHTS-ACCEPT the base **keeps the link**, for 10500 timer
    units (*assumed* 1 ms each, so about 10.5 s). If no procedure runs when the
    timer expires, it clears the link; if one does, the link stays
    [CR 7590AX/A-0018 §A, correcting A-0017 §4].
 2. The device sends **LOCATE-REQUEST** (`0x54`) on the same link.
-3. The base answers **LOCATE-ACCEPT** (`0x55`) and stores the TPUI in it as
+3. The base authenticates the device (§17), then answers **LOCATE-ACCEPT** (`0x55`) and stores the TPUI in it as
    the device's PMID.
 4. Then it sends `0x015F` with that PMID and `1`. That this holds for every
    ULE record is open.
@@ -371,6 +374,68 @@ in step 1. ACCESS-RIGHTS-ACCEPT uses kind 1, also with DSAA2.
 **Observed** with a FRITZ!Smart Energy 200 [CR 7590AX/A-0018 §B]: the DSAA2
 computation and the fixed code `00 00 00 00` are right (its RES matched). With
 the link cleared at once it did not locate, neither then nor after being
-unplugged.
+unplugged. With the link held it located a second later, confirmed its TPUI,
+cleared the link itself, and sent data; after a restart of the service it
+located again by itself [CR 7590AX/A-0019 §A].
 
 Still open: which STUB mail the link release is (`0x0202` *assumed*).
+
+## 16. Short data: packets and encryption
+
+From [CR 7590AX/A-0019 §B], *analysed*; the packet header is *observed* on the
+Energy 200, the encryption is not yet checked on real data.
+
+**One packet** is the 40-byte payload of `0x0152` or `0x015C`:
+
+| Byte | Content |
+|---|---|
+| 0, and 1 bit 7 | sequence number, 9 bits (bit 7 of byte 1 is its bit 8) |
+| 1, bits 6-1 | data bytes in this packet, 0-36 (the host drops more) |
+| 1, bit 0 | `1`: another packet of the same message follows |
+| 2 … | data |
+
+This holds if bit 4 of the mail's flags (`0x0152` P1) is clear; otherwise it
+is a control packet (meaning open). A message is the data of all its packets
+in a row; its last 4 bytes are the MIC. The host decrypts it as a whole.
+
+**AES-128-CCM**: 4-byte MIC, 2-byte length, no associated data. The 13-byte
+nonce:
+
+| Byte | Content |
+|---|---|
+| 0 | `00` |
+| 1-6 | the 48-bit counter, big-endian |
+| 7 | (R3 << 1) or (R4 >> 7); R0-R4 is the base's identity (*assumed*: the RFPI) |
+| 8 | the low 8 bits of (R4 and `F8`) << 1 |
+| 9-10 | device number, big-endian (the PMID's low 16 bits) |
+| 11 | `07` base to device, `87` device to base |
+| 12 | `00` |
+
+**The counters:** one per direction and device; the sequence number is the low
+9 bits. Each packet counts one; a message is encrypted with the counter of its
+**first** packet. If a sequence number does not fit, the host moves to the
+nearest counter that does. After a wrong MIC it drops the message and puts the
+counter back; after some of them in a row (3, *assumed*) it wants a reset. A
+successful authentication sets both counters to 0.
+
+## 17. The key: authentication at each location registration
+
+From [CR 7590AX/A-0019 §C], *analysed*. The data's 16-byte key serves both
+directions. It is not the UAK: it comes from the authentication of the device
+when it locates, and is new each time.
+
+1. PT → FT: LOCATE-REQUEST of a known device.
+2. FT → PT: **AUTHENTICATION-REQUEST** with AUTH-TYPE `02 18 18` (DSAA2; UAK
+   number 8; store the cipher key as number 8), RAND (8 bytes, RAND_F) and RS
+   (16 bytes). For some capabilities AUTH-TYPE is `02 18 58` and a 16-bit
+   index, little-endian; whether the Energy 200 gets that is open.
+3. PT → FT: AUTHENTICATION-REPLY with RAND (RAND_P) and RES.
+4. The check and the key:
+   - KS = E_UAK(E_UAK(RS));
+   - T = E_KS(RAND_F ‖ RAND_P); RES must be its first 4 bytes;
+   - **key = E_KS(T with bit 0 of its last byte inverted)**.
+5. FT → PT: LOCATE-ACCEPT (§15).
+
+Then the host sends `0x0208` (§9) with the first 8 bytes of the key. What the
+other fields hold for a ULE device, and whether the STUB needs the mail, is
+open (Q-0015): the Energy 200's data came in without it.

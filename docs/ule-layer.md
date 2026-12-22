@@ -66,8 +66,9 @@ encryption with the DLC counters are standards work (EN 300 175-7, TS 102
 939-1). The authentication runs inside the library's mobility management,
 which the layer cannot replace from outside. The maintainer decided on
 2026-12-21, on the evidence of U2, that it is built here, in the library; the
-design is the section "U4 design" below. CCM is needed for ETSI devices only
-and is not part of it.
+design is the section "U4 design" below. The FRITZ!Smart devices encrypt with
+CCM too, against what this page said before [CR 7590AX/A-0019 §A]; that part
+is in the layer, not in the library ("The data's encryption" below).
 
 **U5: the devices themselves.** A device profile for manufacturer code
 `0x0B74` gives the records their meaning: switch state and meter readings,
@@ -171,10 +172,33 @@ it. That `0x0202` is the mail for it is what we know from handsets [CR A-0127].
 vendor range of `0xF602`; its TPUI and PMID are `00` and that number. When the
 device locates, on the main link or a side link, `dect_mm` asks the host
 (`ops->ule_find()`) and answers LOCATE-ACCEPT with that TPUI. After the
-answer is on its way `ops->ule_located()` lets the host send `0x015F`. The
-library does not authenticate a device at its location registration: whoever
-names a stored IPUI only learns a number and makes us repeat an entry the
-chip already has.
+answer is on its way `ops->ule_located()` lets the host send `0x015F`.
+
+**A device proves its UAK each time it locates** [CR 7590AX/A-0019 §C]:
+`dect_mm` sends AUTHENTICATION-REQUEST with DSAA2 and answers LOCATE-ACCEPT
+only after the right RES. A wrong one, a reject or 10 s of silence gets
+LOCATE-REJECT with cause `0x10`, as with a handset (what the stock base sends
+there is not known). The key of the device's data comes out of this step and
+goes to the host with `ops->ule_located()`. We always send the 3-byte
+AUTH-TYPE `02 18 18`, not the variant with an index. We do not send `0x0208`:
+its other fields are open for ULE (Q-0015), and data arrives without it.
+
+**The data's encryption** is `src/stubd/ule_sec.[ch]`: packets, reassembly,
+AES-128-CCM, the receive counter (ule-stub-mails.md §16). It is the layer's
+part, not the library's; it borrows the library's AES. Each message with a
+right MIC is logged as its records.
+- The counter only goes forwards, and only after a right MIC. So a recorded
+  packet played back is dropped, where the stock host moves back to the
+  nearest counter.
+- Key and counters are kept in RAM only. After a restart of the daemon the
+  device has to locate before its data can be read; the Energy 200 did so by
+  itself within seconds.
+- Sending is not built yet (U5).
+
+**`-a uledump=PATH`** is a bench aid: it appends the keys, what they were
+derived from, and every raw packet to a file (mode 0600), so that a wrong
+MIC can be examined without another run on the radio. The file holds keys: it
+is deleted after the test and not handed on.
 
 **The vendor element in LOCATE-ACCEPT** carries two values of the stock base's
 configuration that we do not have. We send `81 0B 74 03 04 00 80 00 00`, the
@@ -189,11 +213,13 @@ temporary file and renamed. It is not `/etc/opendectcell-sub.*`: the init
 script passes every file of that name to the daemon as a handset. After each
 start the daemon sends `0x015F` for every stored device.
 
-**State (2026-12-22):** the Energy 200 registered with DSAA2 on the radio, the
-first try [CR 7590AX/A-0018 §B]. It did not locate, because we released the
-link at once (*assumed* cause). Holding the link is tested off the box only
-(`test_base`, the golden trace `register-ule`). The card is
-[bench-7590ax-ule-u4.md](journals/bench-7590ax-ule-u4.md).
+**State (2026-12-22):** the Energy 200 registers, locates, sends data, and
+comes back after a restart, on the radio
+([bench-7590ax-ule-u4.md](journals/bench-7590ax-ule-u4.md), second run
+[CR 7590AX/A-0019 §A]). The authentication at the location registration and
+the decryption are tested off the box only (`test_dsaa2`, `test_mm`,
+`test_ule`, the golden trace `register-ule`). Their card is
+[bench-7590ax-ule-data.md](journals/bench-7590ax-ule-data.md).
 
 ## Not planned
 
