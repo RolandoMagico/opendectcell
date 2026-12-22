@@ -358,6 +358,9 @@ answered queries and switched, six commands out of six
 ([bench-7590ax-ule-switch.md](journals/bench-7590ax-ule-switch.md)
 [CR 7590AX/A-0027]). Next: Home Assistant over MQTT, so far a design
 ([home-assistant.md](home-assistant.md)), then the Thermo 301.
+Expiring commands and `ule-forget` passed on the radio too
+([bench-7590ax-ule-watch.md](journals/bench-7590ax-ule-watch.md)
+[CR 7590AX/A-0028]).
 
 ## Not planned
 

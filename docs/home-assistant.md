@@ -1,7 +1,7 @@
 # ULE devices in Home Assistant over MQTT (design)
 
 The maintainer agreed to this design on 2026-12-22 (section 10). It is built in
-the steps of section 11; **step 1** (`dect-stubd`) is built, the rest is not.
+the steps of section 11; step 1 (`dect-stubd`) passed on the radio [CR 7590AX/A-0028].
 Devices so far: the FRITZ!Smart Control 350
 (contact) and the Energy 200 (plug); their records are in
 [ule-stub-mails.md](ule-stub-mails.md) §7, §19-§21 [CR 7590AX/A-0023, A-0027].
@@ -82,6 +82,13 @@ with all components).
 | Control 350 | binary sensor | `0x11` D6, 1 is open | `device_class` door (a setting) |
 | | sensor, % | `0x02` D0 | battery, *assumed* |
 
+A plug that was just plugged in reports 0 V first (ule-stub-mails.md §21). A
+running plug cannot measure 0 V, so with such a report power, current, voltage and
+factor are published as unknown.
+
+Both devices also get "last report", a time, as a diagnostic entity (for the plug
+off until someone switches it on in Home Assistant).
+
 A value marked *assumed* is published all the same, but as a diagnostic entity,
 until it is confirmed.
 
@@ -104,6 +111,9 @@ random delay of up to 5 s, when Home Assistant announces itself on
 `homeassistant/status`. Its documentation recommends that over retaining. States
 are retained, so that the values are there at once.
 
+A value that is not known is `null` in the JSON, which Home Assistant shows as
+unknown.
+
 ## 4. Switching
 
 1. Home Assistant publishes `ON` or `OFF` to `…/set`.
@@ -114,14 +124,15 @@ are retained, so that the values are there at once.
 **A command must not take effect late.** A heater that comes on ten minutes
 after the click is worse than one that does not come on. So:
 - a **retained** command is ignored, and the client connects with a clean
-  session, so the broker holds no commands back for it;
+  session, so the broker holds no commands back for it. The keepalive is 15 s:
+  a dead connection, with what may still lie in it, is given up soon;
 - a command is dropped if the base is not ready or the plug has no key; it is
   not queued;
 - a job from the control socket is woken again (`0x0300`) after 3 and 7 s if it
   is not confirmed. After 20 s `dect-stubd` drops it in the chip (`0x015E`, P3
   `0x08`, which drops all of the device's jobs) and reports `expired`. Home
-  Assistant then still shows the old state. That this drop works on the radio is
-  **not yet observed**;
+  Assistant then still shows the old state. The drop
+  holds: a dropped command was not carried out later [CR 7590AX/A-0028];
 - one job per device at a time: until it ends, `ule-switch` answers `waiting`.
   `dect-mqtt` keeps only the last command and sends it after the `ule-job` line,
   if it is not older than 20 s by then.
@@ -168,19 +179,23 @@ answer, and asks again when it locates the next time.
 Today the ULE options are switched on by hand for each test. New:
 
 - `/etc/config/opendectcell`, `config ule 'ule'`, `option enabled '0'`: with `1`
-  the init script passes `ulesend` instead of the board's `ule`. The registration
+  the init script passes `ulesend,ulequiet` instead of the board's `ule`. A board
+  without `ule=1` in its profile ignores it. The registration
   window stays closed until `/etc/init.d/opendectcell register`.
 - With `main.enabled` `1` the base starts at boot, and **the radio transmits all the
   time**, as any DECT base does (decision 4).
 - Without a handset line no SIP starts; telephony is not needed.
 - `uledump`, `ulekey` and `verbose` stay off: a dump holds keys.
 - **The log:** one line per report is about 2000 lines a day per plug. In service
-  only changes, errors and commands are logged; the rest with `verbose`.
+  (`ulequiet`) only changes, errors and commands are logged; `option verbose '1'`
+  in the same section logs everything.
 - **Flash:** nothing is written regularly. The device file changes only at an
   enrolment.
 - **Removing a device:** `ule-forget id=…`
   (the file, then `0x015E` and `0x015F` with P3 `0`), after which `dect-mqtt` clears its
-  topics. The first Energy 200, with the fault, is still registered.
+  topics, if it is connected then; otherwise the device is deleted in Home Assistant
+  by hand. The first Energy 200, with the fault,
+  is removed.
 
 Before this is called finished it runs for several days: memory, reconnects, the
 contact over nights, the plug's energy value.
@@ -191,14 +206,18 @@ contact over nights, the plug's energy value.
   and read by root alone, not the shared `/etc/config/opendectcell`. It is in the
   package's conffiles, so a sysupgrade keeps it. It holds host, port, user,
   password, `tls`, `ca_file`, `<base>` and the devices' names.
-- The init script writes what `dect-mqtt` needs to
-  `/var/run/opendectcell/mqtt.conf`, mode 0600. Never on a command line, never
+- **An init script of its own**, `/etc/init.d/opendectcell-mqtt`: new settings
+  restart `dect-mqtt` only, not the base. It writes what `dect-mqtt` needs to
+  `/var/run/opendectcell-mqtt/conf`, mode 0600. Never on a command line, never
   in the log, not in the output of an error.
-- `dect-mqtt` reads that file, opens the control socket and then **drops root**
-  for a user of its own. The control socket can also deregister handsets, so
-  `dect-stubd` must not see `dect-mqtt` as an all-powerful client: after
-  `ule-watch` that connection may only use the `ule-` verbs, without
-  `ule-forget`.
+- **Two processes.** The control socket belongs to root, and it must be opened
+  again after a restart of the base. So `dect-mqtt` starts as root, reads its file
+  and splits: a small part stays root and does nothing but open the control
+  socket and hand it over; the part that talks to the network and reads what comes
+  from there runs as the user `opendectcell-mqtt`, made by the package.
+- The control socket can also deregister handsets. The root part says `ule-watch`
+  before it hands the connection over; from then on that connection can only
+  use the `ule-` verbs, without `ule-forget`.
 - **A user of its own on the broker**, not the one Home Assistant uses. If the
   broker has access lists: write `opendectcell/<base>/#` and
   `homeassistant/device/#`, read `opendectcell/<base>/+/set` and
@@ -214,7 +233,8 @@ contact over nights, the plug's energy value.
   works. For a certificate of one's own authority: `ca_file`; for a public one
   the package `ca-bundle`. To be tried in step 2 of section 11.
 - Address, port, user and password have no default. While one is missing,
-  `dect-mqtt` does not start and the log says which.
+  `dect-mqtt` does not start and the log says which. A broker without a password
+  works: then user and password both stay empty.
 - Whoever may write to the broker may switch the plug. This cannot be solved here.
 - [privacy-and-data.md](privacy-and-data.md) gets the new files and says that
   window and power data leave the box.
@@ -223,7 +243,7 @@ contact over nights, the plug's energy value.
 
 | Package | For | Size (apk) |
 |---|---|---|
-| `opendectcell-mqtt` (new) | `dect-mqtt` | small, not built yet |
+| `opendectcell-mqtt` (new) | `dect-mqtt`, its init script and configuration | small |
 | `libmosquitto-ssl` | MQTT, with and without TLS | 40 KB |
 | `libcares` | needed by it | 98 KB |
 | `ca-bundle` | only for a broker with a public certificate | not checked |
@@ -257,9 +277,10 @@ Each step is of use alone and has its own test:
 1. **Built.** `dect-stubd`: decode the readings, last values, `ule-watch`, `ule-job`, retries
    and expiry, `ule-forget`. Unit tests and golden traces; on the bench by exchanging
    `dect-stubd` alone.
-2. `dect-mqtt` against a broker on a computer; no radio needed, a fake
-   `dect-stubd` plays the recorded reports.
-3. The package, the init script, the configuration. Full image.
+2. **Built.** `dect-mqtt` against a broker on a computer; no radio needed, a fake
+   `dect-stubd` plays the reports: `make check-mqtt` (needs `mosquitto` and
+   libmosquitto; `make check` tests the translation without either).
+3. **Built.** The package, the init script, the configuration. Full image.
 4. Bench card with Home Assistant: values, switching, every restart of section 6.
 5. A run of several days, then `ule` and MQTT switched on for good.
 

@@ -609,6 +609,10 @@ shall go on reporting (*assumed*); bit 2 with paging (*assumed*); bit 3 discard
 the device's open jobs; bit 5 reset. After the last confirmed job, or after more
 than 25 empty packets in a row, the base usually sends it with bit 0 clear.
 
+**Jobs we drop** (`0x015E`, P3 `0x08`) are answered at once with a `0x015D`,
+status `0x10` (bit 4), and stay dropped: *observed* twice over the next two
+regular reports, and once with the plug unplugged [CR 7590AX/A-0028].
+
 **Without a `0x015D`** [CR 7590AX/A-0024 §3] there is no plain time limit. The
 base counts the packets that come from the device meanwhile. From the 21st (with
 paging the 101st), or from the 11th if the job is older than 30 s (the unit is
@@ -689,6 +693,12 @@ Value 5 agrees with P / (U x I) of the same message. Switched off it keeps its
 last value until the next regular report.
 
 **Type `0x20`**, D0-D3: temperature, 0.1 degrees Celsius (*assumed*).
+
+**After it is plugged in** [CR 7590AX/A-0028] the first `0x23` has 0 for power,
+current, voltage and factor, but the right total; the true values follow about
+6 s later. It came back "on" after a power cut, as it was before; how it
+starts after "off" is not tested. About 5 s after switching on, one power value
+can be too high (6 W instead of 4.7 W).
 
 **Unencrypted at first:** right after its enrolment the device sent three packets
 of plain records without the 2 header bytes; from the fourth on all is
