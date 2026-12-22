@@ -90,4 +90,12 @@ uci set opendectcell.main.enabled=0; uci commit opendectcell
 
 ## Results
 
-Not run yet.
+**2026-12-22, `e024886`** [CR 7590AX/A-0021 §A]:
+- D.1 passed: `located, its key proven` (twice, 6 s apart; reason open).
+- D.2: 14 messages decrypted, **no wrong MIC**. No load test: the plug switched
+  itself off 3 to 4 s after being switched on, twice, as it had sometimes done
+  under the stock firmware.
+- D.3: located again after both restarts; stopped before data was due.
+- D.4 passed; the dump is deleted.
+
+Left for later: the load test (what the values of `0x23` mean).
