@@ -205,20 +205,21 @@ contact over nights, the plug's energy value.
 
 ## 9. Packages in the image
 
-| Package | For | Needs |
+| Package | For | Size (apk) |
 |---|---|---|
-| `opendectcell-mqtt` (new) | `dect-mqtt` | `opendectcell`, one of the libraries below |
-| `libmosquitto-nossl` | without TLS | `libcares` |
-| `libmosquitto-ssl` | with TLS | `libcares`, `libopenssl`; `ca-bundle` for a public certificate |
+| `opendectcell-mqtt` (new) | `dect-mqtt` | small, not built yet |
+| `libmosquitto-ssl` | MQTT, with and without TLS | 40 KB |
+| `libcares` | needed by it | 98 KB |
+| `ca-bundle` | only for a broker with a public certificate | not checked |
 
-Dependencies as in OpenWrt's `net/mosquitto` (2.0.23, master, 2026-12-22). Not needed:
-the broker `mosquitto`, `mosquitto-client`. For the first test
+**`libmosquitto-ssl` in any case:** it also connects without TLS, so TLS stays a
+setting and needs no other image. `libopenssl`, which it needs, is in the 7590 AX
+image already; the variant without SSL would save about 7 KB, and the two exclude
+each other. Both build in the image's tree without errors (2.0.23, told by the
+image side, 2026-12-22); nothing of it has run on the box.
+
+Not needed: the broker `mosquitto`, `mosquitto-client`. For the first test
 `mosquitto-client` on another computer is enough.
-
-`libmosquitto` was missing from OpenWrt's 25.12 feed for some architectures in
-December 2026 ([openwrt/packages#31813](https://github.com/openwrt/packages/issues/31813),
-closed 2026-12-19). Whether it builds in the image's tree, and what `libopenssl`
-adds in size there, is to be checked by whoever builds the image.
 
 This stage changes more than `dect-stubd`: the init script, the package's
 Makefile and a new package. So it needs a **full image**.
@@ -228,7 +229,7 @@ Makefile and a new package. So it needs a **full image**.
 | | Question | Recommendation |
 |---|---|---|
 | 1 | Which broker? | **settled 2026-12-22:** the maintainer's existing one, at a fixed LAN address; ports 1883 and 8883 are open and reachable from the box. The address is set on the box only |
-| 2 | TLS to the broker? | without, if box and broker are in the same trusted LAN; with, otherwise. Without is simpler here: the box does not resolve the public name of the server today |
+| 2 | TLS to the broker? | without, if box and broker are in the same trusted LAN; with, otherwise. Space does not speak against TLS (section 9); it takes one more entry on the box, because the box does not resolve the server's public name today. It can be changed later without a new image |
 | 3 | The contact after a restart of the base: "unknown", or the last known state? | "unknown" until it reports. The last state may be wrong, and a window shown as closed that is open is the worse mistake |
 | 4 | May the base run, and transmit, all the time from boot? | yes, else Home Assistant has nothing to show; switched on by the maintainer after the first test |
 | 5 | Names, and is the Control 350 on a window or a door? | names in the configuration, Home Assistant can rename them |
