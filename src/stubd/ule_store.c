@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The ULE device table and its file: see ule_store.h. */
+#define _POSIX_C_SOURCE 200809L	/* fchmod() */
 #include "ule_store.h"
 
 #include <errno.h>

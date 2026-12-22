@@ -478,6 +478,10 @@ int stubd_test_run(struct stubd *s)
 	ctl_close(s);
 	if (s->rand_fd >= 0)
 		close(s->rand_fd);
+	/* the daemon keeps its options until it exits; here it runs again */
+	free((char *)s->audio.ule_store);
+	free((char *)s->audio.ule_dump);
+	s->audio.ule_store = s->audio.ule_dump = NULL;
 	return 0;
 }
 
