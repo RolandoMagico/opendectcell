@@ -445,8 +445,10 @@ static void test_fritz_switch(void)
 	CHECK_EQ(ule_fritz_switch_state(&r), 1);
 	r.data = (const uint8_t *)"\x00\x00";
 	CHECK_EQ(ule_fritz_switch_state(&r), 0);
-	r.data = (const uint8_t *)"\x01\x01";	/* a query */
-	CHECK_EQ(ule_fritz_switch_state(&r), -1);
+	r.data = (const uint8_t *)"\x01\x01";	/* whatever D0 is */
+	CHECK_EQ(ule_fritz_switch_state(&r), 1);
+	r.data = (const uint8_t *)"\x02\x00";
+	CHECK_EQ(ule_fritz_switch_state(&r), 0);
 	r.data = (const uint8_t *)"\x00\x02";
 	CHECK_EQ(ule_fritz_switch_state(&r), -1);
 	r.data = (const uint8_t *)"\x00\x01";

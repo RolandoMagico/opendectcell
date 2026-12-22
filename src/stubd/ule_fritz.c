@@ -56,8 +56,9 @@ void ule_fritz_time_set(uint8_t d[ULE_FRITZ_TIME_LEN],
 
 int ule_fritz_switch_state(const struct ule_rec *r)
 {
+	/* D0 is not looked at, as at the stock base [CR 7590AX/A-0026 §5] */
 	if (r->type != ULE_FRITZ_SWITCH || r->len < ULE_FRITZ_SWITCH_LEN ||
-	    r->data[0] == ULE_FRITZ_GET || r->data[1] > 1u)
+	    r->data[1] > 1u)
 		return -1;
 	return r->data[1];
 }
