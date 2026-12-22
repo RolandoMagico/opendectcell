@@ -150,10 +150,17 @@ int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r)
 		t->lock = d[1] >> 1 & 1u;
 		t->low = d[1] >> 7;
 		t->known |= ULE_FRITZ_HAS_LOCK;
-		t->known &= ~ULE_FRITZ_HAS_CHARGE;
+		t->fault = d[3];
+		t->known &= ~(ULE_FRITZ_HAS_CHARGE | ULE_FRITZ_HAS_VALVE);
 		if (d[4] <= 100u) {
 			t->battery = d[4];
 			t->known |= ULE_FRITZ_HAS_CHARGE;
+		}
+		/* 0xFD until the valve has moved [CR 7590AX/A-0039 §3] */
+		if (r->len >= ULE_FRITZ_RSTATE_LEN &&
+		    d[9] <= ULE_FRITZ_VALVE_MAX) {
+			t->valve = d[9];
+			t->known |= ULE_FRITZ_HAS_VALVE;
 		}
 		return 1;
 	}

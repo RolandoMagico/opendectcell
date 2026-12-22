@@ -238,13 +238,26 @@ static void test_thermo(void)
 	r.len = 2;
 	CHECK_EQ(ule_fritz_thermo(&t, &r), 0);
 	CHECK_EQ(ule_fritz_thermo(&t, &q), 1);
+	CHECK_EQ(t.known, ULE_FRITZ_HAS_LOCK | ULE_FRITZ_HAS_CHARGE |
+		 ULE_FRITZ_HAS_VALVE);
+	CHECK_EQ(t.valve, 0u);
+	CHECK_EQ(t.fault, 0u);
+	st[3] = 5;
+	st[9] = 100;
+	CHECK_EQ(ule_fritz_thermo(&t, &q), 1);
+	CHECK_EQ(t.valve, 100u);
+	CHECK_EQ(t.fault, 5u);
+	q.len = 9;			/* too short for the valve */
+	CHECK_EQ(ule_fritz_thermo(&t, &q), 1);
 	CHECK_EQ(t.known, ULE_FRITZ_HAS_LOCK | ULE_FRITZ_HAS_CHARGE);
+	q.len = 10;
 	CHECK_EQ(t.battery, 70u);
 	CHECK_EQ(t.lock, 1u);
 	CHECK_EQ(t.low, 0u);
 	CHECK_EQ(t.confirm, 0u);
 	st[1] = 0x81;
 	st[4] = 101;
+	st[9] = 0xFD;			/* [CR 7590AX/A-0039 §3] */
 	CHECK_EQ(ule_fritz_thermo(&t, &q), 1);
 	CHECK_EQ(t.known, ULE_FRITZ_HAS_LOCK);
 	CHECK_EQ(t.lock, 0u);

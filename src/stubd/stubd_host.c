@@ -1266,6 +1266,10 @@ static void ule_thermo_told(struct stubd *s, unsigned i,
 			printf("%s, keys %slocked%s", th->low ? " (low)" : "",
 			       th->lock ? "" : "not ", th->confirm ?
 			       ", wants an answer (not sent)" : "");
+		if (th->known & ULE_FRITZ_HAS_VALVE)
+			printf(", valve %u %%", th->valve);
+		if ((th->known & ULE_FRITZ_HAS_LOCK) && th->fault)
+			printf(", valve status %u", th->fault);
 		printf("\n");
 	}
 	if (!temps || !(th->known & ULE_FRITZ_HAS_TARGET))

@@ -35,7 +35,7 @@ ev ok verb=ule-target queued=1
 mail 015c 00 05 00 00 00 00 00 0c 00 92 00 02 00 26 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 tick 100
 ctl ule-watch
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 order=waiting wanted=190
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 valve=0 fault=0 order=waiting wanted=190
 ev ok verb=ule-watch devices=1
 # 1
 up 2
@@ -50,7 +50,7 @@ pp 85 5d
 down
 tick 1000
 chip 0152 00 01 02 00 04 00 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 sleep=15 order=waiting wanted=190
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 valve=0 fault=0 sleep=15 order=waiting wanted=190
 chip 015d 00 00 06 00 00 00 10
 ev ule-job id=0010 job=6 result=confirmed
 mail 015c 00 07 00 00 00 00 00 06 00 03 00 02 00 09 1e 0a 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
@@ -61,7 +61,7 @@ mail 015c 00 08 00 00 00 00 00 0c 00 92 00 02 00 26 ff ff 80 80 80 6a e4 5c 91 0
 tick 100
 chip 015d 00 00 08 00 00 00 10
 ev ule-job id=0010 job=8 result=delivered
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 sleep=15 order=delivered wanted=190
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 valve=0 fault=0 sleep=15 order=delivered wanted=190
 mail 015c 00 09 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
 tick 100
 chip 015d 00 00 09 00 00 00 10
@@ -72,7 +72,7 @@ chip 015d 00 00 0a 00 00 00 10
 ev ule-job id=0010 job=10 result=confirmed
 tick 100
 chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 sleep=15 order=delivered wanted=190
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 valve=0 fault=0 sleep=15 order=delivered wanted=190
 tick 900
 # 2: asks for the time, which it has just had
 up 3
@@ -86,7 +86,7 @@ pp 85 5d
 down
 tick 1000
 chip 0152 00 01 02 00 04 00 00 0f 06 00 03 00 01 00 00 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 sleep=15 order=delivered wanted=190
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 valve=0 fault=0 sleep=15 order=delivered wanted=190
 chip 015d 00 00 0b 00 00 00 10
 ev ule-job id=0010 job=11 result=confirmed
 mail 015c 00 0c 00 00 00 00 00 06 00 03 00 02 00 09 1e 0a 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
@@ -103,7 +103,7 @@ chip 015d 00 00 0e 00 00 00 10
 ev ule-job id=0010 job=14 result=confirmed
 tick 100
 chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 sleep=15 order=delivered wanted=190
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=1 valve=0 fault=0 sleep=15 order=delivered wanted=190
 tick 900
 # 3
 up 4
@@ -133,7 +133,7 @@ ev ule-job id=0010 job=18 result=confirmed
 tick 100
 chip 0152 00 01 0c 00 92 00 00 2d 26 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule-job id=0010 job=8 result=confirmed
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=190 battery=70 low=0 lock=1 sleep=15 order=taken
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=190 battery=70 low=0 lock=1 valve=0 fault=0 sleep=15 order=taken
 tick 900
 # 4
 up 5
@@ -147,7 +147,7 @@ pp 85 5d
 down
 tick 1000
 chip 0152 00 01 02 00 04 00 00 0f 06 00 03 00 01 00 00 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=190 battery=70 low=0 lock=1 sleep=15 order=taken
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=190 battery=70 low=0 lock=1 valve=0 fault=0 sleep=15 order=taken
 chip 015d 00 00 13 00 00 00 10
 ev ule-job id=0010 job=19 result=confirmed
 mail 015c 00 14 00 00 00 00 00 06 00 03 00 02 00 09 1e 0a 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
@@ -164,7 +164,7 @@ chip 015d 00 00 16 00 00 00 10
 ev ule-job id=0010 job=22 result=confirmed
 tick 100
 chip 0152 00 01 0c 00 92 00 00 2d 26 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=190 battery=70 low=0 lock=1 sleep=15 order=taken
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=190 battery=70 low=0 lock=1 valve=0 fault=0 sleep=15 order=taken
 # within the same second: a set again, but only when that is over
 up 6
 pp 05 54 05 07 80 a8 03 11 22 33 44
@@ -221,4 +221,4 @@ tick 100
 # quiet, and nothing more by itself
 tick 5000
 state
-json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":6820,"temp":225,"target":190,"battery":70,"low":0,"lock":1,"order":"taken"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":6820,"temp":225,"target":190,"battery":70,"low":0,"lock":1,"fault":0,"valve":0,"order":"taken"}]}}

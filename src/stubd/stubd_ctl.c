@@ -193,6 +193,10 @@ void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now)
 			dect_ctl_add_uint(&o, "low", st->th.low);
 			dect_ctl_add_uint(&o, "lock", st->th.lock);
 		}
+		if (st->th.known & ULE_FRITZ_HAS_VALVE)
+			dect_ctl_add_uint(&o, "valve", st->th.valve);
+		if (st->th.known & ULE_FRITZ_HAS_LOCK)
+			dect_ctl_add_uint(&o, "fault", st->th.fault);
 		if (st->sleep_min)
 			dect_ctl_add_uint(&o, "sleep", st->sleep_min);
 		if (s->ule_tx[i].q.order)

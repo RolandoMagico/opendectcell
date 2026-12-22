@@ -96,17 +96,21 @@ int ule_fritz_standby(const struct ule_rec *r, uint32_t *power, uint32_t *s);
 /* The last readings of a radiator controller. */
 #define ULE_FRITZ_HAS_ROOM	0x01u
 #define ULE_FRITZ_HAS_TARGET	0x02u
-#define ULE_FRITZ_HAS_LOCK	0x04u	/* lock, low and confirm */
+#define ULE_FRITZ_HAS_LOCK	0x04u	/* lock, low, confirm and fault */
 #define ULE_FRITZ_HAS_CHARGE	0x08u
+#define ULE_FRITZ_HAS_VALVE	0x10u
+#define ULE_FRITZ_VALVE_MAX	100u	/* above it: no position */
 
 struct ule_fritz_thermo {
-	unsigned known;		/* the four above */
+	unsigned known;		/* those above */
 	int16_t  temp;		/* 0.1 degrees C, its offset included */
 	uint8_t  target;	/* 0.5 degrees C, or ULE_FRITZ_T_OFF, _ON */
 	uint8_t  lock;
 	uint8_t  low;		/* battery */
 	uint8_t  confirm;	/* it wants an answer to its state */
 	uint8_t  battery;	/* percent (assumed: not a voltage) */
+	uint8_t  fault;		/* of its valve drive, 0 none; known with lock */
+	uint8_t  valve;		/* 0 closed, percent (assumed) */
 	uint32_t changed;	/* when the target was, as ule_fritz_local_s(); 0 not said */
 };
 

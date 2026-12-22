@@ -150,8 +150,11 @@ static void state_ule(const struct stubd *s, FILE *f, uint64_t now)
 			if (th->known & ULE_FRITZ_HAS_CHARGE)
 				fprintf(f, ",\"battery\":%u", th->battery);
 			if (th->known & ULE_FRITZ_HAS_LOCK)
-				fprintf(f, ",\"low\":%u,\"lock\":%u", th->low,
-					th->lock);
+				fprintf(f, ",\"low\":%u,\"lock\":%u,"
+					"\"fault\":%u", th->low, th->lock,
+					th->fault);
+			if (th->known & ULE_FRITZ_HAS_VALVE)
+				fprintf(f, ",\"valve\":%u", th->valve);
 			if (s->ule_tx[i].q.order)
 				fprintf(f, ",\"order\":\"%s\"",
 					s->ule_tx[i].q.order);

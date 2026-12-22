@@ -49,10 +49,10 @@ tick 100
 chip 015d 00 00 04 00 00 00 10
 tick 100
 chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-chip 0152 00 01 0a 00 90 00 00 00 00 00 46 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+chip 0152 00 01 0a 00 90 00 00 00 00 00 46 00 04 0e 11 3c 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 tick 100
 state
-json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":100,"temp":225,"target":180,"battery":70,"low":0,"lock":0},{"id":"0011","kind":"contact","seen_ms_ago":2600,"open":1},{"id":"0012","kind":"plug"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":100,"temp":225,"target":180,"battery":70,"low":0,"lock":0,"fault":0,"valve":60},{"id":"0011","kind":"contact","seen_ms_ago":2600,"open":1},{"id":"0012","kind":"plug"}]}}
 ctl ule-target id=0010 temp=75
 ev error verb=ule-target reason=bad-temp
 ctl ule-target id=0010 temp=285
@@ -110,7 +110,7 @@ tick 100
 # off, and no measured value
 chip 0152 00 01 0c 00 92 00 00 fd fd 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 state
-json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":0,"target":"off","battery":70,"low":0,"lock":0,"order":"replaced"},{"id":"0011","kind":"contact","seen_ms_ago":64400,"open":1},{"id":"0012","kind":"plug"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":0,"target":"off","battery":70,"low":0,"lock":0,"fault":0,"valve":60,"order":"replaced"},{"id":"0011","kind":"contact","seen_ms_ago":64400,"open":1},{"id":"0012","kind":"plug"}]}}
 # the steps by hand
 ctl ule-start id=0010 step=4
 ev error verb=ule-start reason=bad-step

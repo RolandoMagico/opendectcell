@@ -43,4 +43,4 @@ chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 0
 chip 0152 00 01 0a 00 90 00 00 02 00 00 46 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 tick 5000
 state
-json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":5000,"temp":225,"target":180,"battery":70,"low":0,"lock":1}]}}
+json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":5000,"temp":225,"target":180,"battery":70,"low":0,"lock":1,"fault":0,"valve":0}]}}
