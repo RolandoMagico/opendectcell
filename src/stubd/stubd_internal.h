@@ -574,6 +574,7 @@ struct stubd {
 		int      heard;		/* seen holds: a message we could read */
 		uint64_t seen;
 		struct ule_fritz_values v;
+		int8_t   told;		/* the switch or contact in the log, -1 none */
 		int8_t   on;		/* the switch, -1 not known */
 		int8_t   want;		/* commanded, not yet reported; -1 none */
 		int8_t   held;		/* reported meanwhile, -1 none */
@@ -921,6 +922,7 @@ struct stubd {
 		 * (docs/ule-layer.md). Includes ulereg.
 		 */
 		int      ule_send;
+		int      ule_quiet;	/* ulequiet: log changes, errors, commands only */
 		int      ule_key;	/* ulekey (bench): 0x0208 when a device locates */
 		/*
 		 * nocallstatus: no <<CALL-INFORMATION>> call status in our

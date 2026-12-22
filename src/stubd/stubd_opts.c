@@ -199,6 +199,8 @@ int parse_audio(struct audio_cfg *a, const char *spec)
 			a->ule = a->ule_reg = 1;
 		else if (!eq && klen == 7 && !memcmp(key, "ulesend", 7))
 			a->ule = a->ule_reg = a->ule_send = 1;
+		else if (!eq && klen == 8 && !memcmp(key, "ulequiet", 8))
+			a->ule_quiet = 1;
 		else if (!eq && klen == 6 && !memcmp(key, "ulekey", 6))
 			a->ule_key = 1;
 		else if (!eq && klen == 3 && !memcmp(key, "nlr", 3))
@@ -635,6 +637,8 @@ void usage(void)
 		"           device=N', 'ule-switch device=N state=on|off'\n"
 		"           (ulereg is enough for 'ule-watch', their readings, and\n"
 		"           'ule-forget device=N', which removes one)\n"
+		"           ulequiet     of the ULE devices log only changes, errors\n"
+		"           and commands, not every mail and report\n"
 		"           ulestore=PATH  their file (" ULE_STORE_PATH ")\n"
 		"           uledump=PATH   bench: append the devices' KEYS, raw\n"
 		"           packets and all MM messages to this file (mode 0600)\n"

@@ -279,7 +279,7 @@ static void ule_state_clear(struct stubd *s, unsigned i)
 	struct ule_state *st = &s->ule_state[i];
 
 	memset(st, 0, sizeof(*st));
-	st->on = st->want = st->held = -1;
+	st->on = st->want = st->held = st->told = -1;
 }
 
 /* The wait for a commanded state ends: what the plug said last counts. */
@@ -452,15 +452,17 @@ static void base_nwk(void *ctx, int side, const uint8_t *msg, size_t len)
 }
 
 /* A packet of zeros, as a device sends while it is awake; 1 if it is one. */
-static int ule_rx_empty(unsigned dev, uint8_t flags, const uint8_t *p)
+static int ule_rx_empty(const struct stubd *s, unsigned dev, uint8_t flags,
+			const uint8_t *p)
 {
 	size_t i;
 
 	for (i = 0; i < ULE_PAYLOAD_LEN; i++)
 		if (p[i])
 			return 0;
-	printf("ule: device %u sent an empty packet (flags 0x%02x)\n", dev,
-	       flags);
+	if (!s->audio.ule_quiet)
+		printf("ule: device %u sent an empty packet (flags 0x%02x)\n",
+		       dev, flags);
 	return 1;
 }
 
@@ -470,19 +472,22 @@ static int ule_rx_empty(unsigned dev, uint8_t flags, const uint8_t *p)
  * in the log if they are not. After it located, that one also sends packets
  * of 40 zero bytes, one a second for 10 s.
  */
-static void ule_rx_plain(unsigned dev, uint8_t flags, const uint8_t *p)
+static void ule_rx_plain(const struct stubd *s, unsigned dev, uint8_t flags,
+			 const uint8_t *p)
 {
 	char line[1024];
 	struct ule_rec r;
 	size_t off = 0, i;
 
 	if (ule_rec_next(p, ULE_PAYLOAD_LEN, &off, &r)) {
+		if (s->audio.ule_quiet)
+			return;
 		(void)ule_describe_records(p, ULE_PAYLOAD_LEN, line,
 					   sizeof(line));
 		printf("ule: device %u says, unencrypted:%s\n", dev, line);
 		return;
 	}
-	if (ule_rx_empty(dev, flags, p))
+	if (ule_rx_empty(s, dev, flags, p))
 		return;
 	printf("ule: device %u sent no readable records:", dev);
 	for (i = 0; i < ULE_PAYLOAD_LEN; i++)
@@ -748,6 +753,16 @@ void ule_conf_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 	fflush(stdout);
 }
 
+/* The state of a switch or contact for the log; quiet: only if it is new. */
+static void ule_tell(struct stubd *s, unsigned i, int state, const char *what)
+{
+	struct ule_state *st = &s->ule_state[i];
+
+	if (!s->audio.ule_quiet || st->told != state)
+		printf("ule: device %u: %s\n", i + 1u, what);
+	st->told = (int8_t)state;
+}
+
 /*
  * A readable message of device i: its last readings, and what kind of device
  * it is. A plug's state is held back while a command waits for the other one:
@@ -766,6 +781,7 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 	while (ule_rec_next(p, n, &off, &r)) {
 		on = ule_fritz_switch_state(&r);
 		if (on >= 0) {
+			ule_tell(s, i, on, on ? "switch on" : "switch off");
 			/* what is not encrypted turns no contact into a plug */
 			if (!kind || d->alg == ULE_ALG_DSAA2)
 				kind = ULE_KIND_PLUG;
@@ -775,9 +791,12 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 				st->on = (int8_t)on;
 				st->want = st->held = -1;
 			}
-		} else if (ule_fritz_read(&st->v, &r) == ULE_FRITZ_HAS_CONTACT &&
-			   !kind) {
-			kind = ULE_KIND_CONTACT;
+		} else if (ule_fritz_read(&st->v, &r) == ULE_FRITZ_HAS_CONTACT) {
+			if (!kind)
+				kind = ULE_KIND_CONTACT;
+			if (kind == ULE_KIND_CONTACT)
+				ule_tell(s, i, st->v.open, st->v.open ?
+					 "contact open" : "contact closed");
 		}
 	}
 	st->heard = 1;
@@ -791,7 +810,7 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 	ctl_ule_state(s, -1, i, now);
 }
 
-/* A readable message of device i: its switch state, its question for the time. */
+/* A readable message of device i: its question for the time. */
 static void ule_answer(struct stubd *s, unsigned i, const uint8_t *p,
 		       size_t n, uint64_t now)
 {
@@ -800,17 +819,12 @@ static void ule_answer(struct stubd *s, unsigned i, const uint8_t *p,
 	struct ule_rec r;
 	size_t off = 0, len = 0;
 	long off_s;
-	int trusted, on;
+	int trusted;
 
 	if (!s->audio.ule_send)
 		return;
 	trusted = clock_now(s->audio.timesync, &dt, &off_s);
 	while (ule_rec_next(p, n, &off, &r)) {
-		on = ule_fritz_switch_state(&r);
-		if (on >= 0) {
-			printf("ule: device %u: switch %s\n", i + 1u,
-			       on ? "on" : "off");
-		}
 		if (r.type != ULE_FRITZ_TIME)
 			continue;
 		if (!trusted) {
@@ -867,7 +881,7 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 		fclose(f);
 	}
 	if (s->ule_tab.dev[i].alg == ULE_ALG_DSAA) {
-		ule_rx_plain(i + 1u, r.flags, r.payload);
+		ule_rx_plain(s, i + 1u, r.flags, r.payload);
 		off = 0;
 		if (ule_rec_next(r.payload, ULE_PAYLOAD_LEN, &off, &rec))
 			ule_readings(s, i, r.payload, ULE_PAYLOAD_LEN, now);
@@ -877,7 +891,7 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 	}
 	if (r.flags & ULE_RX_CONTROL)
 		return;		/* not analysed [CR 7590AX/A-0019 §B.1] */
-	if (ule_rx_empty(i + 1u, r.flags, r.payload)) {
+	if (ule_rx_empty(s, i + 1u, r.flags, r.payload)) {
 		fflush(stdout);
 		return;
 	}
@@ -886,8 +900,9 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 	case ULE_SEC_MSG:
 		(void)ule_describe_records(s->ule_sec[i].buf, n, line,
 					   sizeof(line));
-		printf("ule: device %u says, %u bytes:%s\n", i + 1u,
-		       (unsigned)n, line);
+		if (!s->audio.ule_quiet)
+			printf("ule: device %u says, %u bytes:%s\n", i + 1u,
+			       (unsigned)n, line);
 		ule_readings(s, i, s->ule_sec[i].buf, n, now);
 		ule_answer(s, i, s->ule_sec[i].buf, n, now);
 		break;

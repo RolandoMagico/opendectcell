@@ -227,7 +227,8 @@ static void handle_reg_mail(struct stubd *s, const struct dect_mail *m, uint64_t
 
 		(void)ule_caps_decode(m, &s->ule_caps);
 		/* docs/ule-layer.md, U1: listen only */
-		if (ule_describe(m, s->show_params, line, sizeof(line))) {
+		if (!s->audio.ule_quiet &&
+		    ule_describe(m, s->show_params, line, sizeof(line))) {
 			printf("%s\n", line);
 			fflush(stdout);
 		}
