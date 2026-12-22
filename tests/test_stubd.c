@@ -23,6 +23,8 @@
  *   ule NUMBER ID   before start: a stored ULE device, two octets of number,
  *   ulep NUMBER ID  the same, a device with unencrypted data (DSAA)
  *   ulek NUMBER ID  the same, and known as a plug
+ *   ulet NUMBER ID  known as a thermostat, its key lock not known
+ *   ulel NUMBER ID  the same, its keys locked
  *                   then its <<PORTABLE-IDENTITY>> contents, in
  *                   RUN/ule-devices (for ulestore=), with a made-up UAK
  *   args ...        before start: more daemon arguments
@@ -614,7 +616,9 @@ static void run_trace(const char *file)
 			argv[argc++] = subs[n_sub++];
 		} else if (!strncmp(line, "ule ", 4) ||
 			   !strncmp(line, "ulep ", 5) ||
-			   !strncmp(line, "ulek ", 5)) {
+			   !strncmp(line, "ulek ", 5) ||
+			   !strncmp(line, "ulet ", 5) ||
+			   !strncmp(line, "ulel ", 5)) {
 			static struct ule_table t;
 			struct ule_dev d;
 			uint8_t v[2u + ULE_ID_MAX];
@@ -625,7 +629,10 @@ static void run_trace(const char *file)
 			d.number = (uint16_t)(v[0] << 8 | v[1]);
 			d.id_len = (uint8_t)(len - 2u);
 			d.alg = line[3] == ' ' ? ULE_ALG_DSAA2 : ULE_ALG_DSAA;
-			d.kind = line[3] == 'k' ? ULE_KIND_PLUG : ULE_KIND_NONE;
+			d.kind = line[3] == 'k' ? ULE_KIND_PLUG :
+				 line[3] == 't' || line[3] == 'l' ?
+				 ULE_KIND_THERMO : ULE_KIND_NONE;
+			d.lock = line[3] == 'l' ? ULE_LOCK_ON : ULE_LOCK_UNKNOWN;
 			memcpy(d.id, v + 2, len - 2u);
 			CHECK(ule_table_load(&t, DECT_RUN_DIR "/ule-devices") >= 0);
 			CHECK(ule_table_put(&t, &d) >= 0);

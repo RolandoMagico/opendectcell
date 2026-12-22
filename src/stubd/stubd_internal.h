@@ -560,13 +560,15 @@ struct stubd {
 	struct ule_caps  ule_caps;	/* the chip's last figures, 0xF602 */
 	struct ule_sec ule_sec[ULE_DEV_MAX];	/* per ule_tab.dev; in RAM only */
 	/* data to them (-a ulesend), per ule_tab.dev */
-#define ULE_SLOW_HELLO	0x01u	/* our version and the time */
-#define ULE_SLOW_ASK	0x02u	/* query its temperatures */
-#define ULE_SLOW_STATE	0x04u	/* set its state: the key lock as it is */
-#define ULE_SLOW_KEEP	0x08u	/* set its temperatures: no change */
-#define ULE_SLOW_TARGET	0x10u	/* set its target */
-#define ULE_SLOW_TIME	0x20u
-#define ULE_SLOW_BITS	6u
+#define ULE_SLOW_VERSION 0x01u	/* our version */
+#define ULE_SLOW_TIME	0x02u
+#define ULE_SLOW_SENSOR	0x04u	/* query its sensor */
+#define ULE_SLOW_ASK	0x08u	/* query its temperatures */
+#define ULE_SLOW_STEP1	0x0Fu
+#define ULE_SLOW_STATE	0x10u	/* set its state: the key lock as it is */
+#define ULE_SLOW_KEEP	0x20u	/* set its temperatures: no change */
+#define ULE_SLOW_TARGET	0x40u	/* set its target */
+#define ULE_SLOW_BITS	7u
 	struct ule_tx {
 		uint16_t job;		/* the last job's id, from 1 */
 		int      waiting;	/* it has no 0x015D yet */
@@ -593,6 +595,7 @@ struct stubd {
 		struct {
 			unsigned pend;		/* ULE_SLOW_* bits */
 			uint64_t until[ULE_SLOW_BITS];
+			uint64_t conf[ULE_SLOW_BITS];	/* confirmed then, or 0 */
 			uint64_t again;		/* not sent before then */
 			unsigned tries;		/* given back so often */
 			int      redo;		/* drop it in the chip first */
@@ -617,6 +620,9 @@ struct stubd {
 		struct ule_fritz_thermo th;
 		unsigned sleep_min;	/* its sleep time, 0: not said */
 		int      start_due;	/* a thermostat gets its start records */
+		uint64_t th_seen;	/* its last 0x90 or 0x92, or 0 */
+		uint64_t asked;		/* its query was confirmed then, or 0 */
+		int      needs_start;	/* step 2, but its lock is not known */
 		uint64_t temp_due;	/* the temperature is old then, 0: open */
 		unsigned temp_tries;	/* queries since the last one */
 		uint64_t ask_at;	/* ask for it then, 0: no */

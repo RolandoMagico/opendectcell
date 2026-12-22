@@ -137,6 +137,8 @@ static void state_ule(const struct stubd *s, FILE *f, uint64_t now)
 		} else if (kind == ULE_KIND_THERMO) {
 			const struct ule_fritz_thermo *th = &st->th;
 
+			if (st->needs_start)
+				fprintf(f, ",\"needs_start\":true");
 			if (th->known & ULE_FRITZ_HAS_ROOM)
 				fprintf(f, ",\"temp\":%d", th->temp);
 			if ((th->known & ULE_FRITZ_HAS_TARGET) &&
