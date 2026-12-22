@@ -161,11 +161,12 @@ observation (section 9).
 
 - *Observed* [CR 7590AX/A-0021 §A]:
   - type `0x40`, L 2: `D1` `01` is on, `00` off; `D0` was `00`;
-  - type `0x23`, five values: the third lies at 232072-232794, *assumed* the
-    mains voltage in mV; the others need a load to be told apart;
+  - type `0x23`, five values: power, current, voltage and two open ones
+    (*analysed* [CR 7590AX/A-0022 §3]). The third lies at 232072-232794, so
+    mV; the other units need a load to be told;
   - both come every 2 minutes, and `0x40` at each change;
-  - type `0x03`, L 6, `01 00 00 01 01 00`, twice after the start; whether it
-    asks for the time is open (Q-0016).
+  - type `0x03`, L 6, `01 00 00 01 01 00`, twice after the start: it asks for
+    the time (§19).
 
 **FRITZ!Smart Thermo 301**
 - Type `0x20`: `D0-D3` the reading (unit open; the host adds a set offset).
@@ -514,3 +515,60 @@ counters. The host reads the 40 bytes of `0x0152` directly as the records of
 §7, without the packet header of §16 and unencrypted. That this holds for
 every DSAA device is *assumed*. Open: whether the chip needs `0x0208` before
 data comes from one.
+
+## 19. What the stock base sends to the devices
+
+From [CR 7590AX/A-0022], *analysed* except where noted. Records as in §7, the
+extra byte always `0`, multi-byte values big-endian.
+
+**D0 is the direction** for many types (*assumed* as a rule; not for `0x07`):
+`00` a report of the device, `01` a query, `02` set to the value that follows.
+
+**Time, type `0x03`:** the device's `01 …` is a query and carries its own
+clock. The base answers with 6 bytes: `02`, minute, hour, day, month (1-12),
+year - 2000, in **local time**. It does so only if its own clock is set, D0 is
+not `0`, and the device's clock is more than 120 s off.
+
+**After a location registration** the base queues these; the same runs after a
+`0x0152` from a device that counted as away, at most once every 1-2 s.
+
+| Device | Type | Data |
+|---|---|---|
+| all | `0x07` interface version | L 15: `01 01 0C 00 FF FF FF`, D7 the base's language (values open), rest 0 |
+| all | `0x03` time | as above, only if the clock is set |
+| plug | `0x81` schedules | `01 00 00 00`, only if the clock is set |
+| plug | `0x40` switch | `01 02` |
+| plug | `0x20` temperature | `01`, only with a sensor |
+| plug | `0x50` default state | `01 02` |
+| plug | `0x52` lock | `01 00 00 00 02` |
+| plug | `0x51` LED | `01 00 00 00 00` |
+| plug | `0x60` standby-off | L 24: `01 00 00 00 14`, rest 0 |
+| plug | `0x61` countdown | L 24: `01 00 00 00 01`, rest 0 |
+| plug | `0x62` sound rule | L 28: `01`, rest 0; only with a sensor |
+| Control 350 | `0x0D` device name | only if one is stored |
+| Control 350 | `0x95` button state | L 9: `01`, rest 0 |
+| Control 350 | `0x29` environment | `01` |
+
+So it sets nothing about the switching, it only asks. (With metering it also
+looks at the statistics and the firmware version; not analysed. That the 350
+is handled as a push-button is *assumed*.)
+
+**Switching:** type `0x40`, L 2: `02 01` on, `02 00` off.
+
+**No answer** goes out to `0x40`, `0x23` or `0x95`; of the types seen so far
+only `0x03` gets one. Nothing found explains why the Energy 200 switched
+itself off [CR 7590AX/A-0021 §A]; a fault of the device is *assumed*.
+
+**Button report `0x95`**, as far as the base reads it: D1-D2 the key or event
+(`0` none); D3 bit 7 and D4 *assumed* battery low and charge; D5 a time in
+seconds, or, from L 7 on, D6 x 10 ms if D6 is not 0; D7 and D8 (from L 9)
+open.
+
+**`0x015C`** (completes §3):
+- P3-P6: the host does not write them; `0` (*assumed* fine);
+- P1-P2: a running number per device, only to match the confirmation;
+- P52 bit 0: more jobs for this device are waiting. Bit 2 is cleared before
+  sending, paging goes separately. For a single job `0`;
+- before it: `0x015F`, as after the location registration. For a DSAA2 device
+  the payload is encrypted (§16). Several records fit into one payload, at
+  most 38 bytes.
