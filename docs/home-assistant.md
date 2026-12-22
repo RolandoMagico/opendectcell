@@ -341,5 +341,9 @@ still load the value into the browser.
   handsets, only while the ULE service runs: `--ctl` always waits a second, too slow
   for a list that refreshes. No identity and no key in it.
 - `dect-mqtt` writes `/var/run/opendectcell-mqtt/status`: connected, since when,
-  whether `dect-stubd` is there, and the last error. It opens the file before it
+  whether `dect-stubd` is there, and the last error. Times are kept on the box's
+  running clock and turned into a date only when they are sent. Until NTP has set
+  the clock there is no date at all: after a start it shows an old but plausible
+  time [CR 7590AX/A-0030 §1]. Once it is set, or moved, `last_report` is sent again
+  with the right date. It opens the file before it
   drops root. The page trusts it only while the service runs.
