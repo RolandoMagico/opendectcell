@@ -395,8 +395,8 @@ Expiring commands and `ule-forget` passed on the radio too
 
 ## The radiator controller (Thermo 301)
 
-Facts: ule-stub-mails.md §22 [CR 7590AX/A-0034]. Only with `-a ulesend`. **Not yet on the
-radio.**
+Facts: ule-stub-mails.md §22 [CR 7590AX/A-0034]. Only with `-a ulesend`. **On the radio
+it reports since step 2**; setting a target is not tried yet (bench card below).
 
 **It is recognised by what it says**, so without a new registration:
 - a message with `0x92` or `0x90` makes a device of unknown kind a thermostat;
@@ -450,6 +450,17 @@ raw data, also with `ulequiet`. A `0x90` that wants an answer is not answered ye
 says so. That D4 is percent and not a voltage is *assumed*.
 
 Bench card: [bench-7590ax-ule-thermo301.md](journals/bench-7590ax-ule-thermo301.md).
+**Next, proposed and not built** (after [CR 7590AX/A-0034 §6, §7]):
+1. *Step 2 by itself, without undoing a key lock.* After a location the query goes out
+   first. Only if it is confirmed and no `0x90` or `0x92` follows within 10 s does step 2 go out,
+   with the lock last reported. A device that still reports after a restart of
+   the base so never gets it. If the lock is not known, step 2 goes only to a device that has
+   just registered; else the log and state.json say that it is needed.
+2. *No repeats when it locates again soon.* What was confirmed less than 10 minutes ago is not
+   sent again; the time only if it asks. `0x03` goes in a job of its own.
+3. *Its kind and its lock are stored.* The device file then holds kind 3, which `dect-stubd` from
+   `c0e03c1` on reads and an older one refuses. The lock needs a place beside it.
+
 Home Assistant and LuCI follow once the values are confirmed on the device.
 
 ## Not planned

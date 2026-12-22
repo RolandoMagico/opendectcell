@@ -113,4 +113,20 @@ Pass: `parked` exists, no `RADIO MAY STILL TRANSMIT`.
 
 ## Results
 
-None yet.
+**2026-12-22, `80eba11`** [CR 7590AX/A-0034 §6, §7]: **H.1 and H.3 passed**, H.4 not
+needed, H.5 still to do.
+- H.1: contact and plug as before.
+- H.2: the job must lie in the chip when the device locates. One that was sent after its
+  first message was not fetched; at the next location it was confirmed at once.
+- Step 1 brought its firmware, product name and interface version (`0x010A`), but no
+  temperatures, although the query was confirmed.
+- H.3: right after step 2 was confirmed, the first `0x90` and `0x92` came, and since then it
+  answers the query too. That step 2 was the cause is *assumed*: the wheel was turned at
+  the same moment.
+- Target and battery (70 %) agree with the device. The measured 22.5 °C is
+  plausible, not compared with a thermometer.
+- It did not report for 18 minutes, until the wheel was turned. Whether it wakes by itself
+  every 15 minutes is open.
+- Within 7 s it located four times and got all of step 1 each time. It asked for the time again
+  although that had been confirmed, and was quiet after `0x03` was confirmed **alone**. Whether
+  that was the reason is open.
