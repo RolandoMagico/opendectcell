@@ -14,11 +14,12 @@
 #define HA_BASE_MAX	17u		/* with the terminator */
 #define HA_NAME_MAX	64u
 #define HA_TOPIC_MAX	96u
-#define HA_PAYLOAD_MAX	4096u
+#define HA_PAYLOAD_MAX	8192u
 #define HA_CMD_MS	20000u		/* older, a command is dropped */
 #define HA_BUSY_MS	25000u		/* longer than any job at dect-stubd */
 #define HA_PLUG_SILENT_MS 300000u	/* a plug reports every 2 minutes */
 #define HA_SLEEP_MIN	15u		/* of a thermostat that says none */
+#define HA_CONTACT_SLEEP_MIN 30u	/* of a contact that says none */
 #define HA_TARGET_MIN	80		/* 0.1 degrees C */
 #define HA_TARGET_MAX	280
 #define HA_TARGET_STEP	5
@@ -41,6 +42,14 @@ enum ha_value {
 	HA_LOCK,		/* 0, 1 */
 	HA_VALVE,		/* %, 0 is closed */
 	HA_FAULT,		/* of the valve drive, 0 none */
+	/* of a ule-info line, up to HA_VALUES */
+	HA_ECONOMY,		/* 0.1 degrees C */
+	HA_COMFORT,		/* 0.1 degrees C */
+	HA_WINDOW,		/* open-window detection: sensitivity */
+	HA_WINDOW_MIN,		/* ... minutes */
+	HA_STANDBY,		/* 0, 1 */
+	HA_STANDBY_POWER,	/* 0.01 W */
+	HA_STANDBY_S,		/* s */
 	HA_VALUES
 };
 
@@ -56,6 +65,9 @@ struct ha_dev {
 	char     setting[12];	/* temperature, off, always on; "" not known */
 	char     order[12];	/* what became of the last target */
 	unsigned sleep;		/* minutes between two reports, 0 not said */
+	char     firmware[12];	/* "" not known */
+	int      info;		/* a ule-info came, its ule line not yet */
+	uint64_t since;		/* present since, our clock, ms */
 	int      heard;
 	uint64_t seen;		/* our clock, ms */
 	unsigned known;		/* bit per ha_value */

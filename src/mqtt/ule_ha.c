@@ -104,8 +104,9 @@ void ha_init(struct ha *h, const char *base, const char *version,
 static void dev_clear(struct ha_dev *d)
 {
 	d->present = d->plug = d->contact = d->thermostat = d->heard = 0;
-	d->setting[0] = d->order[0] = '\0';
+	d->setting[0] = d->order[0] = d->firmware[0] = '\0';
 	d->sleep = 0;
+	d->info = 0;
 	d->known = 0;
 	d->announced = 0;
 	d->online = d->want = d->sent = -1;
@@ -164,6 +165,11 @@ static const struct comp plug_comps[] = {
 	{ "temperature", "sensor", "Temperature",
 	  ",\"device_class\":\"temperature\",\"unit_of_measurement\":\"°C\""
 	  MEAS DIAG },
+	{ "standby", "binary_sensor", "Standby switch-off", DIAG },
+	{ "standby_power", "sensor", "Standby threshold",
+	  ",\"device_class\":\"power\",\"unit_of_measurement\":\"W\"" DIAG },
+	{ "standby_delay", "sensor", "Standby delay",
+	  ",\"device_class\":\"duration\",\"unit_of_measurement\":\"s\"" DIAG },
 	{ "last_report", "sensor", "Last report",
 	  ",\"device_class\":\"timestamp\",\"enabled_by_default\":false" DIAG },
 };
@@ -203,6 +209,16 @@ static const struct comp thermo_comps[] = {
 	  "\"valve travel too short\",\"valve does not move\","
 	  "\"preparing for mounting\",\"ready for mounting\",\"adapting\","
 	  "\"other\"]" DIAG },
+	{ "economy", "sensor", "Economy temperature",
+	  ",\"device_class\":\"temperature\",\"unit_of_measurement\":\"°C\""
+	  DIAG },
+	{ "comfort", "sensor", "Comfort temperature",
+	  ",\"device_class\":\"temperature\",\"unit_of_measurement\":\"°C\""
+	  DIAG },
+	{ "window", "sensor", "Open window sensitivity", DIAG },
+	{ "window_duration", "sensor", "Open window duration",
+	  ",\"device_class\":\"duration\",\"unit_of_measurement\":\"min\""
+	  DIAG },
 	{ "last_report", "sensor", "Last report",
 	  ",\"device_class\":\"timestamp\"" DIAG },
 };
@@ -275,8 +291,12 @@ static void send_discovery(struct ha *h, struct ha_dev *d)
 	put(&t, "{\"device\":{\"identifiers\":[\"odc_%s_%s\"],\"name\":",
 	    h->base, d->id);
 	put_str(&t, d->name[0] ? d->name : name);
-	put(&t, ",\"model\":\"DECT ULE %s\"},\"origin\":{\"name\":"
-	    "\"openDECTcell\",\"sw_version\":", kind_name(d));
+	put(&t, ",\"model\":\"DECT ULE %s\"", kind_name(d));
+	if (d->firmware[0]) {
+		put(&t, ",\"sw_version\":");
+		put_str(&t, d->firmware);
+	}
+	put(&t, "},\"origin\":{\"name\":\"openDECTcell\",\"sw_version\":");
 	put_str(&t, h->version);
 	put(&t, "},\"availability_mode\":\"all\",\"availability\":["
 	    "{\"topic\":\"opendectcell/%s/status\"},"
@@ -415,6 +435,10 @@ static void put_thermo(struct text *t, const struct ha_dev *d)
 	put_onoff(t, d, "key_lock", HA_LOCK);
 	put_val(t, d, "valve", HA_VALVE, 0);
 	put_fault(t, d);
+	put_val(t, d, "economy", HA_ECONOMY, 1);
+	put_val(t, d, "comfort", HA_COMFORT, 1);
+	put_val(t, d, "window", HA_WINDOW, 0);
+	put_val(t, d, "window_duration", HA_WINDOW_MIN, 0);
 }
 
 static void send_state(struct ha *h, struct ha_dev *d)
@@ -439,6 +463,9 @@ static void send_state(struct ha *h, struct ha_dev *d)
 		put_val(&t, d, "power_factor", HA_FACTOR, 3);
 		put_val(&t, d, "energy", HA_ENERGY, 3);
 		put_val(&t, d, "temperature", HA_TEMP, 1);
+		put_onoff(&t, d, "standby", HA_STANDBY);
+		put_val(&t, d, "standby_power", HA_STANDBY_POWER, 2);
+		put_val(&t, d, "standby_delay", HA_STANDBY_S, 0);
 	} else if (d->contact) {
 		put_val(&t, d, "battery", HA_BATTERY, 0);
 	}
@@ -454,19 +481,24 @@ static void send_state(struct ha *h, struct ha_dev *d)
 		publish(h, topic, t.buf, 1);
 }
 
-/* Silent so long, a device is gone: a thermostat may miss two reports. */
+/* Silent so long, a device is gone: one that sleeps may miss two reports. */
 static uint64_t silent_ms(const struct ha_dev *d)
 {
+	const unsigned sleep = d->sleep ? d->sleep :
+			       d->contact ? HA_CONTACT_SLEEP_MIN : HA_SLEEP_MIN;
+
 	return d->plug ? HA_PLUG_SILENT_MS :
-	       60000u * (3u * (uint64_t)(d->sleep ? d->sleep : HA_SLEEP_MIN) +
-			 5u);
+	       60000u * (3u * (uint64_t)sleep + 5u);
 }
 
 static void send_availability(struct ha *h, struct ha_dev *d, uint64_t now)
 {
-	/* a contact says nothing while nothing changes: no way to tell */
-	const int online = d->contact ||
-		(d->heard && now - d->seen < silent_ms(d));
+	/*
+	 * A contact not heard yet is unknown (docs/home-assistant.md §10, decision 3),
+	 * and gone when it should have reported long since.
+	 */
+	const int online = (d->heard || d->contact) &&
+		now - (d->heard ? d->seen : d->since) < silent_ms(d);
 	char topic[HA_TOPIC_MAX];
 
 	if (!h->mqtt || online == d->online)
@@ -669,6 +701,36 @@ static void take(struct ha_dev *d, const struct dect_ctl_msg *m,
 	d->known |= BIT(v);
 }
 
+/* The firmware is part of a device's description: a new one is sent again. */
+static void set_firmware(struct ha_dev *d, const char *s)
+{
+	if (strlen(s) >= sizeof(d->firmware))
+		s = "";
+	if (!strcmp(d->firmware, s))
+		return;
+	snprintf(d->firmware, sizeof(d->firmware), "%s", s);
+	d->announced = 0;
+}
+
+/* What seldom changes. The ule line right after it sends all. */
+static void info_line(struct ha *h, const struct dect_ctl_msg *m)
+{
+	struct ha_dev *d = ha_dev(h, dect_ctl_get(m, "id"));
+	const char *s = dect_ctl_get(m, "firmware");
+
+	if (!d)
+		return;
+	d->info = 1;
+	take(d, m, "economy", HA_ECONOMY);
+	take(d, m, "comfort", HA_COMFORT);
+	take(d, m, "window", HA_WINDOW);
+	take(d, m, "window_min", HA_WINDOW_MIN);
+	take(d, m, "standby", HA_STANDBY);
+	take(d, m, "standby_power", HA_STANDBY_POWER);
+	take(d, m, "standby_s", HA_STANDBY_S);
+	set_firmware(d, s ? s : "");
+}
+
 static void ule_line(struct ha *h, const struct dect_ctl_msg *m, uint64_t now)
 {
 	struct ha_dev *d = ha_dev(h, dect_ctl_get(m, "id"));
@@ -677,6 +739,14 @@ static void ule_line(struct ha *h, const struct dect_ctl_msg *m, uint64_t now)
 
 	if (!d)
 		return;
+	/* without a ule-info before it nothing of that is known */
+	if (!d->info) {
+		d->known &= BIT(HA_ECONOMY) - 1u;
+		set_firmware(d, "");
+	}
+	d->info = 0;
+	if (!d->present)
+		d->since = now;
 	d->present = 1;
 	d->plug = kind && !strcmp(kind, "plug");
 	d->contact = kind && !strcmp(kind, "contact");
@@ -767,6 +837,8 @@ void ha_ctl_line(struct ha *h, const char *line, size_t len, uint64_t now)
 	verb = dect_ctl_get(&m, "verb");
 	if (!strcmp(m.verb, "ule")) {
 		ule_line(h, &m, now);
+	} else if (!strcmp(m.verb, "ule-info")) {
+		info_line(h, &m);
 	} else if (!strcmp(m.verb, "ule-job")) {
 		d = ha_dev(h, dect_ctl_get(&m, "id"));
 		result = dect_ctl_get(&m, "result");
@@ -855,7 +927,8 @@ void ha_tick(struct ha *h, uint64_t now)
 			    d->id);
 			send_dev(h, d, now);
 		}
-		if (h->ready && d->present && (d->plug || d->thermostat))
+		if (h->ready && d->present &&
+		    (d->plug || d->contact || d->thermostat))
 			send_availability(h, d, now);
 	}
 	pump(h);

@@ -46,17 +46,31 @@ static void t_log(void *ctx, const char *text)
 	(void)text;
 }
 
-/* The next output is w (up to its end, or to '*'). */
+/* s is w, in which each '*' stands for any text. */
+static int like(const char *w, const char *s)
+{
+	for (; *w != '*'; w++, s++)
+		if (*w != *s)
+			return 0;
+		else if (!*w)
+			return 1;
+	do {
+		if (like(w + 1, s))
+			return 1;
+	} while (*s++);
+	return 0;
+}
+
+/* The next output is w. */
 static unsigned at;
 
 static void expect_(const char *w, int line)
 {
-	const char *star = strchr(w, '*');
 	const char *got = at < n_out ? out[at] : "(nothing)";
 
 	at++;
 	check_count++;
-	if (star ? strncmp(got, w, (size_t)(star - w)) : strcmp(got, w)) {
+	if (!like(w, got)) {
 		check_failures++;
 		fprintf(stderr, "test_mqtt.c:%d:\n  want %s\n  got  %s\n",
 			line, w, got);
@@ -128,7 +142,9 @@ static void test_values(void)
 	/* nothing known after a start: unknown, and not there */
 	EXPECT("R opendectcell/ab12/0012/state {\"switch\":null,\"power\":null,"
 	       "\"current\":null,\"voltage\":null,\"power_factor\":null,"
-	       "\"energy\":null,\"temperature\":null,\"last_report\":null}");
+	       "\"energy\":null,\"temperature\":null,\"standby\":null,\"standby_power\":null,"
+	       "\"standby_delay\":null,"
+	       "\"last_report\":null}");
 	EXPECT("R opendectcell/ab12/0012/availability offline");
 	EXPECT("R opendectcell/ab12/status online");
 	EXPECT_END();
@@ -137,6 +153,8 @@ static void test_values(void)
 	EXPECT("R opendectcell/ab12/0012/state {\"switch\":\"OFF\",\"power\":4.64,"
 	       "\"current\":0.0381,\"voltage\":231.058,\"power_factor\":0.532,"
 	       "\"energy\":854.306,\"temperature\":23.0,"
+	       "\"standby\":null,\"standby_power\":null,"
+	       "\"standby_delay\":null,"
 	       "\"last_report\":\"2026-06-22T10:00:00+00:00\"}");
 	EXPECT("R opendectcell/ab12/0012/availability online");
 	EXPECT_END();
@@ -152,7 +170,23 @@ static void test_values(void)
 	EXPECT("R opendectcell/ab12/0012/state {\"switch\":\"ON\",\"power\":null,"
 	       "\"current\":null,\"voltage\":null,\"power_factor\":null,"
 	       "\"energy\":0.005,\"temperature\":-0.7,"
+	       "\"standby\":null,\"standby_power\":null,"
+	       "\"standby_delay\":null,"
 	       "\"last_report\":\"2028-02-29T23:59:59+00:00\"}");
+	EXPECT_END();
+
+	/* its standby rule: a line of its own, sent with the next ule line */
+	ctl("ule-info id=0012 standby=1 standby_power=200 standby_s=1800", T0);
+	EXPECT_END();
+	ctl(PLUG, T0);
+	EXPECT("R opendectcell/ab12/0012/state *\"standby\":\"ON\","
+	       "\"standby_power\":2.00,\"standby_delay\":1800,*");
+	ctl("ule-info id=0012 standby=0", T0);
+	ctl(PLUG, T0);
+	EXPECT("R opendectcell/ab12/0012/state *\"standby\":\"OFF\","
+	       "\"standby_power\":null,\"standby_delay\":null,*");
+	ctl(PLUG, T0);			/* no longer known */
+	EXPECT("R opendectcell/ab12/0012/state *\"standby\":null,*");
 	EXPECT_END();
 
 	/* silent for 5 minutes: offline once; the contact stays */
@@ -204,6 +238,56 @@ static void test_values(void)
 	EXPECT_END();
 	ha_mqtt_up(&h, T0 + 450000u);
 	CHECK_EQ(n_out, 4);
+}
+
+/* A contact: gone after three times its sleep time and 5 minutes. */
+static void test_contact(void)
+{
+	start();
+	ha_mqtt_up(&h, T0);
+	/* not heard since the start: not known, not closed; then gone */
+	ctl("ule device=1 id=0011 kind=contact", T0);
+	n_out = at = 0;
+	ctl("ok verb=ule-watch devices=1", T0 + 1000u);
+	EXPECT("- homeassistant/device/odc_ab12_0011/config *");
+	EXPECT("R opendectcell/ab12/0011/state {\"open\":null,*");
+	EXPECT("R opendectcell/ab12/0011/availability online");
+	EXPECT("R opendectcell/ab12/status online");
+	ctl("ule device=1 id=0011 kind=contact", T0 + 60000u);
+	EXPECT("R opendectcell/ab12/0011/state {\"open\":null,*");
+	ha_tick(&h, T0 + 5699999u);
+	EXPECT_END();
+	ha_tick(&h, T0 + 5700000u);
+	ha_tick(&h, T0 + 5701000u);
+	EXPECT("R opendectcell/ab12/0011/availability offline");
+	EXPECT_END();
+
+	/* back; 30 minutes unless it says another sleep time */
+	ctl("ule device=1 id=0011 kind=contact seen=0 open=0", T0 + 6000000u);
+	EXPECT("R opendectcell/ab12/0011/state {\"open\":\"OFF\",*");
+	EXPECT("R opendectcell/ab12/0011/availability online");
+	ha_tick(&h, T0 + 6000000u + 5699999u);
+	EXPECT_END();
+	ctl("ule device=1 id=0011 kind=contact seen=0 open=0 sleep=10",
+	    T0 + 12000000u);
+	EXPECT("R opendectcell/ab12/0011/state *");
+	ha_tick(&h, T0 + 12000000u + 2099999u);
+	EXPECT_END();
+	ha_tick(&h, T0 + 12000000u + 2100000u);
+	EXPECT("R opendectcell/ab12/0011/availability offline");
+	EXPECT_END();
+	/* dect-mqtt starts anew: it goes by when dect-stubd heard it last */
+	start();
+	ha_mqtt_up(&h, T0 + 20000000u);
+	ctl("ule device=1 id=0011 kind=contact seen=6000 open=0 sleep=30",
+	    T0 + 20000000u);
+	n_out = at = 0;
+	ctl("ok verb=ule-watch devices=1", T0 + 20000000u);
+	EXPECT("- homeassistant/device/odc_ab12_0011/config *");
+	EXPECT("R opendectcell/ab12/0011/state *");
+	EXPECT("R opendectcell/ab12/0011/availability offline");
+	EXPECT("R opendectcell/ab12/status online");
+	EXPECT_END();
 }
 
 static void test_switch(void)
@@ -342,7 +426,8 @@ static void test_thermo(void)
 	       "\"wanted\":null,\"order\":\"none\",\"setting\":\"temperature\","
 	       "\"battery\":70,\"battery_low\":\"OFF\",\"key_lock\":\"ON\","
 	       "\"valve\":null,\"valve_status\":null,"
-	       "\"last_report\":\"2026-06-22T10:00:00+00:00\"}");
+	       "\"economy\":null,\"comfort\":null,\"window\":null,"
+	       "\"window_duration\":null,\"last_report\":\"2026-06-22T10:00:00+00:00\"}");
 	EXPECT("R opendectcell/ab12/0010/availability online");
 	EXPECT("R opendectcell/ab12/status online");
 	EXPECT_END();
@@ -409,12 +494,31 @@ static void test_thermo(void)
 	EXPECT(TSTATE "{\"mode\":\"off\",\"action\":\"off\",*");
 	EXPECT_END();
 
+	/* what seldom changes; its firmware is in the description */
+	ctl("ule-info id=0010 economy=160 comfort=210 window=8 window_min=10",
+	    T0 + 963000u);
+	EXPECT_END();
+	ctl(THERMO, T0 + 963000u);
+	EXPECT(TSTATE "*\"economy\":16.0,\"comfort\":21.0,\"window\":8,"
+	       "\"window_duration\":10,*");
+	EXPECT_END();
+	ctl("ule-info id=0010 comfort=210 firmware=5.35", T0 + 963000u);
+	ctl(THERMO, T0 + 963000u);
+	EXPECT("- homeassistant/device/odc_ab12_0010/config *\"model\":"
+	       "\"DECT ULE radiator control\",\"sw_version\":\"5.35\"},*");
+	EXPECT(TSTATE "*\"economy\":null,\"comfort\":21.0,\"window\":null,*");
+	ctl("ule-info id=0010 firmware=5.35", T0 + 963000u);
+	ctl(THERMO, T0 + 963000u);
+	EXPECT(TSTATE "*");
+	EXPECT_END();
+
 	/* gone after three times its sleep time and 5 minutes */
 	ha_tick(&h, T0 + 963000u + 2999999u);
 	EXPECT_END();
 	ha_tick(&h, T0 + 963000u + 3000000u);
 	EXPECT("R opendectcell/ab12/0010/availability offline");
 	EXPECT_END();
+	ctl("ule-info id=0010 firmware=5.35", T0 + 5000000u);
 	ctl("ule device=1 id=0010 kind=thermostat seen=0 sleep=30",
 	    T0 + 5000000u);
 	EXPECT(TSTATE "{\"mode\":null,\"action\":null,"
@@ -527,6 +631,7 @@ static void test_size(void)
 int main(void)
 {
 	test_values();
+	test_contact();
 	test_switch();
 	test_thermo();
 	test_conf();
