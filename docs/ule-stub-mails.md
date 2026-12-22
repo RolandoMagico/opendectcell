@@ -566,6 +566,12 @@ not `0`, and the device's clock is more than 120 s off.
 | Control 350 | `0x95` button state | L 9: `01`, rest 0 |
 | Control 350 | `0x29` environment | `01` |
 
+**A socket went off by itself** [CR 7590AX/A-0030 §2]: "on" at about 0.28 W, after
+some 4.7 W earlier that day, then a report "off" with no switch job from us in the
+log. *Assumed*: a rule stored in the device (`0x60`, standby-off) or its button. The
+rows from `0x81` on can be asked by hand to find out ([ule-layer.md](ule-layer.md),
+`ule-query what=…`); what the answers mean is open.
+
 So it sets nothing about the switching, it only asks. (With metering it also
 looks at the statistics and the firmware version; not analysed. The Control
 350's rows were found on the assumption that it is a push-button. It is a

@@ -359,6 +359,13 @@ plug that reports it by itself is not asked, nor one that is unplugged. After th
 queries without an answer it has no sensor: no more until it locates again, and the
 old value is dropped.
 
+**What a socket has stored** can be asked for by hand, never set: `ule-query
+device=N what=` `standby` (`0x60`), `countdown` (`0x61`), `schedules` (`0x81`),
+`default` (`0x50`), `lock` (`0x52`), with the stock base's own queries
+(ule-stub-mails.md §19). The answer goes to the log as raw data, also with
+`ulequiet`: `ule: device 2, record 0x0060, 24 bytes: …`. `schedules` needs our clock
+to be set (`no-clock`), as at the stock base.
+
 **The device file** has the format `DUL3` with one more byte per device, its kind
 (0 not known, 1 plug, 2 contact), written once, at its first report. `DUL1` and
 `DUL2` are read. **A `dect-stubd` from before this cannot read `DUL3`** and then
