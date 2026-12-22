@@ -46,7 +46,7 @@ know, so baresip is not affected.
 | `ule-watch` | client to stubd | asks for the messages below from now on; only a client that asks gets them. First comes a `ule` line per device, then `ok verb=ule-watch devices=N` |
 | `ule device=3 id=0012 kind=plug seen=0 switch=on power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230` | stubd to client | at each readable report. Raw integers in the devices' units; a value not known since the start is left out |
 | `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100` | stubd to client | the same for a contact |
-| `ule-job id=0012 job=7 result=confirmed` (or `failed`, `expired`) | stubd to client | the end of a job, also of one that `dect-stubd` sent by itself (the time) |
+| `ule-job id=0012 job=7 result=confirmed` (or `failed`, `expired`, `retry`) | stubd to client | the end of a job, also of one that `dect-stubd` sent by itself (the time) |
 | `ule-gone id=0010` | stubd to client | the device was removed |
 | `ule-forget id=0010` | client to stubd | removes a device |
 
@@ -133,6 +133,9 @@ after the click is worse than one that does not come on. So:
   `0x08`, which drops all of the device's jobs) and reports `expired`. Home
   Assistant then still shows the old state. The drop
   holds: a dropped command was not carried out later [CR 7590AX/A-0028];
+- a command that the chip gives back is sent again within its 20 s
+  (ule-layer.md). `dect-stubd` says `result=retry` then, and a newer command from
+  Home Assistant takes its place;
 - one job per device at a time: until it ends, `ule-switch` answers `waiting`.
   `dect-mqtt` keeps only the last command and sends it after the `ule-job` line,
   if it is not older than 20 s by then.

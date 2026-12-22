@@ -72,7 +72,7 @@ handsets ~~ air ~~ chip ── dect-stubd ──(control socket)── baresip +
 | `calllog kind=missed number=0301234 name=Anna legs=1:1,2:2` | a SIP call to or from an account ended (incoming) or was placed (outgoing); kind `missed`, `accepted` or `outgoing`; `legs`, every handset that has the account as a line and which of its lines | an entry in the call lists (TS 102 527-3 §7.4.10.5.3-5, `dect_calls.h`), the Contact List's name before the network's; for a missed call the missed call notification (§7.4.1.3) to those handsets: at once on a link, else by a page |
 | `deregister hs=3` | the LuCI page | `dereg_begin()` (replaces SIGUSR2 + file) |
 | `register-window seconds=120 profile=gigaset-a540` | the LuCI page | `reg_window()` (replaces SIGUSR1); `profile=`, optional, is the model picked before registering: the handset that enrols in this window gets it as `<store>.profile` (`reg_profile_apply()`) |
-| `ule-query device=2` | a script, `--ctl` | asks a ULE device for its switch state (`-a ulesend`, [ule-layer.md](ule-layer.md)); answer `ok … job=J` |
+| `ule-query device=2` | a script, `--ctl` | asks a ULE device for its switch state, or with `what=temperature` for its temperature (`-a ulesend`, [ule-layer.md](ule-layer.md)); answer `ok … job=J` |
 | `ule-switch device=2 state=on` (or `off`) | a script, `--ctl` | switches a ULE plug; a plug is woken for both; `page=0` or `1`, optional, says otherwise |
 | `ule-watch`, `ule-forget device=2` | a program, `--ctl` | the ULE devices' readings as they come; removes a device. These and the lines `ule`, `ule-job`, `ule-gone`: [home-assistant.md](home-assistant.md) §2. All `ule-` commands take `id=0011`, the device number, instead of `device=` |
 

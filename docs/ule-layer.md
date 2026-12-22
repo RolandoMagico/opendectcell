@@ -341,8 +341,18 @@ of its own, 0 after each location registration.
   woken device is woken again after 3 and 7 s, with `0x0300` alone; the stock
   base also sends a `0x015E` with P3 bit 2, whose meaning is *assumed*. With
   `page=0` most commands therefore expire, unless the plug reports within 20 s.
-- No second try. A failed or expired command is not repeated behind the user's
-  back.
+- **A command that the chip gives back is sent again** (any `0x015D` status but
+  `0x00`, or a new key while it is open), after 1, 2, 4 and 8 s, as long as its
+  20 s last. The stock base does so too [CR 7590AX/A-0024 §2]: `0x015E` with P3
+  `0x09`, then the job with a new id, encrypted anew. The pauses are ours. Without
+  this a quick off, on, off ended "on" [CR 7590AX/A-0029].
+- **A newer `ule-switch` replaces one that waits to be sent again**; `ule-query`
+  does not (`waiting`). An expired command is not repeated.
+
+**Temperature:** a plug that has located and then reports without a temperature is
+asked for it once (`0x20`, `01`), 3 s after its first message and woken, as a
+command of our own. `ule-query device=N what=temperature` asks by hand. Whether this
+brings the reports back after a power cut is *not tested yet*.
 
 **The device file** has the format `DUL3` with one more byte per device, its kind
 (0 not known, 1 plug, 2 contact), written once, at its first report. `DUL1` and

@@ -601,6 +601,10 @@ every status frees a place in the queue. Only `0x00` means delivered.
 | bit 3 | jobs discarded | takes the device's open jobs as gone, `0x015E` with P3 `0x08`, starts over |
 | bit 4 | another error | `0x015E` with P3 `0x01` or `0x09`, the same job again |
 
+*Observed* once: status `0x04`, at once, for the third switch job within a
+second, sent and paged while the plug was awake. The job was not carried out
+[CR 7590AX/A-0029].
+
 It looks at bits 2 and 4 only if the job id is that of the device's oldest open
 job. What causes them is open.
 
@@ -693,6 +697,11 @@ Value 5 agrees with P / (U x I) of the same message. Switched off it keeps its
 last value until the next regular report.
 
 **Type `0x20`**, D0-D3: temperature, 0.1 degrees Celsius (*assumed*).
+
+**The temperature stops after a power cut** [CR 7590AX/A-0029]: until then every
+regular report held `0x23`, `0x40` and `0x20`; after it, over hours, restarts of the
+base and switching, only the first two. *Assumed*: it has to be asked once, with
+`0x20` `01`, as the stock base does after each location registration (§19).
 
 **After it is plugged in** [CR 7590AX/A-0028] the first `0x23` has 0 for power,
 current, voltage and factor, but the right total; the true values follow about
