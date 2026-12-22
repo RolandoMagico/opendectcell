@@ -21,6 +21,7 @@ Where to start depends on what you want:
 | [glossary.md](glossary.md) | DECT terms and the project's own words |
 | [licensing.md](licensing.md) | The licence of each component, the kernel/userspace boundary, third-party parts, provenance (not legal advice) |
 | [clean-room-process.md](clean-room-process.md) | How the analysis and implementation sides work, and what the `[CR A-nnnn]` citations mean |
+| [clean-room-7590ax.md](clean-room-7590ax.md) | How that was carried out for the 7590 AX v2, what `[CR 7590AX/A-nnnn]` means, the limits |
 | [releasing.md](releasing.md) | How a release is built, signed and published; the one OpenWrt version a release is built for |
 | [api-versions.md](api-versions.md) | What changed in `libopendectcell`'s public interface at each API version |
 
