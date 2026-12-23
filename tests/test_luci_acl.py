@@ -81,7 +81,9 @@ for t in range(80, 285, 5):
 for mode in ('off', 'heat'):
     check(may('ule-target id=0010 mode=' + mode), 'the page may not set the mode ' + mode)
 check(may('ule-standby-clear id=0012'), 'the page may not delete a standby rule')
-for bad in ('ule-standby-clear id=*', 'ule-standby-clear id=0012 page=0', 'ule-standby-clear', 'ule-target id=0010 mode=on', 'ule-target id=0010 mode=off temp=200', 'ule-target id=* mode=off',
+check(may('ule-led id=0012 state=on') and may('ule-led id=0012 state=off'), 'the page may not set the LEDs')
+for bad in ('ule-led id=0012 state=*', 'ule-led id=* state=on', 'ule-led id=0012', 'ule-led id=0012 state=on page=0', 'ule-switch id=0012 state=on',
+            'ule-standby-clear id=*', 'ule-standby-clear id=0012 page=0', 'ule-standby-clear', 'ule-target id=0010 mode=on', 'ule-target id=0010 mode=off temp=200', 'ule-target id=* mode=off',
             'ule-target id=0010 temp=21', 'ule-target id=0010 temp=200 page=1', 'ule-target id=0010 temp=203', 'ule-target id=0010',
             'ule-switch id=0012 state=on', 'ule-start id=0010 step=2'):
     check(not may(bad), 'the page may run: %s' % bad)

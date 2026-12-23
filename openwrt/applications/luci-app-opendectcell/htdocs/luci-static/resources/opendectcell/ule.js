@@ -179,6 +179,27 @@ function clearText(d) {
 	return null;
 }
 
+/* The LEDs at a socket's keys, as it reported them, not as they were ordered. */
+function ledText(d) {
+	return d.kind != 'plug' ? null : d.led == 'on' ? _('LED on') : d.led == 'off' ? _('LED off') :
+		_('LED: not known yet');
+}
+
+/* What became of the last command for them (docs/ule-layer.md, ule-led). */
+function ledOrderText(d) {
+	switch (d.kind == 'plug' ? d.led_order : null) {
+	case 'waiting':
+		return _('Its LED is being switched…');
+	case 'failed':
+		return _('The LED was not switched: the socket did not take it.');
+	case 'unanswered':
+		return _('The socket does not say whether its LED is switched. It is asked again.');
+	case 'expired':
+		return _('The LED was not switched: the socket was not reached.');
+	}
+	return null;
+}
+
 /*
  * A socket's own standby rule: it switches off by itself, with no command from
  * here. all: say also that there is none, or that it has not answered yet.
@@ -228,7 +249,8 @@ function targetText(d) {
 }
 
 function stateCell(d, all) {
-	var list = [ standbyText(d, all), all ? clearText(d) : null, targetText(d), faultText(d),
+	var list = [ standbyText(d, all), all ? clearText(d) : null,
+		all ? ledText(d) : null, all ? ledOrderText(d) : null, targetText(d), faultText(d),
 		d.needs_start ? _('Gives no values yet: it needs a message from the base that could switch off locked keys, so it is not sent by itself. See the manual.') : null ];
 
 	return E('td', { 'class': 'td' }, [ stateText(d) ].concat(list.filter(function(t) {
@@ -428,6 +450,21 @@ return baseclass.extend({
 			]);
 		}
 
+		/* No question: it can be undone, and the load stays as it is. */
+		function ledButton(d, state, title) {
+			if (d.kind != 'plug' || d.led == state)
+				return '';
+			return E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': function(ev) {
+				ev.preventDefault();
+				return env.ctl('ule-led id=%s state=%s'.format(d.id, state)).then(function(r) {
+					/* the state column says the rest */
+					if (!r.ok)
+						env.report(r, '');
+					return refresh();
+				});
+			} }, title);
+		}
+
 		/* What seldom changes, to keep the list short. Only shown. */
 		function detailsDialog(d) {
 			var rows = [
@@ -502,6 +539,7 @@ return baseclass.extend({
 					E('td', { 'class': 'td right' }, [
 						d.kind == 'thermostat' ? E('button', { 'class': 'btn cbi-button cbi-button-action',
 							'click': function(ev) { ev.preventDefault(); targetDialog(d); } }, _('Set…')) : '', ' ',
+						ledButton(d, 'on', _('LED on')), ' ', ledButton(d, 'off', _('LED off')), ' ',
 						canClear(d) ? E('button', { 'class': 'btn cbi-button cbi-button-negative',
 							'click': function(ev) { ev.preventDefault(); clearDialog(d); } }, _('Delete rule…')) : '', ' ',
 						mqtt ? E('button', { 'class': 'btn cbi-button cbi-button-edit',

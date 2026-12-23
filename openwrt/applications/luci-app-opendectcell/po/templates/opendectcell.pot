@@ -1884,227 +1884,227 @@ msgstr ""
 msgid "battery %d %%"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:331
+#: htdocs/luci-static/resources/opendectcell/ule.js:353
 msgid "Remove %s?"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:332
+#: htdocs/luci-static/resources/opendectcell/ule.js:354
 msgid "The base deletes this device's key for good. To use the device again it has to be registered anew."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:333
+#: htdocs/luci-static/resources/opendectcell/ule.js:355
 msgid "It also disappears from Home Assistant."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:342
+#: htdocs/luci-static/resources/opendectcell/ule.js:364
 msgid "The device is removed."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:369
+#: htdocs/luci-static/resources/opendectcell/ule.js:391
 msgid "Device %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:370
+#: htdocs/luci-static/resources/opendectcell/ule.js:392
 msgid "How Home Assistant shows the device. A name changed there later stays."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:372
+#: htdocs/luci-static/resources/opendectcell/ule.js:394
 msgid "It is on a"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:398
+#: htdocs/luci-static/resources/opendectcell/ule.js:420
 msgid "Save"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:487
+#: htdocs/luci-static/resources/opendectcell/ule.js:524
 msgid "The service for these devices is not running."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:291
+#: htdocs/luci-static/resources/opendectcell/ule.js:313
 msgid "No devices yet."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:279
+#: htdocs/luci-static/resources/opendectcell/ule.js:301
 msgid "Device"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:281
+#: htdocs/luci-static/resources/opendectcell/ule.js:303
 msgid "Readings"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:282
+#: htdocs/luci-static/resources/opendectcell/ule.js:304
 msgid "Last report"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:537
+#: htdocs/luci-static/resources/opendectcell/ule.js:575
 msgid "Not running. The system log says why."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:537
+#: htdocs/luci-static/resources/opendectcell/ule.js:575
 msgid "Off"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:539
+#: htdocs/luci-static/resources/opendectcell/ule.js:577
 msgid "Starting…"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:541
+#: htdocs/luci-static/resources/opendectcell/ule.js:579
 msgid "Not connected: %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:541
+#: htdocs/luci-static/resources/opendectcell/ule.js:579
 msgid "Connecting…"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:543
+#: htdocs/luci-static/resources/opendectcell/ule.js:581
 msgid "Connected, but the service for the devices is not running."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:545
+#: htdocs/luci-static/resources/opendectcell/ule.js:583
 msgid "Connected since %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:545
+#: htdocs/luci-static/resources/opendectcell/ule.js:583
 msgid "Connected"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:558
+#: htdocs/luci-static/resources/opendectcell/ule.js:596
 msgid "Not done: %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:568
+#: htdocs/luci-static/resources/opendectcell/ule.js:606
 msgid "Password for the broker"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:569
+#: htdocs/luci-static/resources/opendectcell/ule.js:607
 msgid "Of the user this box has on the MQTT broker. It counts at once. The page cannot show it again."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:581
+#: htdocs/luci-static/resources/opendectcell/ule.js:619
 msgid "The password is stored."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:589
+#: htdocs/luci-static/resources/opendectcell/ule.js:627
 msgid "Remove the password?"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:590
+#: htdocs/luci-static/resources/opendectcell/ule.js:628
 msgid "The box then logs in without one. Most brokers refuse that."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:595
+#: htdocs/luci-static/resources/opendectcell/ule.js:633
 msgid "The password is removed."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:603
+#: htdocs/luci-static/resources/opendectcell/ule.js:641
 msgid "set"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:603
+#: htdocs/luci-static/resources/opendectcell/ule.js:641
 msgid "not set"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:606
+#: htdocs/luci-static/resources/opendectcell/ule.js:644
 msgid "Change…"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:504
+#: htdocs/luci-static/resources/opendectcell/ule.js:541
 msgid "Set…"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:634
+#: htdocs/luci-static/resources/opendectcell/ule.js:672
 msgid "Use smart home devices"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:635
+#: htdocs/luci-static/resources/opendectcell/ule.js:673
 msgid "FRITZ!Smart sockets, door or window contacts and radiator controllers (DECT-ULE). Needs the DECT base (General); the box then transmits all the time."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:642
+#: htdocs/luci-static/resources/opendectcell/ule.js:680
 msgid "Switch on the DECT base for good?"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:643
+#: htdocs/luci-static/resources/opendectcell/ule.js:681
 msgid "The box then transmits all the time, also after a restart, as every DECT base does. \"Enable the DECT base\" is ticked with it."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:652
+#: htdocs/luci-static/resources/opendectcell/ule.js:690
 msgid "Yes, with Save & Apply"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:657
+#: htdocs/luci-static/resources/opendectcell/ule.js:695
 msgid "Devices"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:660
+#: htdocs/luci-static/resources/opendectcell/ule.js:698
 msgid "New device"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:661
+#: htdocs/luci-static/resources/opendectcell/ule.js:699
 msgid "Opens the registration for the registration window (Handsets). Then start the registration at the device; it asks for no PIN."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:662
+#: htdocs/luci-static/resources/opendectcell/ule.js:700
 msgid "Register a device"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:670
+#: htdocs/luci-static/resources/opendectcell/ule.js:708
 msgid "Registration is open for %s s. Start it at the device now."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:677
+#: htdocs/luci-static/resources/opendectcell/ule.js:715
 msgid "Show them in Home Assistant"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:678
+#: htdocs/luci-static/resources/opendectcell/ule.js:716
 msgid "Over an MQTT broker in your network, which Home Assistant uses too. The devices appear there by themselves."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:681
+#: htdocs/luci-static/resources/opendectcell/ule.js:719
 msgid "Connection"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:684
+#: htdocs/luci-static/resources/opendectcell/ule.js:722
 msgid "Broker"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:685
+#: htdocs/luci-static/resources/opendectcell/ule.js:723
 msgid "Its address, or its name if this box can resolve it. With TLS the name in its certificate."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:691
+#: htdocs/luci-static/resources/opendectcell/ule.js:729
 msgid "Port"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:691
+#: htdocs/luci-static/resources/opendectcell/ule.js:729
 msgid "Usually 1883, with TLS 8883."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:698
+#: htdocs/luci-static/resources/opendectcell/ule.js:736
 msgid "A user of its own on the broker, not Home Assistant's. Empty: a broker without a login."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:706
+#: htdocs/luci-static/resources/opendectcell/ule.js:744
 msgid "Encrypt (TLS)"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:707
+#: htdocs/luci-static/resources/opendectcell/ule.js:745
 msgid "Off, the password and all values cross the network in clear: only for a network you trust."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:712
+#: htdocs/luci-static/resources/opendectcell/ule.js:750
 msgid "Only for a broker with its own certificate authority: a PEM file on this box, readable for all users. Empty: the usual public CAs (package ca-bundle)."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:716
+#: htdocs/luci-static/resources/opendectcell/ule.js:754
 msgid "Heating from valve position"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:717
+#: htdocs/luci-static/resources/opendectcell/ule.js:755
 msgid "In percent, 1 to 100, for all radiator controllers. From this valve position on Home Assistant shows them as heating, below it as idle. Empty: 5."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:721
+#: htdocs/luci-static/resources/opendectcell/ule.js:759
 msgid "A whole number from 1 to 100"
 msgstr ""
 
@@ -2244,11 +2244,11 @@ msgstr ""
 msgid "Firmware"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:276
+#: htdocs/luci-static/resources/opendectcell/ule.js:298
 msgid "Smart home devices"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:293
+#: htdocs/luci-static/resources/opendectcell/ule.js:315
 msgid "Names, registration and Home Assistant: Network > DECT, Smart home."
 msgstr ""
 
@@ -2260,15 +2260,15 @@ msgstr ""
 msgid "%d min"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:192
+#: htdocs/luci-static/resources/opendectcell/ule.js:213
 msgid "switches itself off after %s below %s W"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:199
+#: htdocs/luci-static/resources/opendectcell/ule.js:220
 msgid "does not switch itself off"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:199
+#: htdocs/luci-static/resources/opendectcell/ule.js:220
 msgid "switching itself off: not known yet"
 msgstr ""
 
@@ -2341,31 +2341,31 @@ msgstr ""
 msgid "%s waits for the radiator controller, for %d min now"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:221
+#: htdocs/luci-static/resources/opendectcell/ule.js:242
 msgid "The radiator controller did not take the last target."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:223
+#: htdocs/luci-static/resources/opendectcell/ule.js:244
 msgid "The last target was given up: the radiator controller did not fetch it."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:211
+#: htdocs/luci-static/resources/opendectcell/ule.js:232
 msgid "Switching off was delivered, waits for the radiator controller to report it"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:212
+#: htdocs/luci-static/resources/opendectcell/ule.js:233
 msgid "Switching off waits for the radiator controller, for %d min now"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:459
+#: htdocs/luci-static/resources/opendectcell/ule.js:496
 msgid "on again, as before"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:473
+#: htdocs/luci-static/resources/opendectcell/ule.js:510
 msgid "The target from before is not known. Set a temperature."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:197
+#: htdocs/luci-static/resources/opendectcell/ule.js:218
 msgid "holds an incomplete rule for switching itself off: %s W, %d s"
 msgstr ""
 
@@ -2393,63 +2393,91 @@ msgstr ""
 msgid "The rule was not deleted: the socket was switched meanwhile."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:411
+#: htdocs/luci-static/resources/opendectcell/ule.js:433
 msgid "Delete the rule of %s?"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:412
+#: htdocs/luci-static/resources/opendectcell/ule.js:434
 msgid "The socket holds this rule for switching itself off: power %s W, time %d s."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:414
+#: htdocs/luci-static/resources/opendectcell/ule.js:436
 msgid "It is deleted in the socket. It cannot be set again from here."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:421
+#: htdocs/luci-static/resources/opendectcell/ule.js:443
 msgid "The socket is still busy with something else. Try again in a moment."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:423
+#: htdocs/luci-static/resources/opendectcell/ule.js:445
 msgid "The rule is being deleted. The result is shown at the socket within a minute."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:506
+#: htdocs/luci-static/resources/opendectcell/ule.js:544
 msgid "Delete rule…"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:225
+#: htdocs/luci-static/resources/opendectcell/ule.js:184
+msgid "LED on"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:184
+msgid "LED off"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:185
+msgid "LED: not known yet"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:192
+msgid "Its LED is being switched…"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:194
+msgid "The LED was not switched: the socket did not take it."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:196
+msgid "The socket does not say whether its LED is switched. It is asked again."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:198
+msgid "The LED was not switched: the socket was not reached."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:246
 msgid "Its wheel was turned after the last target was set here."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:232
+#: htdocs/luci-static/resources/opendectcell/ule.js:254
 msgid "Gives no values yet: it needs a message from the base that could switch off locked keys, so it is not sent by itself. See the manual."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:434
+#: htdocs/luci-static/resources/opendectcell/ule.js:471
 msgid "Economy temperature"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:435
+#: htdocs/luci-static/resources/opendectcell/ule.js:472
 msgid "Comfort temperature"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:436
+#: htdocs/luci-static/resources/opendectcell/ule.js:473
 msgid "Open window, sensitivity"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:437
+#: htdocs/luci-static/resources/opendectcell/ule.js:474
 msgid "Open window, duration"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:448
+#: htdocs/luci-static/resources/opendectcell/ule.js:485
 msgid "As the device reported it last. It cannot be changed here."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:449
+#: htdocs/luci-static/resources/opendectcell/ule.js:486
 msgid "Close"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:498
+#: htdocs/luci-static/resources/opendectcell/ule.js:535
 msgid "Details"
 msgstr ""
 
@@ -2458,19 +2486,19 @@ msgstr ""
 msgid "Target for %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:464
+#: htdocs/luci-static/resources/opendectcell/ule.js:501
 msgid "The device sleeps and fetches the target at its next report, usually within 16 minutes. If its wheel is turned after this, that counts."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:465
+#: htdocs/luci-static/resources/opendectcell/ule.js:502
 msgid "Target"
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:475
+#: htdocs/luci-static/resources/opendectcell/ule.js:512
 msgid "The target waits for the radiator controller."
 msgstr ""
 
-#: htdocs/luci-static/resources/opendectcell/ule.js:479
+#: htdocs/luci-static/resources/opendectcell/ule.js:516
 msgid "Set"
 msgstr ""
 
