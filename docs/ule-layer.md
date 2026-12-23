@@ -385,7 +385,8 @@ queries. These queries set nothing. Only with `-a ulesend`.
   then taken out of the chip, so it is never done later. A newer `ule-switch` replaces it (`replaced`).
 - **The chip's confirmation is only `delivered`.** 3 s after it the socket is asked for `0x60`, and only an
   answer after that query counts: `confirmed` if power and time are 0, else `failed`. No answer
-  within 30 s of the delivery: `failed` too, and the rule counts as not known, so it is asked for again.
+  within 30 s of the delivery: `failed` too, and the rule counts as not known, so it is asked for again
+  at its next report. That answer then takes the place of `unanswered`.
 - While it goes on, another one is refused (`waiting`).
 - `standby_clear` in state.json and `ule-info` says what became of the last one: `waiting`, `done`,
   `failed` (it still holds an entry), `unanswered`, `expired`, `replaced`. Left out if there was
