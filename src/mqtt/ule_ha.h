@@ -23,6 +23,7 @@
 #define HA_TARGET_MIN	80		/* 0.1 degrees C */
 #define HA_TARGET_MAX	280
 #define HA_TARGET_STEP	5
+#define HA_HEATING_FROM	5		/* %, unless set */
 #define HA_BIRTH_TOPIC	"homeassistant/status"
 
 /* Of an energy report, in the order of the topics' JSON. */
@@ -94,6 +95,7 @@ struct ha_ops {
 struct ha {
 	char base[HA_BASE_MAX];
 	const char *version;
+	int heating_from;	/* a valve this far open heats, % */
 	struct ha_ops ops;
 	struct ha_dev dev[HA_DEV_MAX];
 	unsigned n;

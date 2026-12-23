@@ -96,6 +96,7 @@ void ha_init(struct ha *h, const char *base, const char *version,
 	memset(h, 0, sizeof(*h));
 	snprintf(h->base, sizeof(h->base), "%s", base);
 	h->version = version;
+	h->heating_from = HA_HEATING_FROM;
 	h->ops = *ops;
 	h->asked = -1;
 }
@@ -404,22 +405,28 @@ static void put_fault(struct text *t, const struct ha_dev *d)
 			   sizeof(name[0])) ? name[v] : "other");
 }
 
-/* Home Assistant takes a null for "not known", not for "as before". */
-static const char *action(const struct ha_dev *d)
+/*
+ * Home Assistant takes a null for "not known", not for "as before". A valve
+ * may stay open by a few percent while the room cools down
+ * [CR 7590AX/A-0041 §1].
+ */
+static const char *action(const struct ha *h, const struct ha_dev *d)
 {
 	if (!strcmp(d->setting, "off"))
 		return "\"off\"";
 	if (!(d->known & BIT(HA_VALVE)))
 		return "null";
-	return d->val[HA_VALVE] > 0 ? "\"heating\"" : "\"idle\"";
+	return d->val[HA_VALVE] >= h->heating_from ? "\"heating\"" :
+						     "\"idle\"";
 }
 
-static void put_thermo(struct text *t, const struct ha_dev *d)
+static void put_thermo(struct text *t, const struct ha *h,
+		       const struct ha_dev *d)
 {
 	const char *mode = !d->setting[0] ? "null" :
 			   !strcmp(d->setting, "off") ? "\"off\"" : "\"heat\"";
 
-	put(t, "{\"mode\":%s,\"action\":%s", mode, action(d));
+	put(t, "{\"mode\":%s,\"action\":%s", mode, action(h, d));
 	put_val(t, d, "target", HA_TARGET, 1);
 	put_val(t, d, "temperature", HA_TEMP, 1);
 	put_val(t, d, "wanted", HA_WANTED, 1);
@@ -451,7 +458,7 @@ static void send_state(struct ha *h, struct ha_dev *d)
 	t.len = 0;
 	t.over = 0;
 	if (d->thermostat)
-		put_thermo(&t, d);
+		put_thermo(&t, h, d);
 	else
 		put(&t, "{\"%s\":%s", d->plug ? "switch" : "open",
 		    !(d->known & BIT(main)) ? "null" :

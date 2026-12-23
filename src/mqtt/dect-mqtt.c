@@ -446,6 +446,7 @@ static int child_run(int pair, const struct mqtt_conf *c, int status)
 	w.status = status;
 	w.ctl = -1;
 	ha_init(&w.ha, c->base, OPENDECTCELL_VERSION, &ops);
+	w.ha.heating_from = c->heating_from;
 	for (i = 0; i < c->n; i++) {
 		struct ha_dev *d = ha_dev(&w.ha, c->dev[i].id);
 

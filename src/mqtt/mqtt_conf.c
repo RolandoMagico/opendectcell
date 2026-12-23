@@ -48,6 +48,8 @@ static int conf_line(struct mqtt_conf *c, const char *k, const char *v)
 		return copy(c->ca_file, sizeof(c->ca_file), v);
 	if (!strcmp(k, "base"))
 		return word(c->base, sizeof(c->base), v, hex);
+	if (!strcmp(k, "heating_from"))
+		return number(&c->heating_from, v, 1, 100);
 	if (!strcmp(k, "device")) {
 		if (c->n >= HA_DEV_MAX || strlen(v) != 4u ||
 		    word(c->dev[c->n].id, sizeof(c->dev[0].id), v, hex))
@@ -78,6 +80,7 @@ int mqtt_conf_load(struct mqtt_conf *c, const char *path, char *err,
 
 	memset(c, 0, sizeof(*c));
 	c->port = 1883;
+	c->heating_from = HA_HEATING_FROM;
 	if (!f) {
 		snprintf(err, cap, "%s: %s", path, strerror(errno));
 		return -1;

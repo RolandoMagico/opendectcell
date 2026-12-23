@@ -494,6 +494,37 @@ static void test_thermo(void)
 	EXPECT(TSTATE "{\"mode\":\"off\",\"action\":\"off\",*");
 	EXPECT_END();
 
+	/* it heats from 5 % on, or from what is set */
+	{
+		static const struct { int from, valve; const char *is; } v[] = {
+			{ 5, 0, "idle" }, { 5, 4, "idle" }, { 5, 5, "heating" },
+			{ 5, 100, "heating" }, { 1, 0, "idle" },
+			{ 1, 1, "heating" }, { 100, 99, "idle" },
+			{ 100, 100, "heating" },
+		};
+		char line[256], want[256];
+
+		CHECK_EQ(h.heating_from, 5);
+		for (i = 0; i < sizeof(v) / sizeof(v[0]); i++) {
+			h.heating_from = v[i].from;
+			snprintf(line, sizeof(line), "%s valve=%d fault=0",
+				 THERMO, v[i].valve);
+			snprintf(want, sizeof(want), TSTATE "{\"mode\":"
+				 "\"heat\",\"action\":\"%s\",*\"valve\":%d,*",
+				 v[i].is, v[i].valve);
+			ctl(line, T0 + 963000u);
+			EXPECT(want);
+		}
+		h.heating_from = 1;
+		ctl(THERMO, T0 + 963000u);
+		EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":null,*");
+		ctl("ule device=1 id=0010 kind=thermostat seen=0 target=off "
+		    "valve=100 sleep=15", T0 + 963000u);
+		EXPECT(TSTATE "{\"mode\":\"off\",\"action\":\"off\",*");
+		h.heating_from = HA_HEATING_FROM;
+	}
+	EXPECT_END();
+
 	/* what seldom changes; its firmware is in the description */
 	ctl("ule-info id=0010 economy=160 comfort=210 window=8 window_min=10",
 	    T0 + 963000u);
@@ -579,6 +610,14 @@ static void test_conf(void)
 	CHECK_EQ(c.dev[1].read_only, 1);
 	CHECK_EQ(load(&c, "host b\nbase 1\n", err, sizeof(err)), 0);
 	CHECK_EQ(c.port, 1883);
+	CHECK_EQ(c.heating_from, 5);
+	CHECK_EQ(load(&c, "host b\nbase 1\nheating_from 100\n", err,
+		      sizeof(err)), 0);
+	CHECK_EQ(c.heating_from, 100);
+	CHECK_EQ(load(&c, "host b\nbase 1\nheating_from 0\n", err,
+		      sizeof(err)), -1);
+	CHECK_EQ(load(&c, "host b\nbase 1\nheating_from 101\n", err,
+		      sizeof(err)), -1);
 
 	CHECK_EQ(load(&c, "base 1\n", err, sizeof(err)), -1);
 	CHECK(strstr(err, "host") != NULL);

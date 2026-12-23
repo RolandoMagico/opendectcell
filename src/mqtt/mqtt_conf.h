@@ -17,6 +17,7 @@ struct mqtt_conf {
 	int  tls;
 	char ca_file[256];
 	char base[HA_BASE_MAX];
+	int  heating_from;	/* % of a valve */
 	struct {
 		char id[5];
 		char name[HA_NAME_MAX];

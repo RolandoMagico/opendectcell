@@ -68,7 +68,7 @@ conf, mode, r = run(mqtt_enabled='1', mqtt_host='broker.example', mqtt_port='888
                     mqtt_password='a "b\' $x \\ #', mqtt_tls='1', mqtt_ca_file='/etc/ca.pem', mqtt_base='00ff',
                     DEVS='d1 d2 d3', d1_id='0011', d1_name='Example door', d1_class='door',
                     d2_id='00AB', d2_switch='0', d2_class='a"b', d3_id='12')
-check(conf == 'host broker.example\nport 8883\nbase 00ff\nuser box\npassword a "b\' $x \\ #\ntls 1\nca_file /etc/ca.pem\n'
+check(conf == 'host broker.example\nport 8883\nbase 00ff\nuser box\npassword a "b\' $x \\ #\ntls 1\nca_file /etc/ca.pem\nheating_from 5\n'
       'device 0011\nname Example door\nclass door\ndevice 00ab\nreadonly 1\n', 'the settings: %r' % conf)
 check(mode == 0o600, 'mode %o' % mode)
 check('started' in r.stdout, 'started: ' + r.stdout)
@@ -86,10 +86,20 @@ conf, _, r = run(mqtt_enabled='1', mqtt_host='b', stored='x\ntls 0')
 check(conf is None and 'started' not in r.stdout, 'a line break in the file adds no setting')
 
 conf, _, r = run(mqtt_enabled='1', mqtt_host='b')
-check(conf == 'host b\nport 1883\nbase 0badcafe\ntls 0\n', 'defaults: %r' % conf)
+check(conf == 'host b\nport 1883\nbase 0badcafe\ntls 0\nheating_from 5\n', 'defaults: %r' % conf)
 check('opendectcell-mqtt.mqtt.base=0badcafe' in r.stderr, 'the made-up base is stored')
 conf, _, r = run(mqtt_enabled='1', mqtt_host='b', mqtt_password='x\ntls 0')
 check(conf is None and 'started' not in r.stdout, 'a line break adds no setting')
+
+
+# from which valve position on it heats: a wrong value is said once and does not stop the service
+for v in ('1', '4', '5', '10', '99', '100'):
+    conf, _, r = run(mqtt_enabled='1', mqtt_host='b', mqtt_heating_from=v)
+    check(conf and '\nheating_from %s\n' % v in conf and 'heating_from' not in r.stderr, 'heating_from %s: %r' % (v, conf))
+for v in ('0', '101', '1000', '-5', '5.5', '05', '5%', 'x', ' ', '*', '5\ntls 1'):
+    conf, _, r = run(mqtt_enabled='1', mqtt_host='b', mqtt_heating_from=v)
+    check(conf == 'host b\nport 1883\nbase 0badcafe\ntls 0\nheating_from 5\n' and 'started' in r.stdout, 'heating_from %r: %r' % (v, conf))
+    check(r.stderr.count('heating_from') == 1, 'heating_from %r is said once: %r' % (v, r.stderr))
 
 # the base's side: only with ule=1 in the board profile, and only when switched on
 m = re.search(r'^\tif \[ "\$\{ule:-0\}" = 1 \]; then\n.*?^\tfi\n', read('opendectcell.init'), re.M | re.S)

@@ -210,7 +210,7 @@ def main():
     def start_box(password='pw-box', p=None):
         c = os.path.join(d, 'mqtt.conf')
         with open(c, 'w') as f:
-            f.write('host 127.0.0.1\nport %d\nuser box\npassword %s\nbase %s\n'
+            f.write('host 127.0.0.1\nport %d\nuser box\npassword %s\nbase %s\nheating_from 50\n'
                     'device 0011\nname Example\nclass door\n' % (p or port, password, BASE))
         log = open(os.path.join(d, 'log'), 'a')
         return subprocess.Popen([sys.argv[1], '-c', c, '-s', sock, '-f', os.path.join(d, 'status'), '-t', os.path.join(d, 'time-valid')], stdout=log, stderr=log)
@@ -322,6 +322,9 @@ def main():
         st = json.loads(m[1]) if m else {}
         check(st.get('action') == 'heating' and st.get('valve') == 57 and st.get('valve_status') == 'ok', 'its valve: %r' % st)
         check(st.get('economy') == 16.0 and st.get('comfort') == 21.0 and st.get('window_duration') == 10, 'its settings: %r' % st)
+        stubd.say(THERMO % '190' + ' valve=49 fault=0')
+        m = c.wait(TOP + '0010/state', lambda p: json.loads(p)['valve'] == 49)
+        check(m and json.loads(m[1])['action'] == 'idle', 'below the set 50 %% it does not heat: %r' % (m,))
         stubd.say(THERMO % 'off')
         check(c.wait(TOP + '0010/state', lambda p: json.loads(p)['mode'] == 'off'), 'it is off')
 

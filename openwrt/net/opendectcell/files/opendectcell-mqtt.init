@@ -100,6 +100,15 @@ conf_write() {
 	conf_put tls "$tls"
 	config_get v mqtt ca_file ''
 	[ -n "$v" ] && conf_put ca_file "$v"
+	config_get v mqtt heating_from ''
+	case "$v" in
+	''|[1-9]|[1-9][0-9]|100) ;;
+	*)
+		log "option heating_from is not 1 to 100; 5 is used"
+		v=
+		;;
+	esac
+	conf_put heating_from "${v:-5}"
 	config_foreach conf_device device
 	if [ "$CONF_BAD" = 1 ]; then
 		rm -f "$CONF.new"
