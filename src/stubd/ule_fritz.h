@@ -42,6 +42,9 @@
 #define ULE_FRITZ_RSTATE	0x0090u
 #define ULE_FRITZ_RSTATE_LEN	10u
 #define ULE_FRITZ_PLAN		0x0091u	/* week plan (docs/ule-stub-mails.md §22) */
+#define ULE_FRITZ_CHECK		0x0008u	/* D0-D1 a type, D3-D4 its checksum */
+#define ULE_FRITZ_CHECK_LEN	5u
+#define ULE_FRITZ_PLAN_EMPTY	0xC836u	/* of a plan without switching times */
 #define ULE_FRITZ_PLAN_DAY	8u	/* bytes of a day */
 #define ULE_FRITZ_PLAN_DAY_TEXT	128u	/* enough for ule_fritz_plan_day() */
 #define ULE_FRITZ_RTEMP		0x0092u	/* temperatures, unit 0.5 degrees C */
@@ -131,6 +134,13 @@ int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r);
 
 /* 1 if r is a firmware version; then *major and *minor. */
 int ule_fritz_firmware(const struct ule_rec *r, uint8_t *major, uint8_t *minor);
+
+/*
+ * What a radiator controller answers to the query for its week plan: 1 and the
+ * plan's checksum, 0 if it holds none (assumed). 0: r is no such answer, -1: it
+ * is one, but too short [CR 7590AX/A-0042 §6].
+ */
+int ule_fritz_plan_sum(const struct ule_rec *r, uint16_t *sum);
 
 /*
  * A radiator controller's week plan comes in two records. 1 or 2: r is that

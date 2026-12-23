@@ -927,9 +927,10 @@ static int ule_slow_due(struct stubd *s, unsigned i, uint64_t now)
 	}
 	if (s->ule_state[i].plan_till && now >= s->ule_state[i].plan_till) {
 		s->ule_state[i].plan_till = 0;
-		printf("ule: device %u: %s week plan came within %u s\n",
+		printf("ule: device %u: %s its week plan came within %u s\n",
 		       i + 1u, s->ule_state[i].plan_half ?
-		       "only the first part of a" : "no", ULE_PLAN_MS / 1000u);
+		       "only the first part of" : "no answer about",
+		       ULE_PLAN_MS / 1000u);
 		s->ule_state[i].plan_half = 0;
 		fflush(stdout);
 	}
@@ -1474,6 +1475,41 @@ static void ule_stored(unsigned i, const uint8_t *p, size_t n)
 }
 
 /*
+ * The answer to the query for the week plan: a checksum, which only tells
+ * whether there is one [CR 7590AX/A-0042 §6].
+ */
+static void ule_plan_sum(struct stubd *s, unsigned i, const struct ule_rec *r,
+			 uint64_t now)
+{
+	struct ule_state *st = &s->ule_state[i];
+	uint16_t sum = 0;
+	const int is = ule_fritz_plan_sum(r, &sum);
+	unsigned k;
+
+	if (!is)
+		return;
+	printf("ule: device %u, record 0x%04x, %u bytes:", i + 1u,
+	       (unsigned)r->type, (unsigned)r->len);
+	for (k = 0; k < r->len; k++)
+		printf(" %02x", r->data[k]);
+	printf("\n");
+	if (is < 0)
+		printf("ule: device %u: an answer about its week plan that we "
+		       "do not know\n", i + 1u);
+	else if (!sum)
+		printf("ule: device %u holds no week plan\n", i + 1u);
+	else if (sum == ULE_FRITZ_PLAN_EMPTY)
+		printf("ule: device %u holds a week plan without switching "
+		       "times\n", i + 1u);
+	else
+		printf("ule: device %u holds a week plan, checksum 0x%04x; "
+		       "it does not say what is in it\n", i + 1u,
+		       (unsigned)sum);
+	st->plan_till = 0;
+	st->plan_at = now;
+}
+
+/*
  * The week plan in a message of device i, for the log: raw, whatever its
  * layout, and in words if we know that (docs/ule-layer.md).
  */
@@ -1491,6 +1527,7 @@ static void ule_plan(struct stubd *s, unsigned i, const uint8_t *p, size_t n,
 	int part;
 
 	while (ule_rec_next(p, n, &off, &r)) {
+		ule_plan_sum(s, i, &r, now);
 		part = ule_fritz_plan(&r, &first, &days, &d);
 		if (!part)
 			continue;
@@ -1527,7 +1564,8 @@ static void ule_plan(struct stubd *s, unsigned i, const uint8_t *p, size_t n,
 			printf("ule: device %u: its week plan has %u switching "
 			       "times\n", i + 1u, st->plan_times + times);
 		else
-			printf("ule: device %u holds no week plan\n", i + 1u);
+			printf("ule: device %u: its week plan has no switching "
+			       "times\n", i + 1u);
 		st->plan_till = 0;
 		st->plan_at = now;
 		st->plan_half = 0;

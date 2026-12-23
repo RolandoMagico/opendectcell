@@ -194,6 +194,19 @@ int ule_fritz_firmware(const struct ule_rec *r, uint8_t *major, uint8_t *minor)
 	return 1;
 }
 
+int ule_fritz_plan_sum(const struct ule_rec *r, uint16_t *sum)
+{
+	const uint8_t *d = r->data;
+
+	if (r->type != ULE_FRITZ_CHECK || r->len < 2u ||
+	    (d[0] << 8 | d[1]) != (int)ULE_FRITZ_PLAN)
+		return 0;
+	if (r->len < ULE_FRITZ_CHECK_LEN)
+		return -1;
+	*sum = (uint16_t)(d[3] << 8 | d[4]);
+	return 1;
+}
+
 int ule_fritz_plan(const struct ule_rec *r, unsigned *first, unsigned *n,
 		   const uint8_t **days)
 {

@@ -483,7 +483,7 @@ device known as a thermostat, else `no-thermostat` [CR 7590AX/A-0042]. A bench c
 - Should a device send the plan itself, each `0x91` that comes is in the log as raw data with its header byte 4, also with `ulequiet`, and also
   if its length is wrong or it does not fit into the packet. One of length 0 is no plan and ignored.
 - A part of the known layout is also written out, a line per day, with "no switching times" for an empty
-  one. After both parts a line says how many switching times there are, or that the device holds no plan.
+  one. After both parts a line says how many switching times there are.
 - If neither has come 60 s after the confirmation, the log says that there was no answer. A later one is
   still logged.
 - **It is only read.** There is no command that sets or deletes a plan, and nothing is stored, shown

@@ -629,8 +629,8 @@ struct stubd {
 		int      start_due;	/* a thermostat gets its start records */
 		uint64_t th_seen;	/* its last 0x90 or 0x92, or 0 */
 		uint64_t asked;		/* its query was confirmed then, or 0 */
-		uint64_t plan_till;	/* its week plan should be here, 0: no */
-		uint64_t plan_at;	/* the last end of one came then, or 0 */
+		uint64_t plan_till;	/* an answer about its week plan is due, 0: no */
+		uint64_t plan_at;	/* the last one came then, or 0 */
 		int      plan_half;	/* its first part is here */
 		unsigned plan_times;	/* ... with so many switching times */
 		int      needs_start;	/* step 2, but its lock is not known */

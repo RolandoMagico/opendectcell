@@ -801,6 +801,35 @@ static void test_plan(void)
 	r.type = ULE_FRITZ_RTEMP;
 	CHECK_EQ(ule_fritz_plan(&r, &first, &n, &days), 0);
 
+	/* what it really answers with: a checksum */
+	{
+		uint8_t c[5] = { 0x00, 0x91, 0, 0, 0 };
+		struct ule_rec q = { 5, ULE_FRITZ_CHECK, 0, c };
+		uint16_t sum = 1;
+		unsigned all = 2;
+
+		CHECK_EQ(ule_fritz_plan_sum(&q, &sum), 1);
+		CHECK_EQ(sum, 0u);
+		CHECK_EQ(ule_fritz_plan(&q, &first, &n, &days), 0);
+		c[3] = 0xC8;
+		c[4] = 0x36;
+		CHECK_EQ(ule_fritz_plan_sum(&q, &sum), 1);
+		for (i = 0; i < 7u * ULE_FRITZ_PLAN_DAY; i++)
+			all += 0xFFu;
+		CHECK_EQ(sum, (uint16_t)(0u - all));
+		CHECK_EQ(sum, ULE_FRITZ_PLAN_EMPTY);
+		q.len = 4;
+		CHECK_EQ(ule_fritz_plan_sum(&q, &sum), -1);
+		q.len = 1;
+		CHECK_EQ(ule_fritz_plan_sum(&q, &sum), 0);
+		q.len = 5;
+		c[1] = 0x93;		/* the holidays' */
+		CHECK_EQ(ule_fritz_plan_sum(&q, &sum), 0);
+		c[1] = 0x91;
+		q.type = ULE_FRITZ_VERSION;
+		CHECK_EQ(ule_fritz_plan_sum(&q, &sum), 0);
+	}
+
 	CHECK_EQ(ule_fritz_plan_day(none, text, sizeof(text)), 0u);
 	CHECK(!strcmp(text, "no switching times"));
 	d[0] = 24;
