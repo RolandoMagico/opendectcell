@@ -585,8 +585,15 @@ known.
 `0x60` in the answer [CR 7590AX/A-0031]: D0 `00`; D1-D4 the kind of rule, always `0x14`;
 D7-D10 the power in 0.01 W and D11-D14 the time in seconds (units *analysed*, their
 places *assumed* from the one answer observed). **No rule is active when power or time is
-0 or `0xFFFF`** (*analysed*). Open: D5-D6, D15-D18, D19-D22. Nothing here sets or
-deletes a rule.
+0 or `0xFFFF`** (*analysed*). D5-D6 `0005`, D15-D18 `0000000F`, D19-D23 0 are fixed
+[CR 7590AX/A-0046 §2].
+
+**To delete the rule** [CR 7590AX/A-0046 §2] the same record is set with power 0 and time 0; the stock
+base has no command of its own for it:
+`02 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 0F 00 00 00 00 00`. D0 `02` is
+*assumed* from the other records, and so is the answer: the same with D0 `00`.
+*Observed*: a socket that went off about 4 s after each "on" held 5.00 W with time 0; two others,
+which do not, held 0 and 0. That it takes this as "below 5 W off at once" is *assumed*.
 
 So it sets nothing about the switching, it only asks. (With metering it also
 looks at the statistics and the firmware version; not analysed. The Control

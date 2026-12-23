@@ -82,6 +82,22 @@ logread | grep "record 0x"
 - The log has one query for the standby rule after a start, and none in the hour after
   its answer.
 
+## L.9: delete a socket's standby rule
+
+New after `4939a22`; needs `dect-stubd`, `ule.js` and the page's rights file. **It changes what the socket has
+stored, and nothing here can set it again.** Only the socket of [CR 7590AX/A-0046 §1], never the one whose rule is
+wanted. Note `0x60` of all sockets before (`ule-query id=N what=standby`).
+
+1. Before anything is pressed: that socket shows *holds an incomplete rule: 5 W, 0 s*, the others as before.
+   Restart `dect-stubd`, wait 10 minutes: no line `clear its standby rule` in the log.
+2. *Delete rule…*: the question names 5 W and 0 s. *Cancel*: nothing is sent.
+3. *Delete rule…* and *Delete*: within a minute *The rule was deleted*, then *does not switch itself off*. The log
+   has `delivered`, then record `0x0060` all 0 but `14`, `05`, `0f`. Is there an answer before our query, too?
+4. Switch it on with the lamp: does it stay on for 10 minutes? If not, the entry was not the reason.
+5. `0x60` of the other sockets is unchanged.
+6. With an unplugged socket that holds an entry: *not reached* after 20 s; plugged in again nothing is deleted.
+
+
 ## Send back
 
 Pass or fail per step, the browser's console errors, and what reads badly or is

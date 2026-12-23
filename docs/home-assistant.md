@@ -47,7 +47,7 @@ know, so baresip is not affected.
 | `ule device=3 id=0012 kind=plug seen=0 switch=on power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230` | stubd to client | at each readable report. Raw integers in the devices' units; a value not known since the start is left out |
 | `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100 sleep=30` | stubd to client | the same for a contact; `sleep` once it has said it |
 | `ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=57 fault=0 sleep=15 order=waiting wanted=190` | stubd to client | the same for a radiator controller, also when `order` changes; `target` can be `off` or `on`. §13 |
-| `ule-info id=0010 economy=160 comfort=210 window=8 window_min=10 firmware=5.35` | stubd to client | what seldom changes, right before the `ule` line of the same device; a plug has `standby=1 standby_power=200 standby_s=1800`. Not for a contact. ule-layer.md |
+| `ule-info id=0010 economy=160 comfort=210 window=8 window_min=10 firmware=5.35` | stubd to client | what seldom changes, right before the `ule` line of the same device; a plug has `standby=1 standby_power=200 standby_s=1800`, and `standby_clear` after `ule-standby-clear`. Not for a contact. ule-layer.md |
 | `ule-target id=0010 temp=190` | client to stubd | its new target, 80 to 280 in steps of 5; answer `ok … queued=1` |
 | `ule-target id=0010 mode=off` (or `heat`) | client to stubd | off, or on again with the target from before; `queued=0` if there is nothing to do. §13 |
 | `ule-job id=0012 job=7 result=confirmed` (or `failed`, `expired`, `retry`, `replaced`, and `delivered` before a thermostat's `confirmed`) | stubd to client | the end of a job, also of one that `dect-stubd` sent by itself (the time) |
@@ -83,7 +83,7 @@ with all components).
 | | sensor, kWh | value 4 / 1000 | energy, `total_increasing`; **meaning and unit *assumed***, to be checked over a day against the power |
 | | sensor | value 5 / 1000 | power factor |
 | | sensor, degrees C | `0x20` / 10 | *assumed* unit |
-| | binary sensor, "Standby switch-off" | `0x60` | the plug's own rule, on if it is active; diagnostic, only shown |
+| | binary sensor, "Standby switch-off" | `0x60` | the plug's own rule, on if it is active; diagnostic, only shown: it can be deleted in LuCI, not here [CR 7590AX/A-0046 §3] |
 | | sensor, W, "Standby threshold" | `0x60` / 100 | diagnostic; unknown without an active rule |
 | | sensor, s, "Standby delay" | `0x60` | as the threshold |
 | Control 350 | binary sensor | `0x11` D6, 1 is open | `device_class` door (a setting) |

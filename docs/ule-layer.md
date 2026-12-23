@@ -359,7 +359,7 @@ plug that reports it by itself is not asked, nor one that is unplugged. After th
 queries without an answer it has no sensor: no more until it locates again, and the
 old value is dropped.
 
-**What a socket has stored** can be asked for by hand, never set: `ule-query
+**What a socket has stored** can be asked for by hand: `ule-query
 device=N what=` `standby` (`0x60`), `countdown` (`0x61`), `schedules` (`0x81`),
 `default` (`0x50`), `lock` (`0x52`), with the stock base's own queries
 (ule-stub-mails.md §19). The answer goes to the log as raw data, also with
@@ -373,7 +373,25 @@ answer again at a report 5 minutes later, three times in all. state.json then ha
 `"standby":{"active":true,"power":200,"seconds":1800}` for the socket (0.01 W, s), or
 `"standby":{"active":false}` when it has no active rule, or no `standby` while that is
 not known. A rule changed elsewhere meanwhile shows only after the next of these
-queries. Nothing is ever set. Only with `-a ulesend`.
+queries. These queries set nothing. Only with `-a ulesend`.
+
+**An entry that is no active rule** (power or time is 0 or `0xFFFF`, but not both 0) is shown as such
+[CR 7590AX/A-0046 §3]: `"standby":{"active":false,"power":500,"seconds":0}`, and `standby=0` with
+`standby_power` and `standby_s` in `ule-info`. Without any entry both numbers are left out.
+
+**Deleting it** [CR 7590AX/A-0046]: `ule-standby-clear id=N`, only to a device known as a plug
+(`no-switch`), only on this command, never by itself. No rule can be set or changed.
+- It is sent like a switch command: woken, again if the chip gives it back, expired after 20 s and
+  then taken out of the chip, so it is never done later. A newer `ule-switch` replaces it (`replaced`).
+- **The chip's confirmation is only `delivered`.** 3 s after it the socket is asked for `0x60`, and only an
+  answer after that query counts: `confirmed` if power and time are 0, else `failed`. No answer
+  within 30 s of the delivery: `failed` too, and the rule counts as not known, so it is asked for again.
+- While it goes on, another one is refused (`waiting`).
+- `standby_clear` in state.json and `ule-info` says what became of the last one: `waiting`, `done`,
+  `failed` (it still holds an entry), `unanswered`, `expired`, `replaced`. Left out if there was
+  none since the start or since the socket last located.
+- `dect-stubd` does not know `option switch '0'` of `dect-mqtt`; the page offers no button for such a socket.
+  A client that said `ule-watch`, so Home Assistant, may not use the command (`not-allowed`).
 
 **The device file** has the format `DUL3` with one more byte per device, its kind
 (0 not known, 1 plug, 2 contact), written once, at its first report. `DUL1` and
@@ -518,7 +536,8 @@ line without it means that nothing is known. Nothing of it is stored [CR 7590AX/
 | | `window`, the sensitivity of the open-window detection | `0x92` D6, `80` is no value |
 | | `window_min`, minutes (*assumed*) | `0x92` D7, as D6 |
 | | `firmware`, as `5.35` | `0x06` |
-| plug | `standby` 1 or 0, `standby_power` (0.01 W), `standby_s` | `0x60`, the last two only with 1 |
+| plug | `standby` 1 or 0, `standby_power` (0.01 W), `standby_s` | `0x60`, the last two only if one of them is not 0 |
+| | `standby_clear` | what became of the last `ule-standby-clear` |
 
 `0x07`, `0x90` and `0x92` are in the log as
 raw data, also with `ulequiet`. A `0x90` that wants an answer is not answered yet: the log
