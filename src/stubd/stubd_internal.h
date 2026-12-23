@@ -653,6 +653,19 @@ struct stubd {
 		const char *cleared;	/* what became of it, NULL none */
 		uint16_t clear_job;
 		uint64_t clear_until;
+		/* the LEDs at its keys: ULE_FRITZ_LED_*, 0 not known */
+		uint8_t led;
+		uint8_t led_want;	/* what the last ule-led ordered */
+		uint8_t led_out;	/* what the job for it says */
+		/* LED_WAITS: until no other job is open */
+		enum { LED_IDLE, LED_WAITS, LED_SENT, LED_DELIVERED, LED_ASKED } leding;
+		int led_went;		/* a job for the order went out */
+		const char *led_order;	/* what became of it, NULL none */
+		uint16_t led_job;
+		uint64_t led_until;
+		unsigned led_tries;	/* queries since it located */
+		uint64_t led_due;	/* not asked for before then */
+		uint64_t led_at;	/* send or ask then, 0: LED_WAITS at once, else no */
 	} ule_state[ULE_DEV_MAX];
 	unsigned ule_dumped;		/* lines written to uledump */
 	int ule_restored;		/* the stored PMIDs went to the chip */
@@ -1549,6 +1562,7 @@ void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now);
 void ctl_ule_job(struct stubd *s, unsigned i, unsigned job, const char *result);
 void ctl_ule_gone(struct stubd *s, unsigned number);
 const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m, uint64_t now, unsigned *job);
+const char *ule_led_command(struct stubd *s, const struct dect_ctl_msg *m, uint64_t now);
 int ule_order_open(const struct ule_tx *t);
 const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
 			       uint64_t now, unsigned *queued);

@@ -1,0 +1,247 @@
+# The LEDs of a plug: asked for after its standby rule, set only on the command, next to switch
+# commands without either being lost; shown is what it reports (docs/ule-layer.md, [CR 7590AX/A-0047]).
+# Made-up identities.
+store 1
+ulek 00 10 80 a8 03 11 22 33 44
+ulep 00 11 80 a8 03 11 22 55 66
+args -a ulesend,ulequiet,ulestore=build/stubd-test-run/ule-devices,statefile=build/stubd-test-run/state.json
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+mail 015f 00 00 11 01
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 1000
+# the queries by themselves, one after the other
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+tick 4000
+mail 015c 00 01 00 00 00 00 00 18 00 60 00 01 00 00 00 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 01 00 00 00 10
+tick 100
+chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+tick 4000
+mail 015c 00 02 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 02 00 00 00 10
+tick 100
+# another value than on and off: not known
+chip 0152 00 01 05 00 51 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false}},{"id":"0011"}]}}
+# asked again, not before 5 minutes
+tick 20000
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+tick 5000
+ctl ule-led id=0011 state=on
+ev error verb=ule-led reason=no-switch
+ctl ule-led id=0010 state=dim
+ev error verb=ule-led reason=bad-state
+ctl ule-led id=0010
+ev error verb=ule-led reason=bad-state
+# off: what it says before our query is no proof, but it is shown
+ctl ule-led id=0010 state=off
+ev ok verb=ule-led queued=1
+mail 015c 00 03 00 00 00 00 00 05 00 51 00 02 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 100
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":5100,"switch":"on","standby":{"active":false},"led_order":"waiting"},{"id":"0011"}]}}
+chip 015d 00 00 03 00 00 00 10
+tick 100
+chip 0152 00 01 05 00 51 00 00 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false},"led":"off","led_order":"waiting"},{"id":"0011"}]}}
+tick 4000
+mail 015c 00 04 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 04 00 00 00 10
+tick 100
+chip 0152 00 01 05 00 51 00 00 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false},"led":"off","led_order":"done"},{"id":"0011"}]}}
+# it goes on reporting the old state
+ctl ule-led id=0010 state=on
+ev ok verb=ule-led queued=1
+mail 015c 00 05 00 00 00 00 00 05 00 51 00 02 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 100
+chip 015d 00 00 05 00 00 00 10
+tick 4000
+mail 015c 00 06 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 06 00 00 00 10
+tick 100
+chip 0152 00 01 05 00 51 00 00 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false},"led":"off","led_order":"failed"},{"id":"0011"}]}}
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+# no answer: not known, and asked for at its next report, not set again
+ctl ule-led id=0010 state=on
+ev ok verb=ule-led queued=1
+mail 015c 00 07 00 00 00 00 00 05 00 51 00 02 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 100
+chip 015d 00 00 07 00 00 00 10
+tick 4000
+mail 015c 00 08 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 08 00 00 00 10
+tick 28000
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":32100,"switch":"on","standby":{"active":false},"led_order":"unanswered"},{"id":"0011"}]}}
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+tick 4000
+mail 015c 00 09 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 09 00 00 00 10
+tick 100
+chip 0152 00 01 05 00 51 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false},"led":"on","led_order":"done"},{"id":"0011"}]}}
+# not reached: given up, and not done later
+ctl ule-led id=0010 state=off
+ev ok verb=ule-led queued=1
+mail 015c 00 0a 00 00 00 00 00 05 00 51 00 02 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 100
+tick 3500
+mail 0300 0a 00 10
+tick 4500
+mail 0300 0a 00 10
+tick 13000
+mail 015e 00 00 10 08 00 00 10 00
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":21100,"switch":"on","standby":{"active":false},"led_order":"expired"},{"id":"0011"}]}}
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+chip 015d 00 00 0a 00 00 00 10
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+tick 4000
+mail 015c 00 0b 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 0b 00 00 00 10
+tick 100
+chip 0152 00 01 05 00 51 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false},"led":"on","led_order":"expired"},{"id":"0011"}]}}
+tick 5000
+# given back by the chip; a switch command goes first, then the LEDs
+ctl ule-led id=0010 state=off
+ev ok verb=ule-led queued=1
+mail 015c 00 0c 00 00 00 00 00 05 00 51 00 02 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 100
+chip 015d 00 01 0c 00 00 00 10
+tick 100
+ctl ule-switch id=0010 state=off
+ev ok verb=ule-switch job=13
+mail 015c 00 0d 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":5200,"switch":"on","standby":{"active":false},"led":"on","led_order":"waiting"},{"id":"0011"}]}}
+chip 015d 00 00 0d 00 00 00 10
+mail 015c 00 0e 00 00 00 00 00 05 00 51 00 02 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 100
+chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+chip 015d 00 00 0e 00 00 00 10
+tick 4000
+mail 015c 00 0f 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 0f 00 00 00 10
+tick 100
+chip 0152 00 01 05 00 51 00 00 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"off","standby":{"active":false},"led":"off","led_order":"done"},{"id":"0011"}]}}
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+# a switch command under way: the LEDs after it
+ctl ule-switch id=0010 state=on
+ev ok verb=ule-switch job=16
+mail 015c 00 10 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+ctl ule-led id=0010 state=on
+ev ok verb=ule-led queued=1
+tick 100
+chip 015d 00 00 10 00 00 00 10
+mail 015c 00 11 00 00 00 00 00 05 00 51 00 02 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 100
+chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+# ... and an LED job under way: the switch command is refused, not lost
+ctl ule-switch id=0010 state=off
+ev error verb=ule-switch reason=waiting
+chip 015d 00 00 11 00 00 00 10
+ctl ule-switch id=0010 state=off
+ev ok verb=ule-switch job=18
+mail 015c 00 12 00 00 00 00 00 02 00 40 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 12 00 00 00 10
+tick 100
+chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+tick 4000
+mail 015c 00 13 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 13 00 00 00 10
+tick 100
+chip 0152 00 01 05 00 51 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"off","standby":{"active":false},"led":"on","led_order":"done"},{"id":"0011"}]}}
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+# off and at once on: the last one counts
+ctl ule-led id=0010 state=off
+ev ok verb=ule-led queued=1
+mail 015c 00 14 00 00 00 00 00 05 00 51 00 02 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 100
+ctl ule-led id=0010 state=on
+ev ok verb=ule-led queued=1
+chip 015d 00 00 14 00 00 00 10
+mail 015c 00 15 00 00 00 00 00 05 00 51 00 02 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 100
+chip 015d 00 00 15 00 00 00 10
+tick 4000
+mail 015c 00 16 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 16 00 00 00 10
+tick 100
+chip 0152 00 01 05 00 51 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+state
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"off","standby":{"active":false},"led":"on","led_order":"done"},{"id":"0011"}]}}
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+# by hand; and a program that watches, so Home Assistant, may set them
+ctl ule-query id=0010 what=led
+ev ok verb=ule-query job=23
+mail 015c 00 17 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 17 00 00 00 10
+chip 0152 00 01 05 00 51 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ctl ule-watch
+ev ule-info id=0010 standby=0 led=on led_order=done
+ev ule device=1 id=0010 kind=plug seen=0 switch=off
+ev ule device=2 id=0011
+ev ok verb=ule-watch devices=2
+ctl ule-led id=0010 state=off
+ev ule-info id=0010 standby=0 led=on led_order=waiting
+ev ule device=1 id=0010 kind=plug seen=0 switch=off
+ev ok verb=ule-led queued=1
+mail 015c 00 18 00 00 00 00 00 05 00 51 00 02 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+tick 100
+chip 015d 00 00 18 00 00 00 10
+ev ule-job id=0010 job=24 result=delivered
+tick 4000
+mail 015c 00 19 00 00 00 00 00 05 00 51 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+mail 0300 0a 00 10
+chip 015d 00 00 19 00 00 00 10
+ev ule-job id=0010 job=25 result=confirmed
+tick 100
+chip 0152 00 01 05 00 51 00 00 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 standby=0 led=off led_order=done
+ev ule device=1 id=0010 kind=plug seen=0 switch=off

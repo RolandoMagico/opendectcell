@@ -28,6 +28,10 @@
 #define ULE_FRITZ_METERS	5u
 /* What a plug has stored; only asked for (docs/ule-stub-mails.md §19). */
 #define ULE_FRITZ_DEFAULT	0x0050u	/* the switch after a power cut */
+#define ULE_FRITZ_LED		0x0051u	/* the LEDs at its keys */
+#define ULE_FRITZ_LED_LEN	5u
+#define ULE_FRITZ_LED_ON	2u
+#define ULE_FRITZ_LED_OFF	3u
 #define ULE_FRITZ_LOCK		0x0052u
 #define ULE_FRITZ_STANDBY	0x0060u
 #define ULE_FRITZ_COUNTDOWN	0x0061u
@@ -105,6 +109,13 @@ int ule_fritz_standby(const struct ule_rec *r, uint32_t *power, uint32_t *s);
 /* The record that deletes it: power and time 0 [CR 7590AX/A-0046 §2]. */
 #define ULE_FRITZ_STANDBY_LEN	24u
 void ule_fritz_standby_clear(uint8_t d[ULE_FRITZ_STANDBY_LEN]);
+
+/*
+ * The LEDs a plug reports: ULE_FRITZ_LED_ON or _OFF, 0 another value, -1 r is
+ * no such report; and the record that sets them [CR 7590AX/A-0047 §2].
+ */
+int ule_fritz_led(const struct ule_rec *r);
+void ule_fritz_led_set(uint8_t d[ULE_FRITZ_LED_LEN], uint8_t led);
 
 /* The last readings of a radiator controller. */
 #define ULE_FRITZ_HAS_ROOM	0x01u

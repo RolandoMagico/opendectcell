@@ -24,8 +24,9 @@ mail 0300 0a 00 10
 chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0
 # it has no standby rule, so it is not asked for one
-chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+# (it says its LEDs with it, so that no query for them comes between)
+chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 05 00 51 00 00 00 00 00 02 00 00 00 00 00 00 00 10
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0
 # given back, sent again, never confirmed: after 20 s it is off
 chip 015d 00 04 01 00 00 00 10
@@ -37,7 +38,7 @@ mail 0300 0a 00 10
 tick 20000
 mail 0300 0a 00 10
 mail 0300 0a 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=20 switch=off
 ev ule-job id=0010 job=2 result=expired
 mail 015e 00 00 10 08 00 00 10 00
@@ -47,7 +48,7 @@ ev ok verb=ule-switch job=3
 mail 015c 00 03 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 mail 0300 0a 00 10
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on
 ctl ule-query id=0010
 ev error verb=ule-query reason=waiting
@@ -61,6 +62,6 @@ mail 0300 0a 00 10
 chip 015d 00 00 04 00 00 00 10
 ev ule-job id=0010 job=4 result=confirmed
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on
 tick 21000

@@ -134,6 +134,25 @@ void ule_fritz_standby_clear(uint8_t d[ULE_FRITZ_STANDBY_LEN])
 	d[18] = 0x0F;
 }
 
+int ule_fritz_led(const struct ule_rec *r)
+{
+	const uint8_t *d = r->data;
+
+	/* D1-D2: which LED, always 0 */
+	if (r->type != ULE_FRITZ_LED || r->len < ULE_FRITZ_LED_LEN || d[0] ||
+	    d[1] || d[2])
+		return -1;
+	return !d[3] && (d[4] == ULE_FRITZ_LED_ON ||
+			 d[4] == ULE_FRITZ_LED_OFF) ? d[4] : 0;
+}
+
+void ule_fritz_led_set(uint8_t d[ULE_FRITZ_LED_LEN], uint8_t led)
+{
+	memset(d, 0, ULE_FRITZ_LED_LEN);
+	d[0] = ULE_FRITZ_SET;
+	d[4] = led;
+}
+
 int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r)
 {
 	const uint8_t *d = r->data;

@@ -157,7 +157,8 @@ static void ctl_ule_info(struct stubd *s, int c, unsigned i)
 	dect_ctl_begin(&o, "ule-info");
 	ctl_add_id(&o, s->ule_tab.dev[i].number);
 	if (kind == ULE_KIND_PLUG) {
-		any = st->rule != RULE_UNKNOWN || st->cleared;
+		any = st->rule != RULE_UNKNOWN || st->cleared || st->led ||
+		      st->led_order;
 		if (st->rule != RULE_UNKNOWN)
 			dect_ctl_add_uint(&o, "standby", st->rule == RULE_SET);
 		if (st->rule == RULE_SET || st->rule == RULE_REST) {
@@ -166,6 +167,11 @@ static void ctl_ule_info(struct stubd *s, int c, unsigned i)
 		}
 		if (st->cleared)
 			dect_ctl_add(&o, "standby_clear", st->cleared);
+		if (st->led)
+			dect_ctl_add(&o, "led", st->led == ULE_FRITZ_LED_ON ?
+				     "on" : "off");
+		if (st->led_order)
+			dect_ctl_add(&o, "led_order", st->led_order);
 	} else if (kind == ULE_KIND_THERMO) {
 		if (th->known & ULE_FRITZ_HAS_ECONOMY)
 			dect_ctl_add_uint(&o, "economy", 5u * th->economy);
@@ -399,7 +405,7 @@ static void ctl_command(struct stubd *s, const char *line, size_t len,
 	/* a program that watches the ULE devices has no say over the rest */
 	if (s->ctl.cl[s->ctl.cur].watch && strcmp(m.verb, "ule-watch") &&
 	    strcmp(m.verb, "ule-query") && strcmp(m.verb, "ule-switch") &&
-	    strcmp(m.verb, "ule-target")) {
+	    strcmp(m.verb, "ule-target") && strcmp(m.verb, "ule-led")) {
 		ctl_reply(s, m.verb, "not-allowed", NULL, 0);
 		return;
 	}
@@ -445,6 +451,9 @@ static void ctl_command(struct stubd *s, const char *line, size_t len,
 		else
 			ctl_reply(s, m.verb, NULL, v ? "job" : "queued",
 				  v ? v : 1u);
+	} else if (!strcmp(m.verb, "ule-led")) {
+		pr = ule_led_command(s, &m, now);
+		ctl_reply(s, m.verb, pr, pr ? NULL : "queued", 1);
 	} else if (!strcmp(m.verb, "ule-start") ||
 		   !strcmp(m.verb, "ule-plan") ||
 		   !strcmp(m.verb, "ule-target")) {

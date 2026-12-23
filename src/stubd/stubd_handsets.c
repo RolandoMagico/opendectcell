@@ -131,6 +131,12 @@ static void state_ule(const struct stubd *s, FILE *f, uint64_t now)
 			if (st->cleared)
 				fprintf(f, ",\"standby_clear\":\"%s\"",
 					st->cleared);
+			if (st->led)
+				fprintf(f, ",\"led\":\"%s\"", st->led ==
+					ULE_FRITZ_LED_ON ? "on" : "off");
+			if (st->led_order)
+				fprintf(f, ",\"led_order\":\"%s\"",
+					st->led_order);
 		} else if (kind == ULE_KIND_CONTACT) {
 			if (st->v.known & ULE_FRITZ_HAS_CONTACT)
 				fprintf(f, ",\"open\":%u",

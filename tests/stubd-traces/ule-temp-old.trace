@@ -23,8 +23,9 @@ ev ule device=1 id=0010 kind=plug seen=0 temp=230
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=230
 # it has no standby rule, so it is not asked for one
-chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+# (it says its LEDs with it, so that no query for them comes between)
+chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 05 00 51 00 00 00 00 00 02 00 00 00 00 00 00 00 10
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=230
 tick 299000
 mail f600
@@ -93,11 +94,11 @@ mail f600
 mail f600
 # not old yet, then old
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=230
 tick 5000
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=230
 tick 3100
 mail 015c 00 01 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
@@ -105,11 +106,11 @@ mail 0300 0a 00 10
 chip 015d 00 00 01 00 00 00 10
 ev ule-job id=0010 job=1 result=confirmed
 chip 0152 00 01 04 00 20 00 00 00 00 e7 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=231
 tick 5000
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=231
 tick 5000
 # silent plug: no query. Then three in vain
@@ -179,7 +180,7 @@ mail f600
 mail f600
 mail f600
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=231
 tick 3100
 mail 015c 00 02 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
@@ -252,7 +253,7 @@ mail f600
 mail f600
 mail f600
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=231
 tick 3100
 mail 015c 00 03 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
@@ -325,7 +326,7 @@ mail f600
 mail f600
 mail f600
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on temp=231
 tick 3100
 mail 015c 00 04 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
@@ -399,6 +400,6 @@ mail f600
 mail f600
 # given up, and the value is gone
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on
 tick 5000

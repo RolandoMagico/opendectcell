@@ -35,8 +35,9 @@ ev ule-job id=0010 job=2 result=retry
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ev ule device=1 id=0010 kind=plug seen=0
 # it has no standby rule, so it is not asked for one
-chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+# (it says its LEDs with it, so that no query for them comes between)
+chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 05 00 51 00 00 00 00 00 02 00 00 00 00 00 00 00 10
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0
 tick 1900
 tick 200
@@ -46,7 +47,7 @@ mail 0300 0a 00 10
 chip 015d 00 00 03 00 00 00 10
 ev ule-job id=0010 job=3 result=confirmed
 chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=off
 tick 25000
 # a query waits for a command that is to be sent again, a new command replaces it
@@ -91,7 +92,7 @@ mail 0300 0a 00 10
 chip 015d 00 04 09 00 00 00 10
 ev ule-job id=0010 job=9 result=retry
 chip 0152 00 01 02 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=off
 tick 8100
 mail 015e 00 00 10 09 00 00 10 00
@@ -128,5 +129,5 @@ mail 0300 0a 00 10
 chip 015d 00 00 0d 00 00 00 10
 ev ule-job id=0010 job=13 result=confirmed
 chip 0152 00 01 04 00 20 00 00 00 00 e6 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=off temp=230

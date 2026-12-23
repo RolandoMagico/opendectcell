@@ -626,6 +626,55 @@ static void ule_clear_due(struct stubd *s, unsigned i, uint64_t now)
 	fflush(stdout);
 }
 
+/* The order for device i's LEDs is over; the caller tells the device's state. */
+static void ule_led_end(struct stubd *s, unsigned i, const char *result)
+{
+	struct ule_state *st = &s->ule_state[i];
+
+	st->led_order = result;
+	st->led_at = 0;
+	st->leding = LED_IDLE;
+	printf("ule: device %u: LED %s: %s\n", i + 1u,
+	       st->led_want == ULE_FRITZ_LED_ON ? "on" : "off", result);
+}
+
+/* An order for device i's LEDs whose job is gone, or that takes too long. */
+static void ule_led_due(struct stubd *s, unsigned i, uint64_t now)
+{
+	struct ule_state *st = &s->ule_state[i];
+	struct ule_tx *t = &s->ule_tx[i];
+	const int asked = st->leding == LED_DELIVERED ||
+			  st->leding == LED_ASKED;
+
+	if (st->leding == LED_IDLE)
+		return;
+	if (now < st->led_until) {
+		/* not delivered, and not to be sent again by itself */
+		if (st->leding == LED_SENT && !t->waiting && !t->c.again) {
+			st->leding = LED_WAITS;
+			st->led_at = now + ULE_ASK_MS;
+		}
+		return;
+	}
+	if (st->leding == LED_SENT) {
+		/* never later on: out of the chip */
+		t->c.again = 0;
+		if (t->open && ule_drop(s, i, ULE_DROP_JOBS))
+			printf("ule: device %u: its jobs not dropped\n",
+			       i + 1u);
+		ctl_ule_job(s, i, st->led_job, "expired");
+	}
+	/* it may have taken it all the same: ask again when it reports */
+	if (st->led_went) {
+		st->led = 0;
+		st->led_tries = 0;
+		st->led_due = 0;
+	}
+	ule_led_end(s, i, asked ? "unanswered" : "expired");
+	ctl_ule_state(s, -1, i, now);
+	fflush(stdout);
+}
+
 /* When a job not yet confirmed wakes its device again, after its start. */
 static const unsigned ule_page_ms[] = { 7000u, 3000u };	/* the last first */
 
@@ -655,6 +704,8 @@ static const char *ule_cmd_send(struct stubd *s, unsigned i, uint64_t now)
 	t->cmd = 1;
 	if (s->ule_state[i].clearing == CLEAR_SENT)
 		s->ule_state[i].clear_job = t->job;
+	if (s->ule_state[i].leding == LED_SENT)
+		s->ule_state[i].led_job = t->job;
 	if (t->c.page) {
 		t->pages = sizeof(ule_page_ms) / sizeof(ule_page_ms[0]);
 		ule_page(s, i);
@@ -680,6 +731,14 @@ static const char *ule_cmd(struct stubd *s, unsigned i, uint16_t type,
 	} else if (st->clearing == CLEAR_ASKED && t->c.again) {
 		st->clearing = CLEAR_DELIVERED;
 		st->rule_at = now + ULE_ASK_MS;
+	}
+	/* the order for the LEDs is kept: after this one */
+	if (st->leding == LED_SENT) {
+		st->leding = LED_WAITS;
+		st->led_at = 0;
+	} else if (st->leding == LED_ASKED && t->c.again) {
+		st->leding = LED_DELIVERED;
+		st->led_at = now + ULE_ASK_MS;
 	}
 	memset(&t->c, 0, sizeof(t->c));
 	if (ule_rec_put(t->c.p, sizeof(t->c.p), &t->c.len, type, 0, d, n))
@@ -1114,9 +1173,51 @@ static const struct ule_ask {
 	{ "standby",	 ULE_FRITZ_STANDBY,	24, { 0x01, 0, 0, 0, 0x14 } },
 	{ "countdown",	 ULE_FRITZ_COUNTDOWN,	24, { 0x01, 0, 0, 0, 0x01 } },
 	{ "schedules",	 ULE_FRITZ_SCHEDULES,	4,  { 0x01 } },
+	{ "led",	 ULE_FRITZ_LED,		ULE_FRITZ_LED_LEN, { 0x01 } },
 };
 #define ULE_ASK_STORED	2u		/* from here on */
 #define ULE_ASKS	(sizeof(ule_asks) / sizeof(ule_asks[0]))
+
+/*
+ * The control socket's ule-led (docs/ule-layer.md): the order is kept until no
+ * other job of the device is open. NULL, or the reason why not.
+ */
+const char *ule_led_command(struct stubd *s, const struct dect_ctl_msg *m,
+			    uint64_t now)
+{
+	const char *state = dect_ctl_get(m, "state");
+	struct ule_state *st;
+	unsigned i;
+
+	if (!s->audio.ule_send)
+		return "disabled";
+	if (s->sess.state != DECT_SESS_UP || !s->ule_restored)
+		return "not-ready";
+	if (ule_which(s, m, &i))
+		return "bad-device";
+	if (!state || (strcmp(state, "on") && strcmp(state, "off")))
+		return "bad-state";
+	if (s->ule_tab.dev[i].kind != ULE_KIND_PLUG)
+		return "no-switch";
+	st = &s->ule_state[i];
+	if (st->leding == LED_IDLE)
+		st->led_went = 0;
+	st->led_want = !strcmp(state, "on") ? ULE_FRITZ_LED_ON :
+					      ULE_FRITZ_LED_OFF;
+	st->led_until = now + ULE_CMD_WAIT_MS;
+	st->led_order = "waiting";
+	/* a job at the chip goes on, one to be sent again does not */
+	if (st->leding != LED_SENT || s->ule_tx[i].c.again) {
+		if (st->leding == LED_SENT)
+			s->ule_tx[i].c.again = 0;
+		st->leding = LED_WAITS;
+		st->led_at = 0;
+	}
+	printf("ule: device %u: LED %s ordered\n", i + 1u, state);
+	ctl_ule_state(s, -1, i, now);
+	fflush(stdout);
+	return NULL;
+}
 
 /*
  * The control socket's ule-query and ule-switch (docs/ule-layer.md). NULL and
@@ -1391,6 +1492,18 @@ void ule_conf_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 				st->clear_until = now + ULE_CLEAR_MS;
 				st->rule_at = now + ULE_ASK_MS;
 			}
+			if (st->leding == LED_SENT && c.job == st->led_job &&
+			    !c.status) {
+				res = "delivered";
+				if (st->led_out == st->led_want) {
+					st->leding = LED_DELIVERED;
+					st->led_until = now + ULE_CLEAR_MS;
+					st->led_at = now + ULE_ASK_MS;
+				} else {
+					st->leding = LED_WAITS;
+					st->led_at = 0;
+				}
+			}
 			ctl_ule_job(s, (unsigned)i, c.job, res);
 			if (st->clearing == CLEAR_SENT &&
 			    c.job == st->clear_job && !strcmp(res, "failed")) {
@@ -1546,6 +1659,21 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 				st->rule_at = 0;
 			continue;
 		}
+		on = ule_fritz_led(&r);
+		if (on >= 0) {
+			st->led = (uint8_t)on;
+			/* as with the rule */
+			if (st->leding == LED_ASKED)
+				ule_led_end(s, i, on == st->led_want ?
+					    "done" : "failed");
+			else if (st->leding == LED_IDLE && st->led_order &&
+				 !strcmp(st->led_order, "unanswered"))
+				st->led_order = on == st->led_want ?
+						"done" : "failed";
+			if (st->leding == LED_IDLE)
+				st->led_at = 0;
+			continue;
+		}
 		got = (unsigned)ule_fritz_read(&st->v, &r);
 		if (got == ULE_FRITZ_HAS_TEMP) {
 			st->temp_due = now + ULE_TEMP_MS;
@@ -1598,6 +1726,13 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 	    !st->rule_at && now >= st->rule_due &&
 	    st->rule_tries < ULE_RULE_TRIES)
 		st->rule_at = now + ULE_ASK_MS;
+	/* after the rule: one of these queries at a time */
+	if (kind == ULE_KIND_PLUG && s->audio.ule_send && !st->led &&
+	    st->leding == LED_IDLE && !st->led_at && now >= st->led_due &&
+	    st->led_tries < ULE_LED_TRIES &&
+	    (st->rule || (st->rule_tries >= ULE_RULE_TRIES &&
+			  now >= st->rule_due)))
+		st->led_at = now + ULE_ASK_MS;
 	st->heard = 1;
 	st->seen = now;
 	if (kind != d->kind || lock != d->lock) {
@@ -1624,6 +1759,7 @@ static void ule_stored(unsigned i, const uint8_t *p, size_t n)
 	while (ule_rec_next(p, n, &off, &r)) {
 		switch (r.type) {
 		case ULE_FRITZ_DEFAULT:
+		case ULE_FRITZ_LED:
 		case ULE_FRITZ_LOCK:
 		case ULE_FRITZ_STANDBY:
 		case ULE_FRITZ_COUNTDOWN:
@@ -1966,6 +2102,13 @@ static void base_ule_located(void *ctx, const struct dect_ule_loc *l)
 		s->ule_state[i].rule_at = 0;
 		s->ule_state[i].cleared = NULL;
 	}
+	s->ule_state[i].led = 0;
+	s->ule_state[i].led_tries = 0;
+	s->ule_state[i].led_due = 0;
+	if (s->ule_state[i].leding == LED_IDLE) {
+		s->ule_state[i].led_at = 0;
+		s->ule_state[i].led_order = NULL;
+	}
 	if (s->audio.ule_key)
 		ule_chip_key(s, l);
 	f = ule_dump_open(s);
@@ -1989,15 +2132,50 @@ static void base_ule_located(void *ctx, const struct dect_ule_loc *l)
 	fflush(stdout);
 }
 
-/* What is due for device i: its command once more, the temperature. */
+/* A query of ours for what plug i has stored. */
+static const char *ule_ask_stored(struct stubd *s, unsigned i, uint16_t type,
+				  const char *what, uint64_t now)
+{
+	uint8_t d[ULE_FRITZ_ASK_MAX];
+	unsigned k;
+
+	for (k = 0; ule_asks[k].type != type; k++)
+		;
+	memset(d, 0, sizeof(d));
+	memcpy(d, ule_asks[k].d, sizeof(ule_asks[k].d));
+	return ule_cmd(s, i, type, d, ule_asks[k].n, what, 1, now);
+}
+
+/* The order for device i's LEDs goes out: 1, or 0 if there is none. */
+static int ule_led_send(struct stubd *s, unsigned i, uint64_t now)
+{
+	struct ule_state *st = &s->ule_state[i];
+	uint8_t d[ULE_FRITZ_LED_LEN];
+
+	if (st->leding != LED_WAITS || now < st->led_at)
+		return 0;
+	ule_fritz_led_set(d, st->led_want);
+	if (ule_cmd(s, i, ULE_FRITZ_LED, d, sizeof(d), st->led_want ==
+		    ULE_FRITZ_LED_ON ? "LED on" : "LED off", 1, now)) {
+		st->led_at = now + ULE_ASK_MS;
+		return 1;
+	}
+	/* its time runs from the command */
+	s->ule_tx[i].c.until = st->led_until;
+	st->leding = LED_SENT;
+	st->led_out = st->led_want;
+	st->led_job = s->ule_tx[i].job;
+	st->led_went = 1;
+	return 1;
+}
+
+/* What is due for device i: its command once more, the LEDs, a query. */
 static void ule_due(struct stubd *s, unsigned i, uint64_t now)
 {
 	static const uint8_t get[1] = { ULE_FRITZ_GET };
 	struct ule_state *st = &s->ule_state[i];
 	struct ule_tx *t = &s->ule_tx[i];
-	uint8_t d[ULE_FRITZ_ASK_MAX];
 	const char *why;
-	unsigned k;
 
 	if (t->c.again) {
 		if (now >= t->c.until) {
@@ -2017,15 +2195,29 @@ static void ule_due(struct stubd *s, unsigned i, uint64_t now)
 	}
 	if (t->waiting)
 		return;
-	if (!st->ask_at || now < st->ask_at) {
-		if (!st->rule_at || now < st->rule_at)
+	if (ule_led_send(s, i, now)) {
+		fflush(stdout);
+		return;
+	}
+	if ((!st->ask_at || now < st->ask_at) &&
+	    (!st->rule_at || now < st->rule_at)) {
+		if (!st->led_at || now < st->led_at || st->leding == LED_WAITS)
 			return;
-		for (k = 0; ule_asks[k].type != ULE_FRITZ_STANDBY; k++)
-			;
-		memset(d, 0, sizeof(d));
-		memcpy(d, ule_asks[k].d, sizeof(ule_asks[k].d));
-		why = ule_cmd(s, i, ule_asks[k].type, d, ule_asks[k].n,
-			      "a query for the standby rule", 1, now);
+		why = ule_ask_stored(s, i, ULE_FRITZ_LED,
+				     "a query for the LEDs", now);
+		st->led_tries++;
+		st->led_due = now + ULE_TEMP_MS;
+		st->led_at = 0;
+		if (st->leding == LED_DELIVERED && why)
+			st->led_at = now + ULE_ASK_MS;
+		else if (st->leding == LED_DELIVERED)
+			st->leding = LED_ASKED;
+		fflush(stdout);
+		return;
+	}
+	if (!st->ask_at || now < st->ask_at) {
+		why = ule_ask_stored(s, i, ULE_FRITZ_STANDBY,
+				     "a query for the standby rule", now);
 		st->rule_tries++;
 		st->rule_due = now + ULE_TEMP_MS;
 		st->rule_at = 0;
@@ -2070,6 +2262,7 @@ void ule_tick(struct stubd *s, uint64_t now)
 		    now >= s->ule_state[i].want_until)
 			ule_want_end(s, i, now);
 		ule_clear_due(s, i, now);
+		ule_led_due(s, i, now);
 		{
 			const int slow = ule_slow_due(s, i, now);
 

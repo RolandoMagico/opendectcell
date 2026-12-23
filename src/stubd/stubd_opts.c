@@ -636,6 +636,7 @@ void usage(void)
 		"           to a device that asks for it, and --ctl 'ule-query\n"
 		"           device=N', 'ule-switch device=N state=on|off',\n"
 		"           'ule-standby-clear device=N' (delete its standby rule),\n"
+		"           'ule-led device=N state=on|off' (the LEDs at its keys),\n"
 		"           and for a radiator controller 'ule-start device=N\n"
 		"           step=1..3', 'ule-target device=N temp=80..280'\n"
 		"           or 'mode=off|heat' (heat: on again, as before),\n"

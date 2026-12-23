@@ -23,9 +23,10 @@ mail 0300 0a 00 10
 chip 015d 00 00 01 00 00 00 10
 tick 100
 # an entry that is no active rule: shown, and nothing is sent by itself
-chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 01 f4 00 00 00 00 00 00 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+# (it says its LEDs with it, so that no query for them comes between)
+chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 01 f4 00 00 00 00 00 00 00 0f 00 00 00 00 00 05 00 51 00 00 00 00 00 02 00 00 00 00 00 00 00 10
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false,"power":500,"seconds":0}},{"id":"0011"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false,"power":500,"seconds":0},"led":"on"},{"id":"0011"}]}}
 tick 20000
 chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
@@ -38,14 +39,14 @@ ev ok verb=ule-standby-clear job=2
 mail 015c 00 02 00 00 00 00 00 18 00 60 00 02 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 mail 0300 0a 00 10
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":5000,"switch":"on","standby":{"active":false,"power":500,"seconds":0},"standby_clear":"waiting"},{"id":"0011"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":5000,"switch":"on","standby":{"active":false,"power":500,"seconds":0},"standby_clear":"waiting","led":"on"},{"id":"0011"}]}}
 ctl ule-standby-clear id=0010
 ev error verb=ule-standby-clear reason=waiting
 chip 015d 00 00 02 00 00 00 10
 tick 100
 chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false},"standby_clear":"waiting"},{"id":"0011"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false},"standby_clear":"waiting","led":"on"},{"id":"0011"}]}}
 tick 4000
 mail 015c 00 03 00 00 00 00 00 18 00 60 00 01 00 00 00 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 mail 0300 0a 00 10
@@ -53,7 +54,7 @@ chip 015d 00 00 03 00 00 00 10
 tick 100
 chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false},"standby_clear":"done"},{"id":"0011"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":false},"standby_clear":"done","led":"on"},{"id":"0011"}]}}
 # a rule it keeps
 chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 c8 00 00 07 08 00 00 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 ctl ule-standby-clear id=0010
@@ -69,7 +70,7 @@ chip 015d 00 00 05 00 00 00 10
 tick 100
 chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 c8 00 00 07 08 00 00 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"standby_clear":"failed"},{"id":"0011"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"standby_clear":"failed","led":"on"},{"id":"0011"}]}}
 chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
 # no answer: not known, and asked for again at a later report, not deleted again
 ctl ule-standby-clear id=0010
@@ -85,7 +86,7 @@ chip 015d 00 00 07 00 00 00 10
 tick 100
 tick 28000
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":32200,"switch":"on","standby_clear":"unanswered"},{"id":"0011"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":32200,"switch":"on","standby_clear":"unanswered","led":"on"},{"id":"0011"}]}}
 chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 tick 4000
@@ -95,7 +96,7 @@ chip 015d 00 00 08 00 00 00 10
 tick 100
 chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 c8 00 00 07 08 00 00 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"standby_clear":"failed"},{"id":"0011"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":0,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"standby_clear":"failed","led":"on"},{"id":"0011"}]}}
 # not reached: given up, and not done later
 ctl ule-standby-clear id=0010
 ev ok verb=ule-standby-clear job=9
@@ -108,14 +109,14 @@ mail 0300 0a 00 10
 tick 13000
 mail 015e 00 00 10 08 00 00 10 00
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":21000,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"standby_clear":"expired"},{"id":"0011"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":21000,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"standby_clear":"expired","led":"on"},{"id":"0011"}]}}
 chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
 chip 015d 00 00 09 00 00 00 10
 tick 100
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
 tick 5000
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":5000,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"standby_clear":"expired"},{"id":"0011"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":5000,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"standby_clear":"expired","led":"on"},{"id":"0011"}]}}
 # given back by the chip: again; then a switch command takes its place
 ctl ule-standby-clear id=0010
 ev ok verb=ule-standby-clear job=10
@@ -134,14 +135,14 @@ ev ok verb=ule-switch job=12
 mail 015c 00 0c 00 00 00 00 00 02 00 40 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
 mail 0300 0a 00 10
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":6300,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"standby_clear":"replaced"},{"id":"0011"}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":6300,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"standby_clear":"replaced","led":"on"},{"id":"0011"}]}}
 chip 015d 00 00 0c 00 00 00 10
 tick 100
 tick 5000
 chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
 # a program that watches, so Home Assistant, may not
 ctl ule-watch
-ev ule-info id=0010 standby=1 standby_power=200 standby_s=1800 standby_clear=replaced
+ev ule-info id=0010 standby=1 standby_power=200 standby_s=1800 standby_clear=replaced led=on
 ev ule device=1 id=0010 kind=plug seen=11 switch=on
 ev ule device=2 id=0011
 ev ok verb=ule-watch devices=2

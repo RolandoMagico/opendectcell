@@ -381,6 +381,38 @@ static void test_standby(void)
 	CHECK(!memcmp(c, d, sizeof(c)));
 }
 
+/* The LEDs at a plug's keys [CR 7590AX/A-0047 §2]. */
+static void test_led(void)
+{
+	static const uint8_t on[5] = { 2, 0, 0, 0, 2 }, off[5] = { 2, 0, 0, 0, 3 };
+	uint8_t d[5];
+	struct ule_rec r = { .type = 0x51, .len = 5, .data = d };
+
+	ule_fritz_led_set(d, ULE_FRITZ_LED_ON);
+	CHECK(!memcmp(d, on, sizeof(d)));
+	CHECK_EQ(ule_fritz_led(&r), -1);	/* ours, no report */
+	d[0] = 0;
+	CHECK_EQ(ule_fritz_led(&r), ULE_FRITZ_LED_ON);
+	ule_fritz_led_set(d, ULE_FRITZ_LED_OFF);
+	CHECK(!memcmp(d, off, sizeof(d)));
+	d[0] = 0;
+	CHECK_EQ(ule_fritz_led(&r), ULE_FRITZ_LED_OFF);
+	d[3] = 1;
+	CHECK_EQ(ule_fritz_led(&r), 0);
+	d[3] = 0;
+	d[4] = 1;
+	CHECK_EQ(ule_fritz_led(&r), 0);
+	d[4] = 2;
+	d[2] = 1;			/* another LED */
+	CHECK_EQ(ule_fritz_led(&r), -1);
+	d[2] = 0;
+	r.len = 4;
+	CHECK_EQ(ule_fritz_led(&r), -1);
+	r.len = 5;
+	r.type = 0x52;
+	CHECK_EQ(ule_fritz_led(&r), -1);
+}
+
 static void test_readings(void)
 {
 	/* made-up figures in the layout of [CR 7590AX/A-0023, A-0027] */
@@ -876,6 +908,7 @@ int main(void)
 	test_standby();
 	test_thermo();
 	test_plan();
+	test_led();
 	test_readings();
 	test_caps();
 	test_records();

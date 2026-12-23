@@ -98,21 +98,22 @@ mail 015c 00 03 00 00 00 00 00 18 00 60 00 01 00 00 00 14 00 00 00 00 00 00 00 0
 mail 0300 0a 00 10
 chip 015d 00 00 03 00 00 00 10
 # the answer observed [CR 7590AX/A-0030 3]
-chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 c8 00 00 07 08 00 00 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+# (it says its LEDs with it, so that no query for them comes between)
+chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 c8 00 00 07 08 00 00 00 0f 00 00 00 00 00 05 00 51 00 00 00 00 00 02 00 00 00 00 00 00 00 10
 tick 1000
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":1000,"switch":"on","standby":{"active":true,"power":200,"seconds":1800}}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":1000,"switch":"on","standby":{"active":true,"power":200,"seconds":1800},"led":"on"}]}}
 ctl ule-watch
-ev ule-info id=0010 standby=1 standby_power=200 standby_s=1800
+ev ule-info id=0010 standby=1 standby_power=200 standby_s=1800 led=on
 ev ule device=1 id=0010 kind=plug seen=1 switch=on
 ev ok verb=ule-watch devices=1
 # no rule, and no more queries
 chip 0152 00 01 18 00 60 00 00 00 00 00 14 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on
 tick 1000
 state
-json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":1000,"switch":"on","standby":{"active":false}}]}}
+json "ule":{"devices":[{"id":"0010","kind":"plug","seen_ms_ago":1000,"switch":"on","standby":{"active":false},"led":"on"}]}}
 tick 400000
 mail f600
 mail f600
@@ -179,7 +180,7 @@ mail f600
 mail f600
 mail f600
 chip 0152 00 01 02 00 40 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
-ev ule-info id=0010 standby=0
+ev ule-info id=0010 standby=0 led=on
 ev ule device=1 id=0010 kind=plug seen=0 switch=on
 tick 4000
 mail 015c 00 04 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
