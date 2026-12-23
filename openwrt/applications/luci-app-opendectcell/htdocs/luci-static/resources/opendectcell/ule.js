@@ -177,6 +177,11 @@ function standbyText(d, all) {
 function targetText(d) {
 	if (d.kind != 'thermostat')
 		return null;
+	if (d.wanted == 'off')
+		return d.order == 'delivered' ?
+			_('Switching off was delivered, waits for the radiator controller to report it') :
+			_('Switching off waits for the radiator controller, for %d min now').format(
+				Math.floor((d.wanted_ms_ago || 0) / 60000));
 	if (d.wanted != null)
 		return d.order == 'delivered' ?
 			_('%s was delivered, waits for the radiator controller to report it').format(celsius(d.wanted)) :
@@ -390,10 +395,13 @@ return baseclass.extend({
 		function targetDialog(d) {
 			var now = d.wanted != null ? d.wanted : d.target, sel, t;
 
-			sel = E('select', { 'class': 'cbi-input-select' });
+			sel = E('select', { 'class': 'cbi-input-select' }, [ E('option', { 'value': 'off' }, [ _('off') ]) ]);
+			/* dect-stubd knows the target from before */
+			if (now == 'off')
+				sel.appendChild(E('option', { 'value': 'heat' }, [ _('on again, as before') ]));
 			for (t = 80; t <= 280; t += 5)
 				sel.appendChild(E('option', { 'value': String(t) }, [ celsius(t) ]));
-			sel.value = String(typeof(now) == 'number' && now >= 80 && now <= 280 ? now : 200);
+			sel.value = now == 'off' ? 'heat' : String(typeof(now) == 'number' && now >= 80 && now <= 280 ? now : 200);
 			ui.showModal([ _('Target for %s').format(deviceName(d, mqtt)) ], [
 				E('p', {}, _('The device sleeps and fetches the target at its next report, usually within 16 minutes. If its wheel is turned after this, that counts.')),
 				E('p', {}, [ E('label', {}, [ _('Target'), ' ', sel ]) ]),
@@ -401,8 +409,12 @@ return baseclass.extend({
 					'class': 'btn cbi-button-positive',
 					'click': function() {
 						ui.hideModal();
-						return env.ctl('ule-target id=%s temp=%d'.format(d.id, +sel.value)).then(function(r) {
-							env.report(r, _('The target waits for the radiator controller.'));
+						return env.ctl(isNaN(sel.value) ? 'ule-target id=%s mode=%s'.format(d.id, sel.value) :
+							'ule-target id=%s temp=%d'.format(d.id, +sel.value)).then(function(r) {
+							if (r.reason == 'no-target' || r.reason == 'not-known')
+								warn(_('The target from before is not known. Set a temperature.'));
+							else
+								env.report(r, _('The target waits for the radiator controller.'));
 							return refresh();
 						});
 					}

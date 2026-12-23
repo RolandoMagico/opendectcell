@@ -78,7 +78,10 @@ STUBD = '/usr/sbin/dect-stubd --ctl '
 may = lambda cmd: any(fnmatch.fnmatchcase(STUBD + cmd, e) for e in execs)
 for t in range(80, 285, 5):
     check(may('ule-target id=0010 temp=%d' % t), 'the page may not set %d' % t)
-for bad in ('ule-target id=0010 temp=21', 'ule-target id=0010 temp=200 page=1', 'ule-target id=0010 temp=203', 'ule-target id=0010',
+for mode in ('off', 'heat'):
+    check(may('ule-target id=0010 mode=' + mode), 'the page may not set the mode ' + mode)
+for bad in ('ule-target id=0010 mode=on', 'ule-target id=0010 mode=off temp=200', 'ule-target id=* mode=off',
+            'ule-target id=0010 temp=21', 'ule-target id=0010 temp=200 page=1', 'ule-target id=0010 temp=203', 'ule-target id=0010',
             'ule-switch id=0012 state=on', 'ule-start id=0010 step=2'):
     check(not may(bad), 'the page may run: %s' % bad)
 

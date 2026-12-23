@@ -67,6 +67,8 @@
 				"/usr/sbin/dect-stubd --ctl ule-forget id=[0-9a-f][0-9a-f][0-9a-f][0-9a-f]": [ "exec" ],
 				"/usr/sbin/dect-stubd --ctl ule-target id=[0-9a-f][0-9a-f][0-9a-f][0-9a-f] temp=[89][05]": [ "exec" ],
 				"/usr/sbin/dect-stubd --ctl ule-target id=[0-9a-f][0-9a-f][0-9a-f][0-9a-f] temp=[12][0-9][05]": [ "exec" ],
+				"/usr/sbin/dect-stubd --ctl ule-target id=[0-9a-f][0-9a-f][0-9a-f][0-9a-f] mode=off": [ "exec" ],
+				"/usr/sbin/dect-stubd --ctl ule-target id=[0-9a-f][0-9a-f][0-9a-f][0-9a-f] mode=heat": [ "exec" ],
 				"/etc/opendectcell-mqtt.password": [ "write" ],
 				"/etc/init.d/opendectcell-mqtt start": [ "exec" ],
 				"/etc/init.d/opendectcell-mqtt reload": [ "exec" ]
