@@ -38,6 +38,7 @@
 #define ULE_ASK_MS		3000u	/* ours: after a plug's first message */
 #define ULE_TEMP_MS		300000u	/* ours: a temperature is old then */
 #define ULE_RULE_TRIES		3u	/* the same for its standby rule */
+#define ULE_CLEAR_MS		30000u	/* ours: how long the answer after a deletion may take */
 #define ULE_TEMP_TRIES		3u	/* unanswered: it has no sensor */
 #define ULE_CMD_WAIT_MS		20000u	/* ours: then a command expires */
 #define ULE_SLEEP_MIN		15u	/* ours: sleep time of a device that says none */

@@ -125,6 +125,15 @@ int ule_fritz_standby(const struct ule_rec *r, uint32_t *power, uint32_t *s)
 	return *power && *power != 0xFFFFu && *s && *s != 0xFFFFu;
 }
 
+void ule_fritz_standby_clear(uint8_t d[ULE_FRITZ_STANDBY_LEN])
+{
+	memset(d, 0, ULE_FRITZ_STANDBY_LEN);
+	d[0] = ULE_FRITZ_SET;
+	d[4] = 0x14;		/* the kind of rule */
+	d[6] = 0x05;		/* this and the next are fixed */
+	d[18] = 0x0F;
+}
+
 int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r)
 {
 	const uint8_t *d = r->data;

@@ -640,12 +640,19 @@ struct stubd {
 		unsigned temp_tries;	/* queries since the last one */
 		uint64_t ask_at;	/* ask for it then, 0: no */
 		/* the plug's own standby rule (docs/ule-layer.md) */
-		enum { RULE_UNKNOWN, RULE_NONE, RULE_SET } rule;
+		enum { RULE_UNKNOWN, RULE_NONE, RULE_SET,
+		       RULE_REST	/* an entry, but no active rule */
+		} rule;
 		uint32_t rule_power;	/* 0.01 W */
 		uint32_t rule_s;
 		unsigned rule_tries;	/* queries since it located */
 		uint64_t rule_due;	/* not asked for before then */
 		uint64_t rule_at;	/* ask for it then, 0: no */
+		/* deleting it: ordered, delivered, asked whether it is gone */
+		enum { CLEAR_IDLE, CLEAR_SENT, CLEAR_DELIVERED, CLEAR_ASKED } clearing;
+		const char *cleared;	/* what became of it, NULL none */
+		uint16_t clear_job;
+		uint64_t clear_until;
 	} ule_state[ULE_DEV_MAX];
 	unsigned ule_dumped;		/* lines written to uledump */
 	int ule_restored;		/* the stored PMIDs went to the chip */

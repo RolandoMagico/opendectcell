@@ -156,13 +156,16 @@ static void ctl_ule_info(struct stubd *s, int c, unsigned i)
 
 	dect_ctl_begin(&o, "ule-info");
 	ctl_add_id(&o, s->ule_tab.dev[i].number);
-	if (kind == ULE_KIND_PLUG && st->rule != RULE_UNKNOWN) {
-		any = 1;
-		dect_ctl_add_uint(&o, "standby", st->rule == RULE_SET);
-		if (st->rule == RULE_SET) {
+	if (kind == ULE_KIND_PLUG) {
+		any = st->rule != RULE_UNKNOWN || st->cleared;
+		if (st->rule != RULE_UNKNOWN)
+			dect_ctl_add_uint(&o, "standby", st->rule == RULE_SET);
+		if (st->rule == RULE_SET || st->rule == RULE_REST) {
 			dect_ctl_add_uint(&o, "standby_power", st->rule_power);
 			dect_ctl_add_uint(&o, "standby_s", st->rule_s);
 		}
+		if (st->cleared)
+			dect_ctl_add(&o, "standby_clear", st->cleared);
 	} else if (kind == ULE_KIND_THERMO) {
 		if (th->known & ULE_FRITZ_HAS_ECONOMY)
 			dect_ctl_add_uint(&o, "economy", 5u * th->economy);
@@ -434,6 +437,7 @@ static void ctl_command(struct stubd *s, const char *line, size_t len,
 	} else if (bridge_command(s, &m, now)) {
 		/* answered there */
 	} else if (!strcmp(m.verb, "ule-query") ||
+		   !strcmp(m.verb, "ule-standby-clear") ||
 		   !strcmp(m.verb, "ule-switch")) {
 		pr = ule_command(s, &m, now, &v);
 		if (pr)

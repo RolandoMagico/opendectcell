@@ -335,6 +335,7 @@ static void test_standby(void)
 	uint8_t d[24] = { 0, 0, 0, 0, 0x14, 0, 5, 0, 0, 0, 0xC8, 0, 0, 7, 8,
 			  0, 0, 0, 0x0F };
 	struct ule_rec r = { 24, ULE_FRITZ_STANDBY, 0, d };
+	uint8_t c[ULE_FRITZ_STANDBY_LEN];
 	uint32_t p = 0, s = 0;
 
 	CHECK_EQ(ule_fritz_standby(&r, &p, &s), 1);
@@ -361,6 +362,23 @@ static void test_standby(void)
 	r.len = 24;
 	r.type = ULE_FRITZ_COUNTDOWN;
 	CHECK_EQ(ule_fritz_standby(&r, &p, &s), -1);
+	/* an entry that is no active rule, observed [CR 7590AX/A-0046 §1] */
+	memset(d, 0, sizeof(d));
+	d[4] = 0x14;
+	d[6] = 5;
+	d[9] = 1;
+	d[10] = 0xF4;
+	d[18] = 0x0F;
+	r.type = ULE_FRITZ_STANDBY;
+	CHECK_EQ(ule_fritz_standby(&r, &p, &s), 0);
+	CHECK_EQ(p, 500u);
+	CHECK_EQ(s, 0u);
+	/* the record that deletes it: the same, set, with both 0 */
+	d[0] = 2;
+	d[9] = d[10] = 0;
+	memset(c, 0xAA, sizeof(c));
+	ule_fritz_standby_clear(c);
+	CHECK(!memcmp(c, d, sizeof(c)));
 }
 
 static void test_readings(void)

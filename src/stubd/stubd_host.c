@@ -580,6 +580,52 @@ static const char *ule_send(struct stubd *s, unsigned i, const uint8_t *p,
 	return NULL;
 }
 
+/*
+ * The deletion of device i's standby rule is over (docs/ule-layer.md). result:
+ * for the page; job: for ule-job, NULL if that was said. The caller tells the
+ * device's state.
+ */
+static void ule_clear_end(struct stubd *s, unsigned i, const char *result,
+			  const char *job)
+{
+	struct ule_state *st = &s->ule_state[i];
+
+	/* never later on: out of the chip */
+	if (st->clearing == CLEAR_SENT) {
+		s->ule_tx[i].c.again = 0;
+		if (s->ule_tx[i].open &&
+		    ule_drop(s, i, ULE_DROP_JOBS))
+			printf("ule: device %u: its jobs not dropped\n",
+			       i + 1u);
+	}
+	st->clearing = CLEAR_IDLE;
+	st->cleared = result;
+	printf("ule: device %u: deleting its standby rule: %s\n", i + 1u,
+	       result);
+	if (job)
+		ctl_ule_job(s, i, st->clear_job, job);
+}
+
+/* A deletion that takes too long. */
+static void ule_clear_due(struct stubd *s, unsigned i, uint64_t now)
+{
+	struct ule_state *st = &s->ule_state[i];
+
+	if (st->clearing == CLEAR_IDLE || now < st->clear_until)
+		return;
+	if (st->clearing == CLEAR_SENT) {
+		ule_clear_end(s, i, "expired", "expired");
+	} else {
+		/* it may be gone or not: ask again when it reports */
+		st->rule = RULE_UNKNOWN;
+		st->rule_tries = 0;
+		st->rule_due = st->rule_at = 0;
+		ule_clear_end(s, i, "unanswered", "failed");
+	}
+	ctl_ule_state(s, -1, i, now);
+	fflush(stdout);
+}
+
 /* When a job not yet confirmed wakes its device again, after its start. */
 static const unsigned ule_page_ms[] = { 7000u, 3000u };	/* the last first */
 
@@ -607,6 +653,8 @@ static const char *ule_cmd_send(struct stubd *s, unsigned i, uint64_t now)
 		return why;
 	t->c.again = 0;
 	t->cmd = 1;
+	if (s->ule_state[i].clearing == CLEAR_SENT)
+		s->ule_state[i].clear_job = t->job;
 	if (t->c.page) {
 		t->pages = sizeof(ule_page_ms) / sizeof(ule_page_ms[0]);
 		ule_page(s, i);
@@ -620,10 +668,19 @@ static const char *ule_cmd(struct stubd *s, unsigned i, uint16_t type,
 			   int page, uint64_t now)
 {
 	struct ule_tx *t = &s->ule_tx[i];
+	struct ule_state *st = &s->ule_state[i];
 
 	/* it would answer no sooner, and what goes on is in t->c */
 	if (t->waiting)
 		return "waiting";
+	/* this one takes the place of what waits to be sent again */
+	if (st->clearing == CLEAR_SENT) {
+		ule_clear_end(s, i, "replaced", "replaced");
+		ctl_ule_state(s, -1, i, now);
+	} else if (st->clearing == CLEAR_ASKED && t->c.again) {
+		st->clearing = CLEAR_DELIVERED;
+		st->rule_at = now + ULE_ASK_MS;
+	}
 	memset(&t->c, 0, sizeof(t->c));
 	if (ule_rec_put(t->c.p, sizeof(t->c.p), &t->c.len, type, 0, d, n))
 		return "not-sent";
@@ -1069,6 +1126,7 @@ const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 			uint64_t now, unsigned *job)
 {
 	const int set = !strcmp(m->verb, "ule-switch");
+	const int clear = !strcmp(m->verb, "ule-standby-clear");
 	const char *state = dect_ctl_get(m, "state"), *why;
 	uint8_t d[ULE_FRITZ_ASK_MAX];
 	uint16_t type = ULE_FRITZ_SWITCH;
@@ -1093,7 +1151,11 @@ const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 		if (s->ule_tab.dev[i].kind != ULE_KIND_PLUG)
 			return "no-switch";
 	}
-	what = dect_ctl_get(m, "what");
+	if (clear && s->ule_tab.dev[i].kind != ULE_KIND_PLUG)
+		return "no-switch";
+	if (clear && s->ule_state[i].clearing != CLEAR_IDLE)
+		return "waiting";
+	what = clear ? NULL : dect_ctl_get(m, "what");
 	/* one that sleeps gets its queries when it reports in */
 	if (!set && (s->ule_tab.dev[i].kind == ULE_KIND_THERMO ||
 		     (what && !strcmp(what, "thermostat")))) {
@@ -1113,6 +1175,11 @@ const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 	(void)dect_ctl_get_uint(m, "page", 0, 1, &page);
 	memset(d, 0, sizeof(d));
 	ule_fritz_switch_set(d, on);
+	if (clear) {
+		type = ULE_FRITZ_STANDBY;
+		n = ULE_FRITZ_STANDBY_LEN;
+		ule_fritz_standby_clear(d);
+	}
 	if (!set && what) {
 		for (k = 0; k < ULE_ASKS && strcmp(what, ule_asks[k].what); k++)
 			;
@@ -1132,14 +1199,21 @@ const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 	/* a switch command replaces one to be sent again, a query does not */
 	if (!set && s->ule_tx[i].c.again)
 		return "waiting";
-	why = ule_cmd(s, i, type, d, n, on < 0 ? "a query" :
-		      on ? "switch on" : "switch off", (int)page, now);
+	why = ule_cmd(s, i, type, d, n, clear ? "clear its standby rule" :
+		      on < 0 ? "a query" : on ? "switch on" : "switch off", (int)page, now);
 	if (why)
 		return why;
 	if (set) {
 		s->ule_state[i].want = (int8_t)on;
 		s->ule_state[i].held = -1;
 		s->ule_state[i].want_until = now + ULE_CMD_WAIT_MS;
+	}
+	if (clear) {
+		s->ule_state[i].clearing = CLEAR_SENT;
+		s->ule_state[i].cleared = "waiting";
+		s->ule_state[i].clear_job = s->ule_tx[i].job;
+		s->ule_state[i].clear_until = now + ULE_CMD_WAIT_MS;
+		ctl_ule_state(s, -1, i, now);
 	}
 	fflush(stdout);
 	*job = s->ule_tx[i].job;
@@ -1282,6 +1356,7 @@ void ule_conf_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 		printf("ule: a job confirmed for a device we do not hold\n");
 	} else {
 		struct ule_tx *t = &s->ule_tx[i];
+		struct ule_state *st = &s->ule_state[i];
 
 		/*
 		 * Every status frees a place; dropped: all of the device's.
@@ -1308,7 +1383,20 @@ void ule_conf_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 				}
 				t->waiting = 0;
 			}
+			/* delivered is not deleted: ask it */
+			if (st->clearing == CLEAR_SENT &&
+			    c.job == st->clear_job && !c.status) {
+				res = "delivered";
+				st->clearing = CLEAR_DELIVERED;
+				st->clear_until = now + ULE_CLEAR_MS;
+				st->rule_at = now + ULE_ASK_MS;
+			}
 			ctl_ule_job(s, (unsigned)i, c.job, res);
+			if (st->clearing == CLEAR_SENT &&
+			    c.job == st->clear_job && !strcmp(res, "failed")) {
+				ule_clear_end(s, (unsigned)i, "expired", NULL);
+				ctl_ule_state(s, -1, (unsigned)i, now);
+			}
 		}
 		printf("ule: device %d, job %u %s (status 0x%02x)\n", i + 1,
 		       (unsigned)c.job, c.status ? "not delivered" :
@@ -1440,10 +1528,22 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 		}
 		on = ule_fritz_standby(&r, &power, &secs);
 		if (on >= 0) {
-			st->rule = on ? RULE_SET : RULE_NONE;
+			st->rule = on ? RULE_SET :
+				   power || secs ? RULE_REST : RULE_NONE;
 			st->rule_power = power;
 			st->rule_s = secs;
-			st->rule_at = 0;
+			/* only what it says when asked after it counts */
+			if (st->clearing == CLEAR_ASKED)
+				ule_clear_end(s, i, st->rule == RULE_NONE ?
+					      "done" : "failed",
+					      st->rule == RULE_NONE ?
+					      "confirmed" : "failed");
+			else if (st->clearing == CLEAR_IDLE && st->cleared &&
+				 !strcmp(st->cleared, "unanswered"))
+				st->cleared = st->rule == RULE_NONE ?
+					      "done" : "failed";
+			if (st->clearing == CLEAR_IDLE)
+				st->rule_at = 0;
 			continue;
 		}
 		got = (unsigned)ule_fritz_read(&st->v, &r);
@@ -1861,7 +1961,11 @@ static void base_ule_located(void *ctx, const struct dect_ule_loc *l)
 	/* and it may have been at another base meanwhile */
 	s->ule_state[i].rule = RULE_UNKNOWN;
 	s->ule_state[i].rule_tries = 0;
-	s->ule_state[i].rule_due = s->ule_state[i].rule_at = 0;
+	s->ule_state[i].rule_due = 0;
+	if (s->ule_state[i].clearing == CLEAR_IDLE) {
+		s->ule_state[i].rule_at = 0;
+		s->ule_state[i].cleared = NULL;
+	}
 	if (s->audio.ule_key)
 		ule_chip_key(s, l);
 	f = ule_dump_open(s);
@@ -1920,11 +2024,15 @@ static void ule_due(struct stubd *s, unsigned i, uint64_t now)
 			;
 		memset(d, 0, sizeof(d));
 		memcpy(d, ule_asks[k].d, sizeof(ule_asks[k].d));
-		(void)ule_cmd(s, i, ule_asks[k].type, d, ule_asks[k].n,
+		why = ule_cmd(s, i, ule_asks[k].type, d, ule_asks[k].n,
 			      "a query for the standby rule", 1, now);
 		st->rule_tries++;
 		st->rule_due = now + ULE_TEMP_MS;
 		st->rule_at = 0;
+		if (st->clearing == CLEAR_DELIVERED && why)
+			st->rule_at = now + ULE_ASK_MS;
+		else if (st->clearing == CLEAR_DELIVERED)
+			st->clearing = CLEAR_ASKED;
 		fflush(stdout);
 		return;
 	}
@@ -1961,6 +2069,7 @@ void ule_tick(struct stubd *s, uint64_t now)
 		if (s->ule_state[i].want >= 0 &&
 		    now >= s->ule_state[i].want_until)
 			ule_want_end(s, i, now);
+		ule_clear_due(s, i, now);
 		{
 			const int slow = ule_slow_due(s, i, now);
 

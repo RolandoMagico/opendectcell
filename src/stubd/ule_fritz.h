@@ -102,6 +102,10 @@ struct ule_fritz_values {
  */
 int ule_fritz_standby(const struct ule_rec *r, uint32_t *power, uint32_t *s);
 
+/* The record that deletes it: power and time 0 [CR 7590AX/A-0046 §2]. */
+#define ULE_FRITZ_STANDBY_LEN	24u
+void ule_fritz_standby_clear(uint8_t d[ULE_FRITZ_STANDBY_LEN]);
+
 /* The last readings of a radiator controller. */
 #define ULE_FRITZ_HAS_ROOM	0x01u
 #define ULE_FRITZ_HAS_TARGET	0x02u
