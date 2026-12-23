@@ -440,7 +440,18 @@ record per job, the next after the confirmation, as at the stock base [CR 7590AX
 
 **The target:** `ule-target id=N temp=215`, in 0.1 °C like all temperatures here, 80 to 280 in
 steps of 5, else `bad-temp`. Only to a device known as a thermostat, only on this command.
-"Off" and "always on" are not offered.
+"Always on" is not offered.
+
+**Off, and on again** [CR 7590AX/A-0045]: `ule-target id=N mode=off` and `mode=heat`, else `bad-mode`.
+- `off` is a target like any other, `FD` in D2: it takes the place of one that waits and the other way
+  round, and all rules below hold for it. A temperature for a device that is off switches it on.
+- `heat` only does something if the device's last reported target is "off" or an "off" is under way:
+  then it orders the target from before. That is the one that was under way when "off" was ordered,
+  else the last temperature the device reported; if neither is known, as after a restart of
+  `dect-stubd`, its comfort temperature. If that is not known either, nothing is sent: `no-target`.
+- Else `heat` is answered with `ok … queued=0`: nothing sent, and a target that waits stays. If the device
+  has not reported a target since the start and no "off" is under way: `not-known`.
+- D2 `FF` from the device, as while a window is open, says nothing about on or off: what it said before counts.
 
 **It sleeps, so its jobs wait longer** than a plug's 20 s: twice the sleep time it reported,
 plus 1 minute, so 31 minutes for 15, and 31 if it has not said. It is not woken (`0x0300`),

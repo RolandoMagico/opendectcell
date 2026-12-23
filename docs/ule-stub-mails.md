@@ -785,6 +785,12 @@ at least is open.
   *Assumed*: it discards a target that is older than its own last change, so a later turn of
   its wheel wins.
 
+- **"Off" is no record of its own** but D2 `FD` in this one, with D8-D11 as for a target; `FE` is always on,
+  not "heat again as before" [CR 7590AX/A-0045 §1]. *Assumed*: the device then reports D2 `FD`.
+- *Observed*: while it takes a window for open, the device reports D2 `FF`, no target at the moment, with
+  bit 4 set in D1 of `0x90`; afterwards the old target again. That is not "off". It locates out of
+  turn when it notices, about 2 minutes after the opening, and at the end [CR 7590AX/A-0044].
+
 **`0x90`, state, device to base:** D1 bit 0 it wants an answer (`0x90`, L 10, `02`, D1 with bit 1
 only), bit 1 the key lock, bit 7 battery low; D4 the battery in percent, or, if it reported
 an interface version below `0x0105`, its voltage in 50 mV. D2 is a counter for statistics, not the

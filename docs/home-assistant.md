@@ -49,6 +49,7 @@ know, so baresip is not affected.
 | `ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=57 fault=0 sleep=15 order=waiting wanted=190` | stubd to client | the same for a radiator controller, also when `order` changes; `target` can be `off` or `on`. §13 |
 | `ule-info id=0010 economy=160 comfort=210 window=8 window_min=10 firmware=5.35` | stubd to client | what seldom changes, right before the `ule` line of the same device; a plug has `standby=1 standby_power=200 standby_s=1800`. Not for a contact. ule-layer.md |
 | `ule-target id=0010 temp=190` | client to stubd | its new target, 80 to 280 in steps of 5; answer `ok … queued=1` |
+| `ule-target id=0010 mode=off` (or `heat`) | client to stubd | off, or on again with the target from before; `queued=0` if there is nothing to do. §13 |
 | `ule-job id=0012 job=7 result=confirmed` (or `failed`, `expired`, `retry`, `replaced`, and `delivered` before a thermostat's `confirmed`) | stubd to client | the end of a job, also of one that `dect-stubd` sent by itself (the time) |
 | `ule-gone id=0010` | stubd to client | the device was removed |
 | `ule-forget id=0010` | client to stubd | removes a device |
@@ -374,8 +375,8 @@ most as a rule. The 3 to 5 minutes seen on the bench came from missing start rec
 | `order` | Means | `wanted` |
 |---|---|---|
 | (left out) | none since the start | |
-| `waiting` | the device has not fetched it yet | the target |
-| `delivered` | fetched, not yet reported back | the target |
+| `waiting` | the device has not fetched it yet | the target, or `off` |
+| `delivered` | fetched, not yet reported back | the target, or `off` |
 | `taken` | the device reported it | |
 | `failed` | it reported another one, or nothing | |
 | `expired` | not fetched in twice its sleep time and 1 minute | |
@@ -390,6 +391,7 @@ A restart of `dect-stubd` forgets an order that waits; `order` is then left out.
 | climate | `temp`, `target` | heating, 8 to 28 °C in steps of 0.5; **shows the target the device has**, not the one that waits (not optimistic) |
 | sensor, degrees C | `temp` | room temperature |
 | sensor, degrees C, "Requested target" | `wanted` | unknown if none waits |
+| sensor, "Requested setting" | `wanted` | `none`, `temperature`, or `off`: that "off" waits is seen here, as "Requested target" is then unknown |
 | sensor, "Target request" | `order` | `none` or one of the above |
 | sensor, "Heating setting" | `target` | `temperature`, `off`, `always on` |
 | the climate's `hvac_action` | `valve`, `target` | `heating` from the valve position set as `heating_from`, `idle` below it, `off` if the device is off, unknown while the position is |
@@ -404,11 +406,16 @@ A restart of `dect-stubd` forgets an order that waits; `order` is then left out.
 | the device's software version | `firmware` | no entity; the description is sent again when it becomes known |
 | last report | `seen` | diagnostic |
 
-- The device "off" is shown as mode `off`, "always on" as `heat` without a target. **Neither can
-  be set.** Home Assistant offers the modes as buttons all the same; without a
-  `mode_command_topic` they send nothing, and the shown mode stays.
-- `…/set` takes a number, 8 to 28 in steps of 0.5. A retained one is ignored, as for the
-  sockets. Anything else is ignored and logged.
+- The device "off" is shown as mode `off`, "always on" as `heat` without a target. The shown mode is
+  the one the device reported, never one that waits, so it may change 16 minutes after the command.
+- **Mode `off`** switches the device off, **mode `heat`** on again with the target from before
+  (ule-layer.md, "Off, and on again") [CR 7590AX/A-0045]. `heat` for a device that is not off does nothing, so
+  an automation may send it along with a target, in any order. "Always on" cannot be set.
+- `…/set` takes a number, 8 to 28 in steps of 0.5, or `off` or `heat`; the climate's
+  `mode_command_topic` is the same topic, so that the commands stay in order and the broker's access lists
+  as they are. A retained one is ignored, as for the sockets. Anything else is ignored and logged.
+- Several commands within a second: the last one counts. Only `heat` never takes the place of a target.
+- Home Assistant's actions `turn_on` and `turn_off` are not offered; `set_hvac_mode` is.
 - The 20 s rule of §4 only counts until `dect-stubd` has taken the order. After that it may
   arrive minutes later: that is what a radiator controller needs, and it cannot overtake a
   newer one or a later turn of the wheel.
@@ -434,7 +441,8 @@ under the target "waits for the radiator controller" with the wanted value while
 open, or that the last one failed. Beside the target stands the valve, "valve closed" or "valve
 57 % open", and nothing while it is unknown; a `fault` other than 0 is a sentence under it. "Details" under the
 device's name shows economy and comfort temperature, the open-window detection and the firmware, so
-that the list stays short; it only shows. "Set…" opens a dialog with the 41 values. `needs_start` is
+that the list stays short; it only shows. "Set…" opens a dialog with "off" and the 41 values, and with "on
+again, as before" if the device is off or is to be. `needs_start` is
 shown as a sentence; nothing is offered to press, as step 2 by hand could undo a key lock.
-Status > DECT shows the same without the button. The page's rights allow `ule-target` with a number
-and nothing else.
+Status > DECT shows the same without the button. The page's rights allow `ule-target` with a number,
+`mode=off` or `mode=heat`, and nothing else.

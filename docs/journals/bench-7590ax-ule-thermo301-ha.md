@@ -136,11 +136,30 @@ devices report again. Changes nothing at the device.
 - Still open: a device that does hold a plan, its checksum, and whether it ever sends the plan itself.
 - No second query by itself in the rounds after that.
 
+## A.16: off, and on again
+
+New after `78ff519`; needs `dect-stubd`, `dect-mqtt` and the page's `ule.js` and rights file. **Heats or stops heating:**
+use one controller whose room may cool down, and note its target first. Each step with the time.
+1. Mode `off` in Home Assistant. At once "Requested setting" `off` and "Target request" `waiting`, the mode stays
+   `heat`. LuCI: "Switching off waits". After its next round, 16 minutes at most: `taken`, mode `off`, action
+   `off`, and the device's display says off. The log's record `0x0092` has `fd` as its third byte.
+2. Mode `heat`: the target noted before waits, then is taken; mode `heat`.
+3. `heat` again: nothing waits, nothing changes.
+4. `off`, and `heat` before the device fetches it: the old target waits, not "off".
+5. `off`, and a target of 0.5 °C less: that target waits, and is taken.
+6. The automation: open the contact (`off`), close it (`heat` and one to three targets in the same second). The
+   last target counts. The other way round, `off` right after the targets: off.
+7. With a window open so long that the device notices: is "off" fetched then, and what does it report afterwards?
+   A `replaced` without anybody at the wheel would be a fault.
+8. "Off", and turn the wheel before the device fetches it: `replaced`, the wheel counts.
+9. LuCI, "Set…": off, and on again, as before.
+10. After a restart of `dect-stubd` with the device off, once it has reported: `heat` sets its comfort temperature.
+
 Set the target from before again.
 
 ## Send back
 
-- The results of A.1 to A.15, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
+- The results of A.1 to A.16, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
   addresses and names.
 - **not** the broker's login, `/etc/opendectcell/ule/devices` or any retained topic with a real name.
 
@@ -159,7 +178,7 @@ Set the target from before again.
 | A.7 to A.10 | not tested |
 | A.11 | in part, with `60c3451`: an open valve passed, see the last section |
 | A.12 | passed with `209b96b`, see the last section |
-| A.13 | not tested |
+| A.13, A.16 | not tested |
 | A.14 | in part, with `8d50d96`: see its section below |
 | A.15 | with `70d3ed3`: the query works, its answer was not recognised, see the last section |
 
