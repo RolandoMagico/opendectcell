@@ -53,6 +53,7 @@ enum ha_value {
 	HA_STANDBY,		/* 0, 1 */
 	HA_STANDBY_POWER,	/* 0.01 W */
 	HA_STANDBY_S,		/* s */
+	HA_LED,			/* 0, 1: the LEDs at a plug's keys */
 	HA_VALUES
 };
 
@@ -84,6 +85,8 @@ struct ha_dev {
 	uint64_t want_until;
 	int      sent;
 	uint64_t sent_until;
+	int      led_want;	/* 1, 0 for the LEDs; -1 none */
+	uint64_t led_until;
 	uint64_t busy_until;	/* wait for a ule-job line, but not for ever */
 };
 
@@ -105,6 +108,7 @@ struct ha {
 	int mqtt;		/* connected */
 	int ready;		/* dect-stubd has listed its devices */
 	int asked;		/* the device whose command waits for ok, -1 */
+	int asked_led;		/* and it is one for its LEDs */
 	uint64_t now;		/* of the last call */
 	uint64_t birth_at;	/* send all again then, 0: no */
 	int64_t wall;		/* the wall clock at our clock's 0, s; 0: not set */

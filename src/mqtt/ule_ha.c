@@ -111,7 +111,7 @@ static void dev_clear(struct ha_dev *d)
 	d->info = 0;
 	d->known = 0;
 	d->announced = 0;
-	d->online = d->want = d->sent = -1;
+	d->online = d->want = d->sent = d->led_want = -1;
 	d->busy_until = 0;
 }
 
@@ -278,6 +278,29 @@ static void put_comp(struct text *t, const struct ha *h,
 	put(t, "%s}", c->more);
 }
 
+/*
+ * The LEDs at a plug's keys, on the same topic as its switch, so that the
+ * broker's access lists stay as they are. Unavailable while their state is not
+ * known, so it needs a list of its own, in place of the device's.
+ */
+static void put_led(struct text *t, const struct ha *h, const struct ha_dev *d)
+{
+	const char *b = h->base, *id = d->id;
+
+	put(t, ",\"led\":{\"platform\":\"switch\",\"unique_id\":"
+	    "\"odc_%s_%s_led\",\"name\":\"LED\",\"icon\":\"mdi:led-on\","
+	    "\"entity_category\":\"config\",\"optimistic\":false,"
+	    "\"value_template\":\"{{ value_json.led }}\","
+	    "\"state_on\":\"ON\",\"state_off\":\"OFF\","
+	    "\"payload_on\":\"led on\",\"payload_off\":\"led off\","
+	    "\"command_topic\":\"opendectcell/%s/%s/set\","
+	    "\"availability\":[{\"topic\":\"opendectcell/%s/status\"},"
+	    "{\"topic\":\"opendectcell/%s/%s/availability\"},"
+	    "{\"topic\":\"opendectcell/%s/%s/state\",\"value_template\":"
+	    "\"{{ 'online' if value_json.led in ['ON', 'OFF'] else 'offline' "
+	    "}}\"}]}", b, id, b, id, b, b, id, b, id);
+}
+
 static void send_discovery(struct ha *h, struct ha_dev *d)
 {
 	static struct text t;
@@ -332,6 +355,8 @@ static void send_discovery(struct ha *h, struct ha_dev *d)
 		put_comp(&t, h, d, &main, 1);
 	for (i = 0; i < n; i++)
 		put_comp(&t, h, d, &list[i], 0);
+	if (d->plug)
+		put_led(&t, h, d);
 	put(&t, "}}");
 	if (t.over) {
 		say(h, "device %s: its description is too long, not sent",
@@ -479,6 +504,7 @@ static void send_state(struct ha *h, struct ha_dev *d)
 		put_onoff(&t, d, "standby", HA_STANDBY);
 		put_val(&t, d, "standby_power", HA_STANDBY_POWER, 2);
 		put_val(&t, d, "standby_delay", HA_STANDBY_S, 0);
+		put_onoff(&t, d, "led", HA_LED);
 	} else if (d->contact) {
 		put_val(&t, d, "battery", HA_BATTERY, 0);
 	}
@@ -569,9 +595,20 @@ static void pump(struct ha *h)
 	for (i = 0; i < h->n && h->ready && h->asked < 0; i++) {
 		struct ha_dev *d = &h->dev[i];
 
-		if (d->want < 0 || h->now < d->busy_until)
-			continue;
+		if (d->want < 0 || h->now < d->busy_until) {
+			/* dect-stubd keeps it until it can be sent */
+			if (d->led_want < 0)
+				continue;
+			h->asked = (int)i;
+			h->asked_led = 1;
+			snprintf(line, sizeof(line), "ule-led id=%s state=%s",
+				 d->id, d->led_want ? "on" : "off");
+			d->led_want = -1;
+			h->ops.ctl(h->ops.ctx, line);
+			break;
+		}
 		h->asked = (int)i;
+		h->asked_led = 0;
 		d->sent = d->want;
 		d->sent_until = d->want_until;
 		d->want = -1;
@@ -597,6 +634,15 @@ static void answered(struct ha *h, const char *why)
 		return;
 	d = &h->dev[h->asked];
 	h->asked = -1;
+	if (h->asked_led) {
+		h->asked_led = 0;
+		if (why) {
+			say(h, "device %s: its LEDs not set: %s", d->id, why);
+			send_state(h, d);
+		}
+		pump(h);
+		return;
+	}
 	/* dect-stubd keeps a target, and takes a newer one at any time */
 	if (!d->thermostat && (!why || !strcmp(why, "waiting")))
 		d->busy_until = h->now + HA_BUSY_MS;
@@ -665,6 +711,29 @@ static void set_target(struct ha *h, struct ha_dev *d, const char *payload,
 	pump(h);
 }
 
+/* A command for a plug's LEDs, from the broker: 1, or 0 if it is none. */
+static int set_led(struct ha *h, struct ha_dev *d, const char *payload,
+		   size_t len, int retained, uint64_t now)
+{
+	const int on = len == 6u && !memcmp(payload, "led on", 6) ? 1 :
+		       len == 7u && !memcmp(payload, "led off", 7) ? 0 : -1;
+
+	if (on < 0 || !d->plug)
+		return 0;
+	/* read_only is about the load */
+	if (retained || !h->ready) {
+		say(h, "a command for the LEDs of device %s ignored: %s", d->id,
+		    retained ? "it is a retained one" :
+		    "the base is not ready");
+		return 1;
+	}
+	say(h, "device %s: LED %s", d->id, on ? "on" : "off");
+	d->led_want = on;
+	d->led_until = now + HA_CMD_MS;
+	pump(h);
+	return 1;
+}
+
 void ha_message(struct ha *h, const char *topic, const char *payload,
 		size_t len, int retained, uint64_t now)
 {
@@ -689,6 +758,8 @@ void ha_message(struct ha *h, const char *topic, const char *payload,
 			set_target(h, d, payload, len, retained, now);
 			return;
 		}
+		if (set_led(h, d, payload, len, retained, now))
+			return;
 		on = len == 2u && !memcmp(payload, "ON", 2) ? 1 :
 		     len == 3u && !memcmp(payload, "OFF", 3) ? 0 : -1;
 		if (retained || on < 0 || !d->plug || d->read_only ||
@@ -758,6 +829,12 @@ static void info_line(struct ha *h, const struct dect_ctl_msg *m)
 		take(d, m, "standby_s", HA_STANDBY_S);
 	} else {
 		d->known &= ~(BIT(HA_STANDBY_POWER) | BIT(HA_STANDBY_S));
+	}
+	s = dect_ctl_get(m, "led");
+	d->known &= ~BIT(HA_LED);
+	if (s && (!strcmp(s, "on") || !strcmp(s, "off"))) {
+		d->val[HA_LED] = !strcmp(s, "on");
+		d->known |= BIT(HA_LED);
 	}
 	s = dect_ctl_get(m, "firmware");
 	set_firmware(d, s ? s : "");
@@ -896,12 +973,13 @@ void ha_ctl_line(struct ha *h, const char *line, size_t len, uint64_t now)
 		say(h, "dect-stubd is there");
 		send_all(h, now);
 	} else if (!strcmp(m.verb, "ok") && verb &&
-		   (!strcmp(verb, "ule-switch") ||
+		   (!strcmp(verb, "ule-switch") || !strcmp(verb, "ule-led") ||
 		    !strcmp(verb, "ule-target"))) {
 		answered(h, NULL);
 	} else if (!strcmp(m.verb, "error")) {
 		result = dect_ctl_get(&m, "reason");
 		if (verb && (!strcmp(verb, "ule-switch") ||
+			     !strcmp(verb, "ule-led") ||
 			     !strcmp(verb, "ule-target")))
 			answered(h, result ? result : "?");
 		else
@@ -960,6 +1038,11 @@ void ha_tick(struct ha *h, uint64_t now)
 			say(h, "device %s: a command dropped, too late",
 			    d->id);
 			send_dev(h, d, now);
+		}
+		if (d->led_want >= 0 && now >= d->led_until) {
+			d->led_want = -1;
+			say(h, "device %s: a command for its LEDs dropped, "
+			    "too late", d->id);
 		}
 		if (h->ready && d->present &&
 		    (d->plug || d->contact || d->thermostat))

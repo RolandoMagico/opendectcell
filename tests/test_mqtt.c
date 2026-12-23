@@ -143,7 +143,7 @@ static void test_values(void)
 	EXPECT("R opendectcell/ab12/0012/state {\"switch\":null,\"power\":null,"
 	       "\"current\":null,\"voltage\":null,\"power_factor\":null,"
 	       "\"energy\":null,\"temperature\":null,\"standby\":null,\"standby_power\":null,"
-	       "\"standby_delay\":null,"
+	       "\"standby_delay\":null,\"led\":null,"
 	       "\"last_report\":null}");
 	EXPECT("R opendectcell/ab12/0012/availability offline");
 	EXPECT("R opendectcell/ab12/status online");
@@ -154,7 +154,7 @@ static void test_values(void)
 	       "\"current\":0.0381,\"voltage\":231.058,\"power_factor\":0.532,"
 	       "\"energy\":854.306,\"temperature\":23.0,"
 	       "\"standby\":null,\"standby_power\":null,"
-	       "\"standby_delay\":null,"
+	       "\"standby_delay\":null,\"led\":null,"
 	       "\"last_report\":\"2026-06-22T10:00:00+00:00\"}");
 	EXPECT("R opendectcell/ab12/0012/availability online");
 	EXPECT_END();
@@ -171,7 +171,7 @@ static void test_values(void)
 	       "\"current\":null,\"voltage\":null,\"power_factor\":null,"
 	       "\"energy\":0.005,\"temperature\":-0.7,"
 	       "\"standby\":null,\"standby_power\":null,"
-	       "\"standby_delay\":null,"
+	       "\"standby_delay\":null,\"led\":null,"
 	       "\"last_report\":\"2028-02-29T23:59:59+00:00\"}");
 	EXPECT_END();
 
@@ -399,8 +399,101 @@ static void test_switch(void)
 	EXPECT_END();
 	ha_mqtt_up(&h, T0 + 98000u);
 	EXPECT("- homeassistant/device/odc_ab12_0012/config *");
-	CHECK(strstr(out[0], "command_topic") == NULL);
-	CHECK(strstr(out[0], "\"platform\":\"switch\"") == NULL);
+	CHECK(strstr(out[0], "\"switch\":{\"platform\":\"binary_sensor\"") != NULL);
+	CHECK(strstr(out[0], "outlet") == NULL);
+	/* but its LEDs can be set */
+	CHECK(strstr(out[0], "\"led\":{\"platform\":\"switch\"") != NULL);
+	n_out = at = 0;
+	msg(SET, "led off", 0, T0 + 98000u);
+	EXPECT("ctl ule-led id=0012 state=off");
+}
+
+#define LSTATE	"R opendectcell/ab12/0012/state "
+
+/* The LEDs at a socket's keys [CR 7590AX/A-0047]. */
+static void test_led(void)
+{
+	start();
+	ha_mqtt_up(&h, T0);
+	ctl(PLUG, T0);
+	msg(SET, "led on", 0, T0);		/* not ready yet */
+	ctl("ok verb=ule-watch devices=1", T0);
+	/* its own availability: that of the device, and that it is known */
+	CHECK(strstr(out[1], "\"led\":{\"platform\":\"switch\",\"unique_id\":\"odc_ab12_0012_led\"") != NULL);
+	CHECK(strstr(out[1], "\"entity_category\":\"config\",\"optimistic\":false") != NULL);
+	CHECK(strstr(out[1], "\"payload_off\":\"led off\",\"command_topic\":\"" SET "\"") != NULL);
+	CHECK(strstr(out[1], "\"availability\":[{\"topic\":\"opendectcell/ab12/status\"},"
+		     "{\"topic\":\"opendectcell/ab12/0012/availability\"},"
+		     "{\"topic\":\"opendectcell/ab12/0012/state\",\"value_template\":") != NULL);
+	n_out = at = 0;
+
+	msg(SET, "led on", 1, T0);		/* retained */
+	msg(SET, "LED on", 0, T0);
+	msg(SET, "led", 0, T0);
+	msg("opendectcell/ab12/0011/set", "led on", 0, T0);
+	EXPECT_END();
+
+	/* shown is what dect-stubd says, not what was ordered */
+	msg(SET, "led off", 0, T0);
+	EXPECT("ctl ule-led id=0012 state=off");
+	ctl("ule-info id=0012 led=on led_order=waiting", T0);
+	ctl(PLUG, T0);
+	EXPECT(LSTATE "*\"led\":\"ON\",*");
+	ctl("ok verb=ule-led queued=1", T0);
+	ctl("ule-info id=0012 led=off led_order=done", T0);
+	ctl(PLUG, T0);
+	EXPECT(LSTATE "*\"led\":\"OFF\",*");
+	ctl("ule-info id=0012 standby=0", T0);
+	ctl(PLUG, T0);
+	EXPECT(LSTATE "*\"led\":null,*");
+	EXPECT_END();
+
+	/* the LEDs, and the load right behind: refused, then sent again */
+	msg(SET, "led on", 0, T0);
+	msg(SET, "ON", 0, T0);
+	EXPECT("ctl ule-led id=0012 state=on");
+	ctl("ok verb=ule-led queued=1", T0);
+	EXPECT("ctl ule-switch id=0012 state=on");
+	ctl("error verb=ule-switch reason=waiting", T0);
+	EXPECT_END();
+	ctl("ule-job id=0012 job=1 result=delivered", T0 + 2000u);
+	EXPECT("ctl ule-switch id=0012 state=on");
+	ctl("ok verb=ule-switch job=2", T0 + 2000u);
+	/* the load, and the LEDs right behind: not held back, the last counts */
+	msg(SET, "OFF", 0, T0 + 2000u);
+	msg(SET, "led off", 0, T0 + 2000u);
+	EXPECT("ctl ule-led id=0012 state=off");
+	msg(SET, "led on", 0, T0 + 2000u);
+	msg(SET, "led off", 0, T0 + 2000u);
+	msg(SET, "led on", 0, T0 + 2000u);
+	ctl("ok verb=ule-led queued=1", T0 + 2000u);
+	EXPECT("ctl ule-led id=0012 state=on");
+	ctl("ok verb=ule-led queued=1", T0 + 2000u);
+	EXPECT_END();
+	ctl("ule-job id=0012 job=2 result=confirmed", T0 + 3000u);
+	EXPECT("ctl ule-switch id=0012 state=off");
+	ctl("ok verb=ule-switch job=3", T0 + 3000u);
+
+	/* refused: said, and not tried again */
+	msg(SET, "led off", 0, T0 + 4000u);
+	EXPECT("ctl ule-led id=0012 state=off");
+	/* the next one waits for that answer, but not longer than 20 s */
+	msg(SET, "led on", 0, T0 + 4000u);
+	ha_tick(&h, T0 + 24000u);
+	ctl("error verb=ule-led reason=not-ready", T0 + 24000u);
+	EXPECT(LSTATE "*");
+	EXPECT_END();
+
+	/* dect-stubd restarts: nothing from before is carried out */
+	msg(SET, "led off", 0, T0 + 30000u);
+	msg(SET, "led on", 0, T0 + 30000u);
+	EXPECT("ctl ule-led id=0012 state=off");
+	ha_ctl_down(&h);
+	n_out = at = 0;
+	ctl(PLUG, T0 + 31000u);
+	ctl("ok verb=ule-watch devices=1", T0 + 31000u);
+	ha_tick(&h, T0 + 32000u);
+	CHECK_EQ(n_out, 4);
 }
 
 #define TSET	"opendectcell/ab12/0010/set"
@@ -748,6 +841,7 @@ int main(void)
 	test_values();
 	test_contact();
 	test_switch();
+	test_led();
 	test_thermo();
 	test_mode();
 	test_conf();

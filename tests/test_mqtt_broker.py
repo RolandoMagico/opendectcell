@@ -299,6 +299,17 @@ def main():
         stubd.say('ule-job id=0012 job=1 result=confirmed')
         check(c.wait(TOP + '0012/state', lambda p: json.loads(p)['switch'] == 'ON'), 'the new state')
 
+        # the LEDs of the plug, on the same topic
+        led = json.loads(c.last['homeassistant/device/odc_%s_0012/config' % BASE][1])['components']['led']
+        check(led['command_topic'] == SET and led['entity_category'] == 'config' and len(led['availability']) == 3,
+              'its LEDs are described: %r' % led)
+        c.publish(SET, led['payload_off'])
+        check(stubd.line() == 'ule-led id=0012 state=off', 'the command for the LEDs reaches dect-stubd')
+        stubd.say('ok verb=ule-led queued=1')
+        stubd.say('ule-info id=0012 led=off led_order=done')
+        stubd.say(PLUG % 'on')
+        check(c.wait(TOP + '0012/state', lambda p: json.loads(p)['led'] == 'OFF'), 'the state of the LEDs')
+
         # a radiator controller: its target is not the new one until it says so
         tset = TOP + '0010/set'
         stubd.say(THERMO % '180')
