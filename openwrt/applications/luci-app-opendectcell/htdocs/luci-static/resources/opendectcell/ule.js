@@ -153,6 +153,32 @@ function span(s) {
 		s % 60 == 0 ? _('%d min').format(s / 60) : _('%d s').format(s);
 }
 
+/* The socket holds one, active or not: what can be deleted. */
+function standbyEntry(d) {
+	var r = d.kind == 'plug' ? d.standby : null;
+
+	return !!r && !!(r.active || r.power || r.seconds);
+}
+
+/* What became of its deletion (docs/ule-layer.md, ule-standby-clear). */
+function clearText(d) {
+	switch (d.kind == 'plug' ? d.standby_clear : null) {
+	case 'waiting':
+		return _('Its rule is being deleted…');
+	case 'done':
+		return standbyEntry(d) ? null : _('The rule was deleted.');
+	case 'failed':
+		return standbyEntry(d) ? _('The rule was not deleted: the socket still holds one.') : null;
+	case 'unanswered':
+		return _('The socket does not say whether the rule is deleted. It is asked again.');
+	case 'expired':
+		return _('The rule was not deleted: the socket was not reached.');
+	case 'replaced':
+		return _('The rule was not deleted: the socket was switched meanwhile.');
+	}
+	return null;
+}
+
 /*
  * A socket's own standby rule: it switches off by itself, with no command from
  * here. all: say also that there is none, or that it has not answered yet.
@@ -167,6 +193,9 @@ function standbyText(d, all) {
 			String(r.power / 100));
 	if (!all)
 		return null;
+	if (standbyEntry(d))
+		return _('holds an incomplete rule for switching itself off: %s W, %d s').format(
+			String(r.power / 100), r.seconds);
 	return r ? _('does not switch itself off') : _('switching itself off: not known yet');
 }
 
@@ -199,7 +228,7 @@ function targetText(d) {
 }
 
 function stateCell(d, all) {
-	var list = [ standbyText(d, all), targetText(d), faultText(d),
+	var list = [ standbyText(d, all), all ? clearText(d) : null, targetText(d), faultText(d),
 		d.needs_start ? _('Gives no values yet: it needs a message from the base that could switch off locked keys, so it is not sent by itself. See the manual.') : null ];
 
 	return E('td', { 'class': 'td' }, [ stateText(d) ].concat(list.filter(function(t) {
@@ -370,6 +399,35 @@ return baseclass.extend({
 			]);
 		}
 
+		/* Not for a socket that is only to be shown (docs/home-assistant.md). */
+		function canClear(d) {
+			return standbyEntry(d) && d.standby_clear != 'waiting' &&
+				((mqtt ? section(d.id) : null) || {})['switch'] != '0';
+		}
+
+		function clearDialog(d) {
+			var r = d.standby;
+
+			ui.showModal([ _('Delete the rule of %s?').format(deviceName(d, mqtt)) ], [
+				E('p', {}, _('The socket holds this rule for switching itself off: power %s W, time %d s.').format(
+					String(r.power / 100), r.seconds)),
+				E('p', {}, _('It is deleted in the socket. It cannot be set again from here.')),
+				buttons([ cancelButton(), ' ', E('button', {
+					'class': 'btn cbi-button-negative',
+					'click': function() {
+						ui.hideModal();
+						return env.ctl('ule-standby-clear id=' + d.id).then(function(r) {
+							if (r.reason == 'waiting')
+								warn(_('The socket is still busy with something else. Try again in a moment.'));
+							else
+								env.report(r, _('The rule is being deleted. The result is shown at the socket within a minute.'));
+							return refresh();
+						});
+					}
+				}, _('Delete')) ])
+			]);
+		}
+
 		/* What seldom changes, to keep the list short. Only shown. */
 		function detailsDialog(d) {
 			var rows = [
@@ -444,6 +502,8 @@ return baseclass.extend({
 					E('td', { 'class': 'td right' }, [
 						d.kind == 'thermostat' ? E('button', { 'class': 'btn cbi-button cbi-button-action',
 							'click': function(ev) { ev.preventDefault(); targetDialog(d); } }, _('Set…')) : '', ' ',
+						canClear(d) ? E('button', { 'class': 'btn cbi-button cbi-button-negative',
+							'click': function(ev) { ev.preventDefault(); clearDialog(d); } }, _('Delete rule…')) : '', ' ',
 						mqtt ? E('button', { 'class': 'btn cbi-button cbi-button-edit',
 							'click': function(ev) { ev.preventDefault(); editDialog(d); } }, _('Edit')) : '', ' ',
 						E('button', { 'class': 'btn cbi-button cbi-button-negative',
