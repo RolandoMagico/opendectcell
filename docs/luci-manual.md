@@ -390,6 +390,7 @@ With the package `opendectcell-mqtt` also:
 | **User name** | A user of its own on the broker |
 | **Password** | Only says whether one is set. *Set…* stores a new one, which counts at once; the page cannot read it back |
 | **Encrypt (TLS)**, **CA certificate** | Without TLS the password and all values cross the network in clear. With it the broker's certificate is always checked |
+| **Heating from valve position** | From how many percent on Home Assistant shows a radiator controller as heating, 1 to 100; empty: 5. Below it is shown as idle: a valve that is hardly open does not warm the room. One value for all of them. The shown valve position does not change |
 
 More: [home-assistant.md](home-assistant.md).
 
@@ -601,7 +602,7 @@ reboot and a firmware upgrade (sysupgrade keeps them). For the command line:
 | A VoIP profile | `config voip 'voip<N>'`: `name`, `line_name`, `display`, `user`, `authuser`, `password`, `domain`, `register`, `regint`, `transport`, `outbound`, `outbound2`, `sipnat`, `medianat`, `stunserver`, `stunuser`, `stunpass`, `rtpkeep`, `media_auto`, `codec`, `ptime`, `dtmf`, `rel100`, `mwi`, `transfer`, `enc_auto`, `mediaenc`, `extra` |
 | Settings for all profiles | `opendectcell.main.sip_port`, `.rtp_ports`, `.net_interface`, `.dns_server`, `.rtp_dscp`, `.sip_dscp`, `.jitter`, `.tls_verify`, `.tls_cafile` |
 | Phonebook | `config carddav 'carddav'`: `enabled`, `url`, `username`, `password`, `list book`, `default`, `interval`, `ca_file`, `allow_clear` |
-| Smart home | `opendectcell.ule.enabled`; the rest in `/etc/config/opendectcell-mqtt`: `config mqtt 'mqtt'` (`enabled`, `host`, `port`, `username`, `tls`, `ca_file`) and one `config device` per device (`id`, `name`, `class`). The password: `/etc/opendectcell-mqtt.password` |
+| Smart home | `opendectcell.ule.enabled`; the rest in `/etc/config/opendectcell-mqtt`: `config mqtt 'mqtt'` (`enabled`, `host`, `port`, `username`, `tls`, `ca_file`, `heating_from`) and one `config device` per device (`id`, `name`, `class`). The password: `/etc/opendectcell-mqtt.password` |
 | Advanced | `opendectcell.main.firmware_dir`, `.first`, `.second`, `.fw_allow_unverified`, `.uart`, `.factory_mtd`, `.factory_offset`, `.mode`, `.stores`, `.options` |
 | Cell mode | `opendectcell.main.role` (`cell`), `.cell_plain_rtp` |
 

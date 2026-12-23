@@ -112,11 +112,23 @@ New after `44b01b8`; needs all three packages. Compare with what is set at the d
 - A contact left alone for some hours stays available.
 - After a restart of the base it is unknown until it reports, 33 minutes at most as a rule.
 
+## A.14: from which valve position on it heats
+
+New after `209b96b`; needs `dect-mqtt`, its init script and the page's `ule.js`, not `dect-stubd`.
+- Without the setting: a controller at 5 % or more is heating in Home Assistant, at 1 to 4 % idle.
+  "Valve position" shows the number as before.
+- LuCI, Smart home, "Heating from valve position": set it above the position of a controller that heats,
+  Save & Apply. Within seconds it is idle, without a restart of the box; the base keeps running and
+  no device loses its values. Empty the field: heating again.
+- The page refuses 0, 101 and 5.5.
+- `uci set opendectcell-mqtt.mqtt.heating_from=0`, commit, `/etc/init.d/opendectcell-mqtt reload`: the
+  service runs, one line in the log, 5 counts. Delete the option again.
+
 Set the target from before again.
 
 ## Send back
 
-- The results of A.1 to A.13, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
+- The results of A.1 to A.14, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
   addresses and names.
 - **not** the broker's login, `/etc/opendectcell/ule/devices` or any retained topic with a real name.
 
@@ -134,7 +146,8 @@ Set the target from before again.
 | A.6 | passed with `a1f0f82`: 15, 18 and 22 °C within one second, only 22 delivered and taken [CR 7590AX/A-0039 §5] |
 | A.7 to A.10 | not tested |
 | A.11 | in part, with `60c3451`: an open valve passed, see the last section |
-| A.12, A.13 | not tested |
+| A.12 | passed with `209b96b`, see the last section |
+| A.13, A.14 | not tested |
 
 After the box restarted, all three devices were back by themselves (`DUL4` read, MQTT connected).
 
@@ -174,3 +187,15 @@ location the next round came after 16 min 2 s. So each location needs its start 
 - **Not moved since it was mounted** (`fd`): the position is unknown, the status `ok`, as meant.
 - Closed valve: the control line says `valve=0 fault=0`. Not checked in Home Assistant and LuCI.
 - Not checked: the device "off", and a fully open valve, so percent stays *assumed*.
+
+### A.12 with `209b96b`
+
+2026-12-23, full image [CR 7590AX/A-0040 §6].
+
+- **Passed**, in Home Assistant (looked at for one controller) and in LuCI's "Details": economy 16 °C, comfort 21 °C, open window
+  sensitivity 8 and duration 10, firmware 5.35, the same for all three controllers on the control socket.
+- One socket has a standby rule (below 2 W for 30 minutes), shown in Home Assistant; five have none.
+- Only the radiator controllers named a firmware, no socket and no contact.
+- Both contacts report by themselves with `sleep=30`, about every 31.5 and 32.7 minutes, none missing
+  in the log of one night.
+- After a target was lowered from 22 to 18 °C the valve went from 64 to 2 and only hours later to 0.

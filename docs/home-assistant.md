@@ -216,7 +216,7 @@ contact over nights, the plug's energy value.
 - A file of its own, **`/etc/config/opendectcell-mqtt`**, installed with mode 0600
   and read by root alone, not the shared `/etc/config/opendectcell`. It is in the
   package's conffiles, so a sysupgrade keeps it. It holds host, port, user,
-  `tls`, `ca_file`, `<base>` and the devices' names.
+  `tls`, `ca_file`, `heating_from` (§13), `<base>` and the devices' names.
 - **An init script of its own**, `/etc/init.d/opendectcell-mqtt`: new settings
   restart `dect-mqtt` only, not the base. It writes what `dect-mqtt` needs to
   `/var/run/opendectcell-mqtt/conf`, mode 0600. Never on a command line, never
@@ -392,7 +392,7 @@ A restart of `dect-stubd` forgets an order that waits; `order` is then left out.
 | sensor, degrees C, "Requested target" | `wanted` | unknown if none waits |
 | sensor, "Target request" | `order` | `none` or one of the above |
 | sensor, "Heating setting" | `target` | `temperature`, `off`, `always on` |
-| the climate's `hvac_action` | `valve`, `target` | `heating` if the valve is open, `idle` if it is closed, `off` if the device is off, else unknown |
+| the climate's `hvac_action` | `valve`, `target` | `heating` from the valve position set as `heating_from`, `idle` below it, `off` if the device is off, unknown while the position is |
 | sensor, %, "Valve position" | `valve` | 0 is closed. *Assumed* to be percent; unknown until the valve has moved for the first time |
 | sensor, "Valve status" | `fault` | diagnostic: `ok`, `cannot adapt`, `valve travel too short`, `valve does not move`, `preparing for mounting`, `ready for mounting`, `adapting`, `other` |
 | sensor, % | `battery` | diagnostic |
@@ -416,9 +416,16 @@ A restart of `dect-stubd` forgets an order that waits; `order` is then left out.
   50 minutes, not after a socket's 5. After a restart of the base it is offline until its
   first report.
 - `option switch '0'` for the device: shown, not to be set.
-- **"Heating" means that the valve is open** at the last report [CR 7590AX/A-0039 §4], not that the
-  radiator is warm: whether the boiler runs is not known here. It is as old as the last report,
-  up to 16 minutes.
+- **"Heating" means that the valve is open far enough** at the last report [CR 7590AX/A-0039 §4], not
+  that the radiator is warm: whether the boiler runs is not known here. It is as old as the last
+  report, up to 16 minutes.
+- **From which position on** is a setting, one for all radiator controllers: `option heating_from` in
+  `config mqtt`, a whole number from 1 to 100, 5 if it is missing. After a target was lowered a valve
+  stayed above 0, at 2 at first, for about six hours while the room cooled down; with "anything above 0" that was shown
+  as heating all the time [CR 7590AX/A-0041 §1]. Where water really starts to flow is not measured
+  and probably depends on the radiator's valve, hence a setting. Another value than 1 to 100 does
+  not keep the service from starting: the init script logs it and takes 5. The position itself is
+  always shown as reported.
 - The contacts' descriptions and all existing topics and `unique_id` stay as they are; the sockets
   get the three standby values of §3 in addition.
 
