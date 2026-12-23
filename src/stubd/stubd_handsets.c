@@ -172,11 +172,16 @@ static void state_ule(const struct stubd *s, FILE *f, uint64_t now)
 			if (s->ule_tx[i].q.order)
 				fprintf(f, ",\"order\":\"%s\"",
 					s->ule_tx[i].q.order);
-			if (ule_order_open(&s->ule_tx[i]))
-				fprintf(f, ",\"wanted\":%u,\"wanted_ms_ago\":%llu",
-					5u * s->ule_tx[i].q.target,
+			if (ule_order_open(&s->ule_tx[i])) {
+				if (s->ule_tx[i].q.target == ULE_FRITZ_T_OFF)
+					fprintf(f, ",\"wanted\":\"off\"");
+				else
+					fprintf(f, ",\"wanted\":%u",
+						5u * s->ule_tx[i].q.target);
+				fprintf(f, ",\"wanted_ms_ago\":%llu",
 					(unsigned long long)(now -
 					s->ule_tx[i].q.ordered));
+			}
 		}
 		fprintf(f, "}");
 	}

@@ -1146,17 +1146,74 @@ const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 	return NULL;
 }
 
-/* The control socket's ule-start, ule-target and ule-plan: NULL, or why not. */
+/* A temperature or target of a radiator controller for the log. */
+static const char *ule_celsius(char *buf, size_t cap, int known, int v)
+{
+	if (known)
+		snprintf(buf, cap, "%s%d.%d C", v < 0 ? "-" : "",
+			 abs(v) / 10, abs(v) % 10);
+	else
+		snprintf(buf, cap, "unknown");
+	return buf;
+}
+
+static const char *ule_target_text(char *buf, size_t cap, uint8_t target)
+{
+	return target == ULE_FRITZ_T_OFF ? "off" :
+	       target == ULE_FRITZ_T_ON ? "always on" :
+	       ule_celsius(buf, cap, 1, 5 * target);
+}
+
+/*
+ * mode=off or heat for radiator controller i: *target is what to order, 0:
+ * nothing to do. NULL, or why not (docs/ule-layer.md, "Off, and on again").
+ */
+static const char *ule_thermo_mode(struct stubd *s, unsigned i,
+				   const char *mode, uint8_t *target)
+{
+	const struct ule_tx *t = &s->ule_tx[i];
+	struct ule_state *st = &s->ule_state[i];
+	const int open = ule_order_open(t);
+
+	*target = 0;
+	if (!strcmp(mode, "off")) {
+		/* what would hold without it */
+		if (open && t->q.target != ULE_FRITZ_T_OFF)
+			st->resume = t->q.target;
+		*target = ULE_FRITZ_T_OFF;
+		return NULL;
+	}
+	if (strcmp(mode, "heat"))
+		return "bad-mode";
+	/* any target that waits switches it on */
+	if (open && t->q.target != ULE_FRITZ_T_OFF)
+		return NULL;
+	if (!open && st->last != ULE_FRITZ_T_OFF)
+		return st->last ? NULL : "not-known";
+	*target = st->resume;
+	if (!*target && (st->th.known & ULE_FRITZ_HAS_COMFORT))
+		*target = st->th.comfort;
+	return *target < ULE_FRITZ_T_MIN || *target > ULE_FRITZ_T_MAX ?
+	       "no-target" : NULL;
+}
+
+/*
+ * The control socket's ule-start, ule-target and ule-plan: NULL, or why not.
+ * *queued 0: there was nothing to do.
+ */
 const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
-			       uint64_t now)
+			       uint64_t now, unsigned *queued)
 {
 	static const unsigned steps[3] = {
 		ULE_SLOW_STEP1, ULE_SLOW_STATE, ULE_SLOW_KEEP };
 	struct dect_time dt;
 	long off_s;
 	unsigned i, v;
-	uint8_t kind;
+	uint8_t kind, target;
+	const char *mode, *why;
+	char text[16];
 
+	*queued = 1;
 	if (!s->audio.ule_send)
 		return "disabled";
 	if (s->sess.state != DECT_SESS_UP || !s->ule_restored)
@@ -1177,16 +1234,32 @@ const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
 	} else {
 		if (kind != ULE_KIND_THERMO)
 			return "no-thermostat";
-		if (dect_ctl_get_uint(m, "temp", 80, 280, &v) || v % 5u)
-			return "bad-temp";
+		mode = dect_ctl_get(m, "mode");
+		if (mode) {
+			if (dect_ctl_get(m, "temp"))
+				return "bad-mode";
+			why = ule_thermo_mode(s, i, mode, &target);
+			if (why)
+				return why;
+			if (!target) {
+				*queued = 0;
+				return NULL;
+			}
+		} else {
+			if (dect_ctl_get_uint(m, "temp", 5u * ULE_FRITZ_T_MIN,
+					      5u * ULE_FRITZ_T_MAX, &v) ||
+			    v % 5u)
+				return "bad-temp";
+			target = (uint8_t)(v / 5u);
+		}
 		/* the device goes by the time of the change */
 		if (!clock_now(s->audio.timesync, &dt, &off_s))
 			return "no-clock";
 		ule_target_end(s, i, "replaced");
 		s->ule_tx[i].q.at = ule_fritz_local_s(&dt);
-		s->ule_tx[i].q.target = (uint8_t)(v / 5u);
-		printf("ule: device %u: target %u.%u C\n", i + 1u, v / 10u,
-		       v % 10u);
+		s->ule_tx[i].q.target = target;
+		printf("ule: device %u: target %s\n", i + 1u,
+		       ule_target_text(text, sizeof(text), target));
 		s->ule_tx[i].q.ordered = now;
 		ule_order(&s->ule_tx[i], "waiting");
 		ule_slow_add(s, i, ULE_SLOW_TARGET, now);
@@ -1255,17 +1328,6 @@ static void ule_tell(struct stubd *s, unsigned i, int state, const char *what)
 	st->told = (int8_t)state;
 }
 
-/* A temperature or target of a radiator controller for the log. */
-static const char *ule_celsius(char *buf, size_t cap, int known, int v)
-{
-	if (known)
-		snprintf(buf, cap, "%s%d.%d C", v < 0 ? "-" : "",
-			 abs(v) / 10, abs(v) % 10);
-	else
-		snprintf(buf, cap, "unknown");
-	return buf;
-}
-
 /*
  * Radiator controller i has reported: was is what it said before; temps: its
  * temperatures were among it.
@@ -1285,9 +1347,7 @@ static void ule_thermo_told(struct stubd *s, unsigned i,
 		       ule_celsius(room, sizeof(room),
 				   th->known & ULE_FRITZ_HAS_ROOM, th->temp),
 		       !(th->known & ULE_FRITZ_HAS_TARGET) ? "unknown" :
-		       th->target == ULE_FRITZ_T_OFF ? "off" :
-		       th->target == ULE_FRITZ_T_ON ? "always on" :
-		       ule_celsius(target, sizeof(target), 1, 5 * th->target));
+		       ule_target_text(target, sizeof(target), th->target));
 		if (th->known & ULE_FRITZ_HAS_CHARGE)
 			printf(", battery %u %%", th->battery);
 		if (th->known & ULE_FRITZ_HAS_LOCK)
@@ -1308,7 +1368,7 @@ static void ule_thermo_told(struct stubd *s, unsigned i,
 	} else if (t->q.job) {
 		printf("ule: device %u: the target %s was delivered, but it "
 		       "reports another\n", i + 1u,
-		       ule_celsius(target, sizeof(target), 1, 5 * t->q.sent));
+		       ule_target_text(target, sizeof(target), t->q.sent));
 		/* what comes at once may be from before the delivery */
 		if (now - t->q.since >= ULE_TAKEN_MS)
 			ule_target_end(s, i, "failed");
@@ -1406,6 +1466,15 @@ static void ule_readings(struct stubd *s, unsigned i, const uint8_t *p,
 		if (st->th.known & ULE_FRITZ_HAS_LOCK)
 			lock = st->th.lock ? ULE_LOCK_ON : ULE_LOCK_OFF;
 		ule_thermo_told(s, i, &was, temps, now);
+		/* without one, as while a window is open, the last one counts */
+		if (temps && (st->th.known & ULE_FRITZ_HAS_TARGET)) {
+			/* the old one again while "off" waits: not news */
+			if (st->th.target < ULE_FRITZ_T_OFF &&
+			    (st->th.target != st->last ||
+			     !ule_order_open(&s->ule_tx[i])))
+				st->resume = st->th.target;
+			st->last = st->th.target;
+		}
 	}
 	/*
 	 * One that only says how long it sleeps has not had its start records

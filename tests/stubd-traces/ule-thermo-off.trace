@@ -1,0 +1,269 @@
+# A radiator controller off and on again: "off" is a target like any other, "heat" brings
+# back the one from before (docs/ule-layer.md, "Off, and on again" [CR 7590AX/A-0045]).
+# Identities made up.
+store 1
+ulep 00 10 80 a8 03 11 22 33 44
+ulek 00 12 80 a8 03 11 22 77 88
+args -a ulesend,ulequiet,ulestore=build/stubd-test-run/ule-devices,statefile=build/stubd-test-run/state.json
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+mail 015f 00 00 12 01
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 1000
+# not known yet whether it is off, nor a target, nor its comfort temperature
+chip 0152 00 01 0a 00 90 00 00 00 00 00 46 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+mail 015c 00 01 00 00 00 00 00 0f 00 07 00 01 01 0c 00 ff ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+chip 015d 00 00 01 00 00 00 10
+mail 015c 00 02 00 00 00 00 00 06 00 03 00 02 00 09 1e 0a 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+tick 100
+chip 015d 00 00 02 00 00 00 10
+mail 015c 00 03 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+tick 100
+chip 015d 00 00 03 00 00 00 10
+mail 015c 00 04 00 00 00 00 00 0c 00 92 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+chip 015d 00 00 04 00 00 00 10
+tick 100
+ctl ule-watch
+ev ule device=1 id=0010 kind=thermostat seen=0 battery=70 low=0 lock=0 valve=0 fault=0
+ev ule device=2 id=0012 kind=plug
+ev ok verb=ule-watch devices=2
+ctl ule-target id=0010 mode=heat
+ev error verb=ule-target reason=not-known
+ctl ule-target id=0010 mode=off
+ev ok verb=ule-target queued=1
+ev ule device=1 id=0010 kind=thermostat seen=0 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+mail 015c 00 05 00 00 00 00 00 0c 00 92 00 02 00 fd ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+ctl ule-target id=0010 mode=heat
+ev error verb=ule-target reason=no-target
+# a new "off" takes its place; it says 18.0, and its comfort temperature
+chip 015d 00 00 05 00 00 00 10
+ev ule-job id=0010 job=5 result=delivered
+ev ule device=1 id=0010 kind=thermostat seen=0 battery=70 low=0 lock=0 valve=0 fault=0 order=delivered wanted=off
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=delivered wanted=off
+ctl ule-target id=0010 mode=on
+ev error verb=ule-target reason=bad-mode
+ctl ule-target id=0010 mode=off temp=200
+ev error verb=ule-target reason=bad-mode
+ctl ule-target id=0012 mode=off
+ev error verb=ule-target reason=no-thermostat
+state
+json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":0,"temp":225,"target":180,"battery":70,"low":0,"lock":0,"fault":0,"valve":0,"economy":160,"comfort":210,"window":8,"window_min":10,"order":"delivered","wanted":"off","wanted_ms_ago":100},{"id":"0012","kind":"plug"}]}}
+# taken: "off" by its own report
+chip 0152 00 01 0c 00 92 00 00 2d fd 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-job id=0010 job=5 result=confirmed
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=off battery=70 low=0 lock=0 valve=0 fault=0 order=taken
+state
+json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":0,"temp":225,"target":"off","battery":70,"low":0,"lock":0,"fault":0,"valve":0,"economy":160,"comfort":210,"window":8,"window_min":10,"order":"taken"},{"id":"0012","kind":"plug"}]}}
+# while a window is open it names no target: still off, and on again with 18.0
+chip 0152 00 01 0c 00 92 00 00 2d ff 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 battery=70 low=0 lock=0 valve=0 fault=0 order=taken
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=180
+mail 015c 00 06 00 00 00 00 00 0c 00 92 00 02 00 24 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 015d 00 00 06 00 00 00 10
+ev ule-job id=0010 job=6 result=delivered
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 battery=70 low=0 lock=0 valve=0 fault=0 order=delivered wanted=180
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-job id=0010 job=6 result=confirmed
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=taken
+# not off: nothing to do
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=0
+# a target waits: "heat" leaves it, "off" takes its place, "heat" brings it back
+ctl ule-target id=0010 temp=190
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=190
+mail 015c 00 07 00 00 00 00 00 0c 00 92 00 02 00 26 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=0
+ctl ule-target id=0010 mode=off
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 08 00 00 00 00 00 0c 00 92 00 02 00 fd ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+ctl ule-target id=0010 mode=off
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 09 00 00 00 00 00 0c 00 92 00 02 00 fd ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=190
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 0a 00 00 00 00 00 0c 00 92 00 02 00 26 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+# "heat" and three targets, and "off" right behind them
+ctl ule-target id=0010 mode=off
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 0b 00 00 00 00 00 0c 00 92 00 02 00 fd ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=190
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 0c 00 00 00 00 00 0c 00 92 00 02 00 26 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+ctl ule-target id=0010 temp=195
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=195
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 0d 00 00 00 00 00 0c 00 92 00 02 00 27 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+ctl ule-target id=0010 temp=200
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=200
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 0e 00 00 00 00 00 0c 00 92 00 02 00 28 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+ctl ule-target id=0010 temp=205
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=205
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 0f 00 00 00 00 00 0c 00 92 00 02 00 29 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+ctl ule-target id=0010 mode=off
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 10 00 00 00 00 00 0c 00 92 00 02 00 fd ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 015d 00 00 10 00 00 00 10
+ev ule-job id=0010 job=16 result=delivered
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=0 fault=0 order=delivered wanted=off
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2d fd 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-job id=0010 job=16 result=confirmed
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=off battery=70 low=0 lock=0 valve=0 fault=0 order=taken
+# a target switches it on, "heat" behind it changes nothing
+ctl ule-target id=0010 temp=215
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=off battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=215
+mail 015c 00 11 00 00 00 00 00 0c 00 92 00 02 00 2b ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=0
+chip 015d 00 00 11 00 00 00 10
+ev ule-job id=0010 job=17 result=delivered
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=off battery=70 low=0 lock=0 valve=0 fault=0 order=delivered wanted=215
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2d 2b 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-job id=0010 job=17 result=confirmed
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=215 battery=70 low=0 lock=0 valve=0 fault=0 order=taken
+# its wheel is turned while "off" waits: that is newer, and what "heat" would bring back
+ctl ule-target id=0010 mode=off
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=215 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+mail 015c 00 12 00 00 00 00 00 0c 00 92 00 02 00 fd ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 0152 00 01 0c 00 92 00 00 2d 28 20 2a 00 08 0a 6a e4 5d 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-job id=0010 job=18 result=replaced
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=200 battery=70 low=0 lock=0 valve=0 fault=0 order=replaced
+mail 015e 00 00 10 08 00 00 10 00
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=0
+ctl ule-target id=0010 mode=off
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=200 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+mail 015c 00 13 00 00 00 00 00 0c 00 92 00 02 00 fd ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 015d 00 00 13 00 00 00 10
+ev ule-job id=0010 job=19 result=delivered
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=200 battery=70 low=0 lock=0 valve=0 fault=0 order=delivered wanted=off
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2d fd 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-job id=0010 job=19 result=confirmed
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=off battery=70 low=0 lock=0 valve=0 fault=0 order=taken
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=off battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=200
+mail 015c 00 14 00 00 00 00 00 0c 00 92 00 02 00 28 ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 015d 00 00 14 00 00 00 10
+ev ule-job id=0010 job=20 result=delivered
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=off battery=70 low=0 lock=0 valve=0 fault=0 order=delivered wanted=200
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2d 28 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-job id=0010 job=20 result=confirmed
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=200 battery=70 low=0 lock=0 valve=0 fault=0 order=taken
+# turned before the command, told after it: not newer than "off", but what comes back
+ctl ule-target id=0010 mode=off
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=200 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+mail 015c 00 15 00 00 00 00 00 0c 00 92 00 02 00 fd ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 0152 00 01 0c 00 92 00 00 2d 2e 20 2a 00 08 0a 6a e4 5c 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=230 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+chip 0152 00 01 0c 00 92 00 00 2d 2e 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=230 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=off
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=230 battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=230
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 16 00 00 00 00 00 0c 00 92 00 02 00 2e ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 015d 00 00 16 00 00 00 10
+ev ule-job id=0010 job=22 result=delivered
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=230 battery=70 low=0 lock=0 valve=0 fault=0 order=delivered wanted=230
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2d 2e 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-job id=0010 job=22 result=confirmed
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=230 battery=70 low=0 lock=0 valve=0 fault=0 order=taken
+# off at the device itself, and always on, which is not off
+chip 0152 00 01 0c 00 92 00 00 2d fd 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=off battery=70 low=0 lock=0 valve=0 fault=0 order=taken
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=1
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=off battery=70 low=0 lock=0 valve=0 fault=0 order=waiting wanted=230
+mail 015c 00 17 00 00 00 00 00 0c 00 92 00 02 00 2e ff ff 80 80 80 6a e4 5c 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 015d 00 00 17 00 00 00 10
+ev ule-job id=0010 job=23 result=delivered
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=off battery=70 low=0 lock=0 valve=0 fault=0 order=delivered wanted=230
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2d fe 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=on battery=70 low=0 lock=0 valve=0 fault=0 order=delivered wanted=230
+ctl ule-target id=0010 mode=heat
+ev ok verb=ule-target queued=0
+state
+json "ule":{"devices":[{"id":"0010","kind":"thermostat","seen_ms_ago":0,"temp":225,"target":"on","battery":70,"low":0,"lock":0,"fault":0,"valve":0,"economy":160,"comfort":210,"window":8,"window_min":10,"order":"delivered","wanted":230,"wanted_ms_ago":100},{"id":"0012","kind":"plug"}]}}

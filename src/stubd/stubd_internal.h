@@ -601,7 +601,7 @@ struct stubd {
 			uint64_t started;	/* its last start records */
 			unsigned tries;		/* given back so often */
 			int      redo;		/* drop it in the chip first */
-			uint8_t  target;	/* wanted, 0.5 degrees C */
+			uint8_t  target;	/* wanted, 0.5 degrees C or ULE_FRITZ_T_OFF */
 			uint8_t  sent;		/* the last one sent, 0 none */
 			uint32_t at;		/* when it was wanted, local s */
 			unsigned job;		/* delivered, not yet reported; 0 none */
@@ -624,6 +624,8 @@ struct stubd {
 		int8_t   held;		/* reported meanwhile, -1 none */
 		uint64_t want_until;
 		struct ule_fritz_thermo th;
+		uint8_t  last;		/* the last target it reported, 0 none */
+		uint8_t  resume;	/* the target when it is on again, 0 not known */
 		unsigned sleep_min;	/* its sleep time, 0: not said */
 		uint8_t  fw_major, fw_minor;	/* both 0: not said */
 		int      start_due;	/* a thermostat gets its start records */
@@ -1542,7 +1544,7 @@ void ctl_ule_gone(struct stubd *s, unsigned number);
 const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m, uint64_t now, unsigned *job);
 int ule_order_open(const struct ule_tx *t);
 const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
-			       uint64_t now);
+			       uint64_t now, unsigned *queued);
 extern const struct dect_base_ops base_ops;
 uint8_t stubd_sub_slot(const struct stubd *s);
 void hs_load(struct stubd *s, unsigned i);

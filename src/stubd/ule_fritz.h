@@ -52,6 +52,8 @@
 #define ULE_FRITZ_T_OFF		0xFDu	/* from here on no temperature */
 #define ULE_FRITZ_T_ON		0xFEu
 #define ULE_FRITZ_T_KEEP	0xFFu	/* to the device; from it: no value */
+#define ULE_FRITZ_T_MIN		16u	/* 8 degrees C */
+#define ULE_FRITZ_T_MAX		56u
 #define ULE_FRITZ_TIME_OFF_S	120	/* a clock this much off gets set */
 
 /* What a device's date-time record asks for. */

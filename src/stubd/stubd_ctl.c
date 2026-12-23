@@ -250,9 +250,12 @@ void ctl_ule_state(struct stubd *s, int c, unsigned i, uint64_t now)
 			dect_ctl_add_uint(&o, "sleep", st->sleep_min);
 		if (s->ule_tx[i].q.order)
 			dect_ctl_add(&o, "order", s->ule_tx[i].q.order);
-		if (ule_order_open(&s->ule_tx[i]))
-			dect_ctl_add_uint(&o, "wanted",
-					  5u * s->ule_tx[i].q.target);
+		if (ule_order_open(&s->ule_tx[i])) {
+			snprintf(num, sizeof(num), "%u",
+				 5u * s->ule_tx[i].q.target);
+			dect_ctl_add(&o, "wanted", s->ule_tx[i].q.target ==
+				     ULE_FRITZ_T_OFF ? "off" : num);
+		}
 	}
 	ctl_ule_to(s, c, &o);
 }
@@ -441,8 +444,8 @@ static void ctl_command(struct stubd *s, const char *line, size_t len,
 	} else if (!strcmp(m.verb, "ule-start") ||
 		   !strcmp(m.verb, "ule-plan") ||
 		   !strcmp(m.verb, "ule-target")) {
-		pr = ule_thermo_command(s, &m, now);
-		ctl_reply(s, m.verb, pr, pr ? NULL : "queued", 1);
+		pr = ule_thermo_command(s, &m, now, &v);
+		ctl_reply(s, m.verb, pr, pr ? NULL : "queued", v);
 	} else if (!strcmp(m.verb, "ule-watch")) {
 		if (!s->audio.ule_reg || s->ctl.cur == s->ctl.bridge) {
 			ctl_reply(s, m.verb, s->audio.ule_reg ? "busy" :
