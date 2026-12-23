@@ -129,10 +129,11 @@ New after `209b96b`; needs `dect-mqtt`, its init script and the page's `ule.js`,
 New after `8d50d96`; needs `dect-stubd` only. Its restart makes the base forget all readings until the
 devices report again. Changes nothing at the device.
 - `dect-stubd --ctl 'ule-plan id=0010'`, once per controller. Answer: `ok verb=ule-plan queued=1`.
-- With its next round, up to 16 minutes: `a query for its week plan sent`, confirmed, then the lines
-  `record 0x0091` and one line per day; or `no week plan came within 60 s`.
-- Compare with the plan at the device or its old base, if it is known: is day 0 Monday, and is
-  kind 1 the comfort temperature?
+- With its next round, up to 16 minutes: `a query for its week plan sent`, confirmed, then
+  `record 0x0008, 5 bytes: 00 91 …` and `holds no week plan` or `holds a week plan, checksum …`.
+- Not `no answer about its week plan came within 60 s`: `70d3ed3` said `no week plan came within 60 s`
+  although the answer was there.
+- Still open: a device that does hold a plan, its checksum, and whether it ever sends the plan itself.
 - No second query by itself in the rounds after that.
 
 Set the target from before again.
@@ -158,8 +159,9 @@ Set the target from before again.
 | A.7 to A.10 | not tested |
 | A.11 | in part, with `60c3451`: an open valve passed, see the last section |
 | A.12 | passed with `209b96b`, see the last section |
-| A.13, A.15 | not tested |
-| A.14 | in part, with `8d50d96`: see the last section |
+| A.13 | not tested |
+| A.14 | in part, with `8d50d96`: see its section below |
+| A.15 | with `70d3ed3`: the query works, its answer was not recognised, see the last section |
 
 After the box restarted, all three devices were back by themselves (`DUL4` read, MQTT connected).
 
@@ -222,3 +224,13 @@ location the next round came after 16 min 2 s. So each location needs its start 
   minutes, its valve did not move and the radiator stayed cold, with status `ok`. After the
   adaptation was started at the device (mounting in its menu, long press of OK) the motor ran;
   later it reported 0, then 81 %, and the radiator was warm.
+
+### A.15 with `70d3ed3`
+
+2026-12-23, only `dect-stubd` replaced [CR 7590AX/A-0042 §6].
+
+- All three controllers confirmed the query and answered at once, with `0x0008`, 5 bytes, `00 91 00 00 00`: a
+  checksum of the plan, not the plan. None had sent that record before.
+- Checksum 0 is taken to mean that no plan is stored (*assumed*), at all three.
+- `dect-stubd` did not know this answer and logged `no week plan came within 60 s`, which is
+  misleading. Changed after that; not yet run on the box.

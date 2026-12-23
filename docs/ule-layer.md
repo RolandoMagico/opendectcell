@@ -471,16 +471,21 @@ as the stock base only does so if the device reported a wake interval.
 `ule-query id=N` asks a thermostat for `0x20` and `0x92`; `what=thermostat` also asks a device
 of unknown kind.
 
-**Its week plan** can be read, for the log only: `ule-plan id=N` (or `device=N`), only to a device
-known as a thermostat, else `no-thermostat` [CR 7590AX/A-0042 §1]. A bench command.
+**Whether it holds a week plan** can be asked, for the log only: `ule-plan id=N` (or `device=N`), only to a
+device known as a thermostat, else `no-thermostat` [CR 7590AX/A-0042]. A bench command.
 - One query (`0x91`, L 1, `01`) per command, answer `ok … queued=1`. It waits as the target does, is
   sent after it and before the other queries, and given back by the chip goes out again. Once
   confirmed it is over: nothing asks for a plan by itself, at no location and after no silence.
-- Each `0x91` that comes is in the log as raw data with its header byte 4, also with `ulequiet`, and also
+- **The answer is a checksum**, `0x08` for `0x0091` (ule-stub-mails.md §22), and not the plan
+  [CR 7590AX/A-0042 §6]. It is in the log as raw data, and in words: no plan is stored (checksum 0,
+  *assumed*), one without switching times (`C836`), or one with the checksum named. What is in a
+  plan cannot be asked for as far as we know.
+- Should a device send the plan itself, each `0x91` that comes is in the log as raw data with its header byte 4, also with `ulequiet`, and also
   if its length is wrong or it does not fit into the packet. One of length 0 is no plan and ignored.
 - A part of the known layout is also written out, a line per day, with "no switching times" for an empty
   one. After both parts a line says how many switching times there are, or that the device holds no plan.
-- If 60 s after the confirmation not all of it has come, the log says so. Later parts are still logged.
+- If neither has come 60 s after the confirmation, the log says that there was no answer. A later one is
+  still logged.
 - **It is only read.** There is no command that sets or deletes a plan, and nothing is stored, shown
   in LuCI or sent to Home Assistant. A connection that watches (`ule-watch`) may not ask for it.
 

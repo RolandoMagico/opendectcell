@@ -760,7 +760,7 @@ reports only after the base has sent it the records below.
 | `0x9B` | 1 | `01` or `00` | adaptive heating |
 | `0x9D` | 4 | `02`, lock, lower, upper limit | only devices that can |
 | `0x92` | 12 | `02 00`, target, … | target `FF`: leave it as it is |
-| `0x91`, `0x93` | | week plan, holidays | the query and the answer of `0x91`: below; the rest is not described |
+| `0x91`, `0x93` | | week plan, holidays | the query of `0x91` and its answer: below; the rest is not described |
 
 There is also a plain query of `0x92`: L 12, `01`, rest 0. Which of these the device needs
 at least is open.
@@ -810,10 +810,21 @@ valve [CR 7590AX/A-0034 §4] [CR 7590AX/A-0039 §3]; D5 is open. The rest [CR 75
 - It comes once per round, at the first location, and once more about a minute after the
   valve has moved for a new target (*observed* once).
 
-**`0x91`, week plan** [CR 7590AX/A-0042], *analysed*, not tried on a device. None has reported one
-by itself.
-- The query, base to device: L 1, `01` (*assumed*, as for `0x92`).
-- The answer comes in two records; the fourth header byte counts how many are still to come:
+**`0x91`, week plan** [CR 7590AX/A-0042], *analysed* unless marked otherwise.
+- The query, base to device: L 1, `01`. *Observed*: three devices confirmed it and answered at once, not
+  with `0x91` but with a checksum in `0x08`, **data check**, L 5: `00 91 00 00 00`.
+
+| Byte of `0x08` | Meaning |
+|---|---|
+| D0-D1 | the type it is about: `0x0091` week plan, `0x0093` holidays |
+| D2 | not looked at by the stock base |
+| D3-D4 | the checksum, 16 bits, big-endian: the negative sum of all data bytes of both parts below, a D0 of `02` included |
+
+- A plan of the layout below never has the checksum 0; one without switching times has `C836`. So `0` means
+  *(assumed)* that the device holds no plan. The query tells **whether** there is a plan, not what is in it.
+- The stock base sends its own plan again if the checksum is not that of its own.
+- A device can also send the plan itself; when it does is open, none has so far. It comes in two
+  records; the fourth header byte counts how many are still to come:
 
 | Part | Header byte 4 | L | Data |
 |---|---|---|---|
