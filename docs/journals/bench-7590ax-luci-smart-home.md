@@ -97,6 +97,25 @@ wanted. Note `0x60` of all sockets before (`ule-query id=N what=standby`).
 5. `0x60` of the other sockets is unchanged.
 6. With an unplugged socket that holds an entry: *not reached* after 20 s; plugged in again nothing is deleted.
 
+## L.10: the LEDs of a socket
+
+New after `d3d7874`, nothing of `0x51` has been seen at a device yet [CR 7590AX/A-0047]. Needs `dect-stubd`,
+`dect-mqtt`, `ule.js` and the page's rights file. It can be undone at any time. First with one socket whose load may
+be switched. Steps 1 to 5 are the important ones.
+
+1. After the start, nothing pressed: the log has a query for the standby rule, then one for the LEDs, at each socket,
+   and `record 0x0051, 5 bytes: …`. **Send the raw bytes of all sockets.** No line `LED on` or `LED off` as a command.
+   *LED on* (or off) stands under the state and matches the socket.
+2. *LED off*: goes dark within a few seconds, the page follows. The load does not change. Then *LED on*.
+3. Which LEDs are they, and do they stay dark after the key at the socket was pressed and the load switched?
+4. In Home Assistant the device has a switch "LED" under Configuration. Off and on; the page shows the same.
+5. In Home Assistant the LED and right after it the load, then the other way round: both are done.
+6. The socket unplugged: *LED off* says *not reached* after 20 s. Plugged in again nothing is sent later, and the
+   page shows what the socket reports. **Did the setting survive the power cut?**
+7. "LED" of a device that is not known yet is unavailable in Home Assistant, not "off".
+8. A retained `led off` on its `…/set` (then remove it again) changes nothing; `dect-mqtt` logs *ignored*.
+9. A socket with `option switch '0'`: the load has no switch, "LED" works.
+10. `dect-stubd --ctl "ule-led id=… state=off"` with the number of a contact and of a radiator controller: `no-switch`.
 
 ## Send back
 

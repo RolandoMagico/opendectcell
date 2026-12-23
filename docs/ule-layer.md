@@ -361,7 +361,7 @@ old value is dropped.
 
 **What a socket has stored** can be asked for by hand: `ule-query
 device=N what=` `standby` (`0x60`), `countdown` (`0x61`), `schedules` (`0x81`),
-`default` (`0x50`), `lock` (`0x52`), with the stock base's own queries
+`default` (`0x50`), `lock` (`0x52`), `led` (`0x51`), with the stock base's own queries
 (ule-stub-mails.md §19). The answer goes to the log as raw data, also with
 `ulequiet`: `ule: device 2, record 0x0060, 24 bytes: …`. `schedules` needs our clock
 to be set (`no-clock`), as at the stock base.
@@ -393,6 +393,29 @@ queries. These queries set nothing. Only with `-a ulesend`.
   none since the start or since the socket last located.
 - `dect-stubd` does not know `option switch '0'` of `dect-mqtt`; the page offers no button for such a socket.
   A client that said `ule-watch`, so Home Assistant, may not use the command (`not-allowed`).
+
+**The LEDs of a socket** [CR 7590AX/A-0047], type `0x51` (ule-stub-mails.md §19). They are asked for by
+themselves like the standby rule, once that is answered or given up, so that a socket never has two of these
+queries at once. `led=on` or `led=off` in `ule-info`, `"led":"on"` in state.json, is **always what the socket
+reported last**. Left out while it is not known, also if it reported another value than 2 or 3; that is in the log.
+
+`ule-led id=N state=on|off` sets them, only at a device known as a plug (`no-switch`), never by itself. The
+answer is `ok … queued=1`: `dect-stubd` keeps the order, so that it neither displaces a switch command nor
+gets lost through one.
+- It goes out as soon as no other job of that socket is open: woken, again if the chip gives it back. 20 s
+  after the command it expires, is taken out of the chip and is not done later.
+- **A switch command goes first.** `ule-switch` takes the place of an LED job that waits to be sent again; that one
+  follows after the switch command, within its 20 s. While an LED job is under way `ule-switch` gets `waiting`, as with
+  any open job, and `dect-mqtt` sends it again right after.
+- A newer `ule-led` takes the place of an older one.
+- The chip's confirmation is only `delivered`. 3 s later the socket is asked for `0x51`.
+- `led_order` in `ule-info` and state.json says what became of the last command: `waiting`, `done`, `failed` (the
+  socket still reports the other state), `unanswered` (no answer within 30 s of the delivery), `expired`. Left out if there
+  was none since the start or since the socket last located. After `unanswered`, or `expired` with a job that had gone out,
+  `led` is not known, and the socket is asked again at its next report.
+- `ule-job` has `delivered` for the LED job; its other results are those of a switch command. `led_order` has the outcome.
+- A client that said `ule-watch` may use it. `dect-mqtt`'s `option switch '0'` is about the load only: the LEDs of such a socket
+  can be set.
 
 **The device file** has the format `DUL3` with one more byte per device, its kind
 (0 not known, 1 plug, 2 contact), written once, at its first report. `DUL1` and
@@ -539,6 +562,7 @@ line without it means that nothing is known. Nothing of it is stored [CR 7590AX/
 | | `firmware`, as `5.35` | `0x06` |
 | plug | `standby` 1 or 0, `standby_power` (0.01 W), `standby_s` | `0x60`, the last two only if one of them is not 0 |
 | | `standby_clear` | what became of the last `ule-standby-clear` |
+| | `led`, `on` or `off`; `led_order` | `0x51`; what became of the last `ule-led` |
 
 `0x07`, `0x90` and `0x92` are in the log as
 raw data, also with `ulequiet`. A `0x90` that wants an answer is not answered yet: the log

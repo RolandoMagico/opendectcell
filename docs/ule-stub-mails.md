@@ -595,6 +595,11 @@ base has no command of its own for it:
 *Observed*: a socket that went off about 4 s after each "on" held 5.00 W with time 0; two others,
 which do not, held 0 and 0. That it takes this as "below 5 W off at once" is *assumed*.
 
+**`0x51`, the LEDs at the socket's keys** [CR 7590AX/A-0047], L 5: D0 `01` asks, `02` sets, `00` is the socket's
+report (`02` and `00` *assumed*, as with `0x40` and `0x60`); D1-D2 the number of the LED, the stock base always
+says 0; D3-D4 **2 is on, 3 is off** (*analysed*), other values open. On: `02 00 00 00 02`, off: `02 00 00 00 03`.
+The socket stores it, not the base; whether it survives a power cut is not known. Not yet seen at a device.
+
 So it sets nothing about the switching, it only asks. (With metering it also
 looks at the statistics and the firmware version; not analysed. The Control
 350's rows were found on the assumption that it is a push-button. It is a

@@ -47,7 +47,8 @@ know, so baresip is not affected.
 | `ule device=3 id=0012 kind=plug seen=0 switch=on power=464 current=381 voltage=231058 energy=854306 factor=532 temp=230` | stubd to client | at each readable report. Raw integers in the devices' units; a value not known since the start is left out |
 | `ule device=2 id=0011 kind=contact seen=40 open=1 battery=100 sleep=30` | stubd to client | the same for a contact; `sleep` once it has said it |
 | `ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 battery=70 low=0 lock=0 valve=57 fault=0 sleep=15 order=waiting wanted=190` | stubd to client | the same for a radiator controller, also when `order` changes; `target` can be `off` or `on`. §13 |
-| `ule-info id=0010 economy=160 comfort=210 window=8 window_min=10 firmware=5.35` | stubd to client | what seldom changes, right before the `ule` line of the same device; a plug has `standby=1 standby_power=200 standby_s=1800`, and `standby_clear` after `ule-standby-clear`. Not for a contact. ule-layer.md |
+| `ule-info id=0010 economy=160 comfort=210 window=8 window_min=10 firmware=5.35` | stubd to client | what seldom changes, right before the `ule` line of the same device; a plug has `standby=1 standby_power=200 standby_s=1800`, `standby_clear` after `ule-standby-clear`, `led=on`, and `led_order` after `ule-led`. Not for a contact. ule-layer.md |
+| `ule-led id=0012 state=off` (or `on`) | client to stubd | the LEDs at a plug's keys; answer `ok … queued=1` |
 | `ule-target id=0010 temp=190` | client to stubd | its new target, 80 to 280 in steps of 5; answer `ok … queued=1` |
 | `ule-target id=0010 mode=off` (or `heat`) | client to stubd | off, or on again with the target from before; `queued=0` if there is nothing to do. §13 |
 | `ule-job id=0012 job=7 result=confirmed` (or `failed`, `expired`, `retry`, `replaced`, and `delivered` before a thermostat's `confirmed`) | stubd to client | the end of a job, also of one that `dect-stubd` sent by itself (the time) |
@@ -66,7 +67,7 @@ know, so baresip is not affected.
   was none since the start. An unencrypted message of an encrypted device
   does not count.
 - A connection that said `ule-watch` gets no `hs` lines any more and may only
-  use `ule-watch`, `ule-query`, `ule-switch` and `ule-target`; all else is answered with
+  use `ule-watch`, `ule-query`, `ule-switch`, `ule-led` and `ule-target`; all else is answered with
   `not-allowed`. The bridge cannot become one (`busy`).
 
 ## 3. What Home Assistant shows
@@ -86,6 +87,7 @@ with all components).
 | | binary sensor, "Standby switch-off" | `0x60` | the plug's own rule, on if it is active; diagnostic, only shown: it can be deleted in LuCI, not here [CR 7590AX/A-0046 §3] |
 | | sensor, W, "Standby threshold" | `0x60` / 100 | diagnostic; unknown without an active rule |
 | | sensor, s, "Standby delay" | `0x60` | as the threshold |
+| | switch, "LED" | `0x51` | the LEDs at its keys, `entity_category` config; not optimistic, and unavailable while their state is unknown [CR 7590AX/A-0047] |
 | Control 350 | binary sensor | `0x11` D6, 1 is open | `device_class` door (a setting) |
 | | sensor, % | `0x02` D0 | battery, *assumed* |
 
@@ -107,7 +109,7 @@ in the configuration):
 | `opendectcell/<base>/status` | `online`, `offline` (also the last will) | yes |
 | `opendectcell/<base>/<id>/state` | all values as one JSON object | yes |
 | `opendectcell/<base>/<id>/availability` | `online`, `offline` | yes |
-| `opendectcell/<base>/<id>/set` | `ON`, `OFF`, from Home Assistant | must not be |
+| `opendectcell/<base>/<id>/set` | `ON`, `OFF`, for a socket also `led on`, `led off`, from Home Assistant | must not be |
 | `homeassistant/device/odc_<base>_<id>/config` | discovery | no |
 
 No RFPI, IPUI, PMID or serial number goes to the broker, neither as an id nor as
@@ -153,7 +155,12 @@ therefore holds back a report of the other state until the plug reports the
 wanted one, the job fails, or 20 s have passed; then what it reported last counts.
 
 Only a plug can be switched (`ule-switch` refuses others). `option switch '0'`
-per device makes a plug read-only, for example for a freezer.
+per device makes a plug read-only, for example for a freezer. Its LEDs can still be set.
+
+**The LEDs** have the same topic, with `led on` and `led off`, so that the broker's access lists stay as they are.
+They follow the same rules: a retained command is ignored, and one that is older than 20 s is dropped. `dect-stubd`
+keeps the order next to a switch command (ule-layer.md), so `dect-mqtt` holds neither back for the other. A value of the
+socket that is neither on nor off leaves the switch unavailable; LuCI can set it then.
 
 ## 5. Availability
 
