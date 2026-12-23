@@ -641,6 +641,16 @@ return baseclass.extend({
 			o.depends({ '_mqtt_enabled': '1', '_mqtt_tls': '1' });
 			o.retain = true;
 
+			o = other(CONF, 'mqtt', 'heating_from', form.Value, _('Heating from valve position'),
+				_('In percent, 1 to 100, for all radiator controllers. From this valve position on Home Assistant shows them as heating, below it as idle. Empty: 5.'));
+			o.placeholder = '5';
+			o.validate = function(sid, v) {
+				/* as the init script takes it */
+				return !v || /^([1-9][0-9]?|100)$/.test(v) || _('A whole number from 1 to 100');
+			};
+			o.depends('_mqtt_enabled', '1');
+			o.retain = true;
+
 			drawMqtt();
 			drawPassword();
 		}

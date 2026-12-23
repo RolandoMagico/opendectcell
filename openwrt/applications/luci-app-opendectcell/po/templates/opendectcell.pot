@@ -2096,6 +2096,18 @@ msgstr ""
 msgid "Only for a broker with its own certificate authority: a PEM file on this box, readable for all users. Empty: the usual public CAs (package ca-bundle)."
 msgstr ""
 
+#: htdocs/luci-static/resources/opendectcell/ule.js:644
+msgid "Heating from valve position"
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:645
+msgid "In percent, 1 to 100, for all radiator controllers. From this valve position on Home Assistant shows them as heating, below it as idle. Empty: 5."
+msgstr ""
+
+#: htdocs/luci-static/resources/opendectcell/ule.js:649
+msgid "A whole number from 1 to 100"
+msgstr ""
+
 #: htdocs/luci-static/resources/view/opendectcell/settings.js:343
 msgid "the service for smart home devices is off"
 msgstr ""
