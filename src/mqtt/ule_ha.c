@@ -751,8 +751,15 @@ static void info_line(struct ha *h, const struct dect_ctl_msg *m)
 	take(d, m, "window", HA_WINDOW);
 	take(d, m, "window_min", HA_WINDOW_MIN);
 	take(d, m, "standby", HA_STANDBY);
-	take(d, m, "standby_power", HA_STANDBY_POWER);
-	take(d, m, "standby_s", HA_STANDBY_S);
+	/* the numbers of an entry that is no active rule are for LuCI */
+	s = dect_ctl_get(m, "standby");
+	if (s && !strcmp(s, "1")) {
+		take(d, m, "standby_power", HA_STANDBY_POWER);
+		take(d, m, "standby_s", HA_STANDBY_S);
+	} else {
+		d->known &= ~(BIT(HA_STANDBY_POWER) | BIT(HA_STANDBY_S));
+	}
+	s = dect_ctl_get(m, "firmware");
 	set_firmware(d, s ? s : "");
 }
 

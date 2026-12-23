@@ -185,6 +185,12 @@ static void test_values(void)
 	ctl(PLUG, T0);
 	EXPECT("R opendectcell/ab12/0012/state *\"standby\":\"OFF\","
 	       "\"standby_power\":null,\"standby_delay\":null,*");
+	/* an entry that is no active rule, and what LuCI did about it */
+	ctl("ule-info id=0012 standby=0 standby_power=500 standby_s=0 "
+	    "standby_clear=failed", T0);
+	ctl(PLUG, T0);
+	EXPECT("R opendectcell/ab12/0012/state *\"standby\":\"OFF\","
+	       "\"standby_power\":null,\"standby_delay\":null,*");
 	ctl(PLUG, T0);			/* no longer known */
 	EXPECT("R opendectcell/ab12/0012/state *\"standby\":null,*");
 	EXPECT_END();
