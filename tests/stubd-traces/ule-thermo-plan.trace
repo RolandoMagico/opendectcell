@@ -1,0 +1,138 @@
+# A radiator controller's week plan (0x91), only read: one query per command, after
+# the time and before the other queries, and none by itself at a location or after
+# silence (docs/ule-layer.md [CR 7590AX/A-0042]). What the answer says is in the log
+# only. Identities and plans made up.
+store 1
+ulel 00 10 80 a8 03 11 22 33 44
+ulep 00 11 80 a8 03 11 22 55 66
+ulek 00 12 80 a8 03 11 22 77 88
+args -a ulesend,ulequiet,ulestore=build/stubd-test-run/ule-devices
+start
+ev hello api=N lines=1 hs=0
+mail 0153 00
+mail 0169 07
+mail 0157 00
+mail 015b 01
+mail 022c 01
+mail 015f 00 00 10 01
+mail 015f 00 00 11 01
+mail 015f 00 00 12 01
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 1000
+# not for a plug, a device of unknown kind or none
+ctl ule-plan id=0012
+ev error verb=ule-plan reason=no-thermostat
+ctl ule-plan id=0011
+ev error verb=ule-plan reason=no-thermostat
+ctl ule-plan id=0099
+ev error verb=ule-plan reason=bad-device
+ctl ule-plan
+ev error verb=ule-plan reason=bad-device
+# asked while it sleeps; it locates and gets its start records with it
+ctl ule-plan id=0010
+ev ok verb=ule-plan queued=1
+mail 015c 00 01 00 00 00 00 00 01 00 91 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+# given back: again after 1 s
+chip 015d 00 04 01 00 00 00 10
+tick 100
+tick 1100
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 02 00 00 00 00 00 01 00 91 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+up 2
+pp 05 54 05 07 80 a8 03 11 22 33 44
+fp 05 40 0a 03 01 18 18 0c 08 73 98 bd e2 07 2c 51 76 0e 08 9b c0 e5 0a 2f 54 79 9e
+pp 85 41 0d 04 37 b5 81 10
+fp 85 55 05 05 a0 94 00 00 10 07 01 64 7b 09 81 0b 74 03 04 00 80 00 00
+mail 015f 00 00 10 01
+mail 015e 00 00 10 09 00 00 10 00
+mail 015c 00 03 00 00 00 00 00 0f 00 07 00 01 01 0c 00 ff ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+pp 85 5d
+down
+tick 1000
+chip 015d 00 00 03 00 00 00 10
+mail 015c 00 04 00 00 00 00 00 06 00 03 00 02 00 09 1e 0a 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+tick 100
+chip 015d 00 00 04 00 00 00 10
+mail 015c 00 05 00 00 00 00 00 01 00 91 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+tick 100
+chip 015d 00 00 05 00 00 00 10
+mail 015c 00 06 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+tick 100
+# its plan, in two packets, just before the confirmations of the rest
+chip 0152 00 01 21 00 91 01 02 18 22 40 58 ff ff ff ff 18 22 40 58 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 00 00 00 10
+chip 0152 00 01 18 00 91 00 18 22 40 58 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+chip 015d 00 00 06 00 00 00 10
+mail 015c 00 07 00 00 00 00 00 0c 00 92 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+chip 015d 00 00 07 00 00 00 10
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+# the next location: the start records, no query for the plan
+up 3
+pp 05 54 05 07 80 a8 03 11 22 33 44
+fp 05 40 0a 03 01 18 18 0c 08 9b c0 e5 0a 2f 54 79 9e 0e 08 c3 e8 0d 32 57 7c a1 c6
+pp 85 41 0d 04 ef 84 92 91
+fp 85 55 05 05 a0 94 00 00 10 07 01 64 7b 09 81 0b 74 03 04 00 80 00 00
+mail 015f 00 00 10 01
+mail 015c 00 08 00 00 00 00 00 0f 00 07 00 01 01 0c 00 ff ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+pp 85 5d
+down
+tick 1000
+chip 015d 00 00 08 00 00 00 10
+mail 015c 00 09 00 00 00 00 00 06 00 03 00 02 00 09 1e 0a 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+tick 100
+chip 015d 00 00 09 00 00 00 10
+mail 015c 00 0a 00 00 00 00 00 01 00 20 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 01
+tick 100
+chip 015d 00 00 0a 00 00 00 10
+mail 015c 00 0b 00 00 00 00 00 0c 00 92 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+tick 100
+chip 015d 00 00 0b 00 00 00 10
+tick 100
+chip 0152 00 01 0c 00 92 00 00 2d 24 20 2a 00 08 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+tick 5000
+# none stored; the first part comes before the confirmation
+ctl ule-plan device=1
+ev ok verb=ule-plan queued=1
+mail 015c 00 0c 00 00 00 00 00 01 00 91 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 0152 00 01 21 00 91 01 02 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 00 00 00 10
+chip 0152 00 01 18 00 91 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+chip 015d 00 00 0c 00 00 00 10
+tick 100
+tick 30000
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 30000
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 2000
+# no answer at all: said once, not asked again
+ctl ule-plan id=0010
+ev ok verb=ule-plan queued=1
+mail 015c 00 0d 00 00 00 00 00 01 00 91 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10 00 00
+chip 015d 00 00 0d 00 00 00 10
+tick 100
+tick 30000
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 30000
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 2000
+tick 30000
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 30000
+chip f602 00 00 01 00 00 00 00 00 00 00 00 00 20 14 00 10 00 86 01 96 01 28 00
+tick 2000
+# wrong lengths, no room, and the rest of a packet with length 0
+chip 0152 00 01 11 00 91 01 02 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+chip 0152 00 01 23 00 91 01 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 00 00 00 00 10
+chip 0152 00 01 02 00 04 00 00 0f 22 00 91 01 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 10
+chip 0152 00 01 02 00 04 00 00 0f 00 00 91 e6 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+chip 0152 00 01 18 00 91 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10
+# who only watches may not ask
+ctl ule-watch
+ev ule-info id=0010 economy=160 comfort=210 window=8 window_min=10
+ev ule device=1 id=0010 kind=thermostat seen=0 temp=225 target=180 sleep=15
+ev ule device=2 id=0011
+ev ule device=3 id=0012 kind=plug
+ev ok verb=ule-watch devices=3
+ctl ule-plan id=0010
+ev error verb=ule-plan reason=not-allowed

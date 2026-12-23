@@ -41,6 +41,9 @@
 #define ULE_FRITZ_FN_RADIATOR	0x40u	/* D3-D6, function bits */
 #define ULE_FRITZ_RSTATE	0x0090u
 #define ULE_FRITZ_RSTATE_LEN	10u
+#define ULE_FRITZ_PLAN		0x0091u	/* week plan (docs/ule-stub-mails.md §22) */
+#define ULE_FRITZ_PLAN_DAY	8u	/* bytes of a day */
+#define ULE_FRITZ_PLAN_DAY_TEXT	128u	/* enough for ule_fritz_plan_day() */
 #define ULE_FRITZ_RTEMP		0x0092u	/* temperatures, unit 0.5 degrees C */
 #define ULE_FRITZ_RTEMP_LEN	12u
 #define ULE_FRITZ_T_OFF		0xFDu	/* from here on no temperature */
@@ -128,6 +131,22 @@ int ule_fritz_thermo(struct ule_fritz_thermo *t, const struct ule_rec *r);
 
 /* 1 if r is a firmware version; then *major and *minor. */
 int ule_fritz_firmware(const struct ule_rec *r, uint8_t *major, uint8_t *minor);
+
+/*
+ * A radiator controller's week plan comes in two records. 1 or 2: r is that
+ * part, *first its first day, *n how many, *days their bytes. 0: r is no plan,
+ * also if it is one without data [CR 7590AX/A-0042 §5]. -1: a plan of another
+ * layout.
+ */
+int ule_fritz_plan(const struct ule_rec *r, unsigned *first, unsigned *n,
+		   const uint8_t **days);
+
+/*
+ * A day of it as text: "comfort 06:00, economy 22:00", which of the two is
+ * which being assumed. Returns how many switching times it has.
+ */
+unsigned ule_fritz_plan_day(const uint8_t d[ULE_FRITZ_PLAN_DAY], char *buf,
+			    size_t cap);
 
 /* 1 if r is an interface version that names a radiator controller. */
 int ule_fritz_is_radiator(const struct ule_rec *r);

@@ -653,7 +653,8 @@ static int ule_cmd_again(struct stubd *s, unsigned i, uint64_t now)
 static const char *const ule_slow_what[ULE_SLOW_BITS] = {
 	"our version", "the time", "a query for its sensor",
 	"a query for its temperatures", "its state (step 2)",
-	"its temperatures, unchanged (step 3)", "the target" };
+	"its temperatures, unchanged (step 3)", "the target",
+	"a query for its week plan" };
 
 static unsigned ule_slow_bit(unsigned bits)
 {
@@ -721,12 +722,16 @@ static void ule_slow_start(struct stubd *s, unsigned i, uint64_t now)
 /*
  * Which of those that wait goes first: the target after the time, as the device
  * goes by the time of the change, and before the queries, so that they bring it.
+ * Then the week plan, which is asked for once and not in each round.
  */
 static unsigned ule_slow_next(unsigned pend)
 {
-	if ((pend & ULE_SLOW_TARGET) &&
-	    !(pend & (ULE_SLOW_VERSION | ULE_SLOW_TIME)))
-		return ULE_SLOW_TARGET;
+	if (!(pend & (ULE_SLOW_VERSION | ULE_SLOW_TIME))) {
+		if (pend & ULE_SLOW_TARGET)
+			return ULE_SLOW_TARGET;
+		if (pend & ULE_SLOW_PLAN)
+			return ULE_SLOW_PLAN;
+	}
 	return 1u << ule_slow_bit(pend);
 }
 
@@ -835,6 +840,11 @@ static size_t ule_slow_put(struct stubd *s, unsigned i, unsigned bit,
 		bad = ule_rec_put(out, ULE_PAYLOAD_TX_MAX, &len,
 				  ULE_FRITZ_RTEMP, 0, get, sizeof(get));
 		break;
+	case ULE_SLOW_PLAN:
+		/* only ever the query [CR 7590AX/A-0042 §1] */
+		bad = ule_rec_put(out, ULE_PAYLOAD_TX_MAX, &len,
+				  ULE_FRITZ_PLAN, 0, get, 1);
+		break;
 	case ULE_SLOW_STATE:
 		d[0] = ULE_FRITZ_SET;
 		if (s->ule_tab.dev[i].lock == ULE_LOCK_ON)
@@ -876,6 +886,11 @@ static const char *ule_slow_conf(struct stubd *s, unsigned i, int ok,
 		t->q.conf[ule_slow_bit(t->slow)] = now;
 		if (t->slow == ULE_SLOW_ASK)
 			s->ule_state[i].asked = now;
+		/* unless the answer was faster than the confirmation */
+		if (t->slow == ULE_SLOW_PLAN &&
+		    (!s->ule_state[i].plan_at ||
+		     s->ule_state[i].plan_at < t->since))
+			s->ule_state[i].plan_till = now + ULE_PLAN_MS;
 		if (t->slow != ULE_SLOW_TARGET) {
 			t->q.pend &= ~t->slow;
 			return "confirmed";
@@ -908,6 +923,14 @@ static int ule_slow_due(struct stubd *s, unsigned i, uint64_t now)
 		printf("ule: device %u: the target was delivered, but the "
 		       "device has not reported since\n", i + 1u);
 		ule_target_end(s, i, "failed");
+		fflush(stdout);
+	}
+	if (s->ule_state[i].plan_till && now >= s->ule_state[i].plan_till) {
+		s->ule_state[i].plan_till = 0;
+		printf("ule: device %u: %s week plan came within %u s\n",
+		       i + 1u, s->ule_state[i].plan_half ?
+		       "only the first part of a" : "no", ULE_PLAN_MS / 1000u);
+		s->ule_state[i].plan_half = 0;
 		fflush(stdout);
 	}
 	ule_slow_step2(s, i, now);
@@ -1122,7 +1145,7 @@ const char *ule_command(struct stubd *s, const struct dect_ctl_msg *m,
 	return NULL;
 }
 
-/* The control socket's ule-start and ule-target: NULL, or why not. */
+/* The control socket's ule-start, ule-target and ule-plan: NULL, or why not. */
 const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
 			       uint64_t now)
 {
@@ -1146,6 +1169,10 @@ const char *ule_thermo_command(struct stubd *s, const struct dect_ctl_msg *m,
 		if (dect_ctl_get_uint(m, "step", 1, 3, &v))
 			return "bad-step";
 		ule_slow_add(s, i, steps[v - 1u], now);
+	} else if (!strcmp(m->verb, "ule-plan")) {
+		if (kind != ULE_KIND_THERMO)
+			return "no-thermostat";
+		ule_slow_add(s, i, ULE_SLOW_PLAN, now);
 	} else {
 		if (kind != ULE_KIND_THERMO)
 			return "no-thermostat";
@@ -1446,6 +1473,76 @@ static void ule_stored(unsigned i, const uint8_t *p, size_t n)
 	}
 }
 
+/*
+ * The week plan in a message of device i, for the log: raw, whatever its
+ * layout, and in words if we know that (docs/ule-layer.md).
+ */
+static void ule_plan(struct stubd *s, unsigned i, const uint8_t *p, size_t n,
+		     uint64_t now)
+{
+	static const char *const day[7] = { "Mon", "Tue", "Wed", "Thu", "Fri",
+					    "Sat", "Sun" };
+	struct ule_state *st = &s->ule_state[i];
+	char text[ULE_FRITZ_PLAN_DAY_TEXT];
+	const uint8_t *d;
+	struct ule_rec r;
+	unsigned k, first, days, times;
+	size_t off = 0;
+	int part;
+
+	while (ule_rec_next(p, n, &off, &r)) {
+		part = ule_fritz_plan(&r, &first, &days, &d);
+		if (!part)
+			continue;
+		printf("ule: device %u, record 0x%04x, %u more, %u bytes:",
+		       i + 1u, (unsigned)r.type, (unsigned)r.extra,
+		       (unsigned)r.len);
+		for (k = 0; k < r.len; k++)
+			printf(" %02x", r.data[k]);
+		printf("\n");
+		if (part < 0) {
+			printf("ule: device %u: a week plan of a layout we do "
+			       "not know\n", i + 1u);
+			st->plan_till = 0;
+			st->plan_at = now;
+			st->plan_half = 0;
+			continue;
+		}
+		times = 0;
+		for (k = 0; k < days; k++) {
+			times += ule_fritz_plan_day(
+				d + k * ULE_FRITZ_PLAN_DAY, text, sizeof(text));
+			printf("ule: device %u: week plan, day %u (%s): %s\n",
+			       i + 1u, first + k, day[first + k], text);
+		}
+		if (part == 1) {
+			st->plan_half = 1;
+			st->plan_times = times;
+			continue;
+		}
+		if (!st->plan_half)
+			printf("ule: device %u: the first part of its week "
+			       "plan is missing\n", i + 1u);
+		else if (st->plan_times + times)
+			printf("ule: device %u: its week plan has %u switching "
+			       "times\n", i + 1u, st->plan_times + times);
+		else
+			printf("ule: device %u holds no week plan\n", i + 1u);
+		st->plan_till = 0;
+		st->plan_at = now;
+		st->plan_half = 0;
+	}
+	/* one that does not fit: its length or the packet's end is wrong */
+	if (off + 4u <= n && p[off] &&
+	    (p[off + 1u] << 8 | p[off + 2u]) == (int)ULE_FRITZ_PLAN) {
+		printf("ule: device %u, record 0x%04x, not readable, with its "
+		       "header:", i + 1u, ULE_FRITZ_PLAN);
+		for (; off < n; off++)
+			printf(" %02x", p[off]);
+		printf("\n");
+	}
+}
+
 /* A readable message of device i: its question for the time. */
 static void ule_answer(struct stubd *s, unsigned i, const uint8_t *p,
 		       size_t n, uint64_t now)
@@ -1532,6 +1629,7 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 		if (ule_rec_next(r.payload, ULE_PAYLOAD_LEN, &off, &rec))
 			ule_readings(s, i, r.payload, ULE_PAYLOAD_LEN, now);
 		ule_stored(i, r.payload, ULE_PAYLOAD_LEN);
+		ule_plan(s, i, r.payload, ULE_PAYLOAD_LEN, now);
 		ule_answer(s, i, r.payload, ULE_PAYLOAD_LEN, now);
 		fflush(stdout);
 		return;
@@ -1552,6 +1650,7 @@ void ule_rx_mail(struct stubd *s, const struct dect_mail *m, uint64_t now)
 			       (unsigned)n, line);
 		ule_readings(s, i, s->ule_sec[i].buf, n, now);
 		ule_stored(i, s->ule_sec[i].buf, n);
+		ule_plan(s, i, s->ule_sec[i].buf, n, now);
 		ule_answer(s, i, s->ule_sec[i].buf, n, now);
 		break;
 	case ULE_SEC_MIC:

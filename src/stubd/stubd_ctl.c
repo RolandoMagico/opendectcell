@@ -439,6 +439,7 @@ static void ctl_command(struct stubd *s, const char *line, size_t len,
 			ctl_reply(s, m.verb, NULL, v ? "job" : "queued",
 				  v ? v : 1u);
 	} else if (!strcmp(m.verb, "ule-start") ||
+		   !strcmp(m.verb, "ule-plan") ||
 		   !strcmp(m.verb, "ule-target")) {
 		pr = ule_thermo_command(s, &m, now);
 		ctl_reply(s, m.verb, pr, pr ? NULL : "queued", 1);

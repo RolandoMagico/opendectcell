@@ -568,7 +568,8 @@ struct stubd {
 #define ULE_SLOW_STATE	0x10u	/* set its state: the key lock as it is */
 #define ULE_SLOW_KEEP	0x20u	/* set its temperatures: no change */
 #define ULE_SLOW_TARGET	0x40u	/* set its target */
-#define ULE_SLOW_BITS	7u
+#define ULE_SLOW_PLAN	0x80u	/* query its week plan */
+#define ULE_SLOW_BITS	8u
 	struct ule_tx {
 		uint16_t job;		/* the last job's id, from 1 */
 		int      waiting;	/* it has no 0x015D yet */
@@ -628,6 +629,10 @@ struct stubd {
 		int      start_due;	/* a thermostat gets its start records */
 		uint64_t th_seen;	/* its last 0x90 or 0x92, or 0 */
 		uint64_t asked;		/* its query was confirmed then, or 0 */
+		uint64_t plan_till;	/* its week plan should be here, 0: no */
+		uint64_t plan_at;	/* the last end of one came then, or 0 */
+		int      plan_half;	/* its first part is here */
+		unsigned plan_times;	/* ... with so many switching times */
 		int      needs_start;	/* step 2, but its lock is not known */
 		uint64_t temp_due;	/* the temperature is old then, 0: open */
 		unsigned temp_tries;	/* queries since the last one */

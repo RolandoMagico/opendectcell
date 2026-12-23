@@ -764,6 +764,61 @@ static void test_sec_tx(void)
 	CHECK_EQ(s.tx, 0u);
 }
 
+static void test_plan(void)
+{
+	uint8_t d[34], none[8];
+	struct ule_rec r = { 33, ULE_FRITZ_PLAN, 1, d };
+	char text[ULE_FRITZ_PLAN_DAY_TEXT];
+	const uint8_t *days = NULL;
+	unsigned first = 9, n = 9, i;
+
+	memset(d, 0xFF, sizeof(d));
+	memset(none, 0xFF, sizeof(none));
+	d[0] = 0;
+	CHECK_EQ(ule_fritz_plan(&r, &first, &n, &days), 1);
+	CHECK_EQ(first, 0u);
+	CHECK_EQ(n, 4u);
+	CHECK(days == d + 1);
+	r.extra = 0;			/* the first part names one more */
+	CHECK_EQ(ule_fritz_plan(&r, &first, &n, &days), -1);
+	r.len = 24;
+	CHECK_EQ(ule_fritz_plan(&r, &first, &n, &days), 2);
+	CHECK_EQ(first, 4u);
+	CHECK_EQ(n, 3u);
+	CHECK(days == d);
+	r.extra = 1;
+	CHECK_EQ(ule_fritz_plan(&r, &first, &n, &days), -1);
+	for (i = 1; i <= 34u; i++) {
+		r.len = (uint8_t)i;
+		r.extra = 2;
+		CHECK_EQ(ule_fritz_plan(&r, &first, &n, &days), -1);
+	}
+	r.len = 0;			/* the rest of a packet */
+	r.extra = 0xE6;
+	CHECK_EQ(ule_fritz_plan(&r, &first, &n, &days), 0);
+	r.len = 24;
+	r.extra = 0;
+	r.type = ULE_FRITZ_RTEMP;
+	CHECK_EQ(ule_fritz_plan(&r, &first, &n, &days), 0);
+
+	CHECK_EQ(ule_fritz_plan_day(none, text, sizeof(text)), 0u);
+	CHECK(!strcmp(text, "no switching times"));
+	d[0] = 24;
+	d[1] = 34;
+	d[5] = 0x5F;
+	d[6] = 0;
+	CHECK_EQ(ule_fritz_plan_day(d, text, sizeof(text)), 4u);
+	CHECK(!strcmp(text, "comfort 06:00, economy 08:30, economy 23:45, "
+		      "comfort 00:00"));
+	memset(d, 0x5F, 8);
+	d[7] = 0x60;			/* no time of a day */
+	CHECK_EQ(ule_fritz_plan_day(d, text, sizeof(text)), 8u);
+	CHECK(strstr(text, "economy 0x60?") != NULL);
+	d[7] = 0x5F;
+	CHECK_EQ(ule_fritz_plan_day(d, text, sizeof(text)), 8u);
+	CHECK(strlen(text) < sizeof(text) - 1u && strstr(text + 110, "23:45"));
+}
+
 int main(void)
 {
 	test_fritz_time();
@@ -773,6 +828,7 @@ int main(void)
 	test_store();
 	test_standby();
 	test_thermo();
+	test_plan();
 	test_readings();
 	test_caps();
 	test_records();

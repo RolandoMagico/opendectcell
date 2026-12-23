@@ -47,6 +47,7 @@
 #define ULE_TIME_ONCE_MS	60000u	/* ours: a question this soon is not answered */
 #define ULE_STEP2_MS		3000u	/* ours: no values so long after the query */
 #define ULE_TAKEN_MS		60000u	/* ours: past the round of the delivery */
+#define ULE_PLAN_MS		60000u	/* ours: a week plan should be here by then */
 #define ULE_TIME_OLD_MS		60000u	/* a waiting time is sent anew then */
 #define ULE_TX_FLAG_MORE	0x01u	/* 0x015C P52 bit 0: more jobs wait */
 #define ULE_DROP_MORE		0x01u	/* 0x015E P3 bit 0: more follows (assumed) */

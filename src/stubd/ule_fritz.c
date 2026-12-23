@@ -2,6 +2,7 @@
 /* The FRITZ!Smart ULE devices' records: see ule_fritz.h. */
 #include "ule_fritz.h"
 
+#include <stdio.h>
 #include <string.h>
 
 /* Minutes since 2000-01-01 00:00, or -1 if that is no date. */
@@ -191,6 +192,53 @@ int ule_fritz_firmware(const struct ule_rec *r, uint8_t *major, uint8_t *minor)
 	*minor = r->data[0];
 	*major = r->data[1];
 	return 1;
+}
+
+int ule_fritz_plan(const struct ule_rec *r, unsigned *first, unsigned *n,
+		   const uint8_t **days)
+{
+	if (r->type != ULE_FRITZ_PLAN || !r->len)
+		return 0;
+	if (r->extra == 1u && r->len == 1u + 4u * ULE_FRITZ_PLAN_DAY) {
+		*first = 0;
+		*n = 4;
+		*days = r->data + 1;	/* D0: not looked at */
+		return 1;
+	}
+	if (!r->extra && r->len == 3u * ULE_FRITZ_PLAN_DAY) {
+		*first = 4;
+		*n = 3;
+		*days = r->data;
+		return 2;
+	}
+	return -1;
+}
+
+unsigned ule_fritz_plan_day(const uint8_t d[ULE_FRITZ_PLAN_DAY], char *buf,
+			    size_t cap)
+{
+	unsigned i, n = 0;
+	size_t at = 0;
+	int w;
+
+	snprintf(buf, cap, "no switching times");
+	for (i = 0; i < ULE_FRITZ_PLAN_DAY; i++) {
+		if (d[i] == 0xFFu)
+			continue;
+		if (d[i] < 96u)
+			w = snprintf(buf + at, cap - at, "%s%s %02u:%02u",
+				     n ? ", " : "", i % 2u ? "economy" :
+				     "comfort", d[i] / 4u, d[i] % 4u * 15u);
+		else
+			w = snprintf(buf + at, cap - at, "%s%s 0x%02x?",
+				     n ? ", " : "", i % 2u ? "economy" :
+				     "comfort", d[i]);
+		n++;
+		if (w < 0 || (size_t)w >= cap - at)
+			break;
+		at += (size_t)w;
+	}
+	return n;
 }
 
 int ule_fritz_is_radiator(const struct ule_rec *r)
