@@ -124,11 +124,22 @@ New after `209b96b`; needs `dect-mqtt`, its init script and the page's `ule.js`,
 - `uci set opendectcell-mqtt.mqtt.heating_from=0`, commit, `/etc/init.d/opendectcell-mqtt reload`: the
   service runs, one line in the log, 5 counts. Delete the option again.
 
+## A.15: the week plan, only read
+
+New after `8d50d96`; needs `dect-stubd` only. Its restart makes the base forget all readings until the
+devices report again. Changes nothing at the device.
+- `dect-stubd --ctl 'ule-plan id=0010'`, once per controller. Answer: `ok verb=ule-plan queued=1`.
+- With its next round, up to 16 minutes: `a query for its week plan sent`, confirmed, then the lines
+  `record 0x0091` and one line per day; or `no week plan came within 60 s`.
+- Compare with the plan at the device or its old base, if it is known: is day 0 Monday, and is
+  kind 1 the comfort temperature?
+- No second query by itself in the rounds after that.
+
 Set the target from before again.
 
 ## Send back
 
-- The results of A.1 to A.14, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
+- The results of A.1 to A.15, the `ule:` and `mqtt:` lines with their times, without IPUI, RFPI,
   addresses and names.
 - **not** the broker's login, `/etc/opendectcell/ule/devices` or any retained topic with a real name.
 
@@ -147,7 +158,8 @@ Set the target from before again.
 | A.7 to A.10 | not tested |
 | A.11 | in part, with `60c3451`: an open valve passed, see the last section |
 | A.12 | passed with `209b96b`, see the last section |
-| A.13, A.14 | not tested |
+| A.13, A.15 | not tested |
+| A.14 | in part, with `8d50d96`: see the last section |
 
 After the box restarted, all three devices were back by themselves (`DUL4` read, MQTT connected).
 
@@ -199,3 +211,14 @@ location the next round came after 16 min 2 s. So each location needs its start 
 - Both contacts report by themselves with `sleep=30`, about every 31.5 and 32.7 minutes, none missing
   in the log of one night.
 - After a target was lowered from 22 to 18 °C the valve went from 64 to 2 and only hours later to 0.
+
+### A.14 with `8d50d96`, and a valve that did not move
+
+2026-12-23, three files exchanged on the running box [CR 7590AX/A-0041 §5, §6].
+
+- **A.14 in part:** with the limit at 90 Home Assistant showed a controller at 20 % as idle; then set back
+  to 5. Not checked: that it is heating again, the page's check of the range, and a wrong value.
+- **A position that stayed unknown (`fd`) was a fault:** one controller had a target 3 °C above the room for 18
+  minutes, its valve did not move and the radiator stayed cold, with status `ok`. After the
+  adaptation was started at the device (mounting in its menu, long press of OK) the motor ran;
+  later it reported 0, then 81 %, and the radiator was warm.

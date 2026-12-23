@@ -393,7 +393,7 @@ A restart of `dect-stubd` forgets an order that waits; `order` is then left out.
 | sensor, "Target request" | `order` | `none` or one of the above |
 | sensor, "Heating setting" | `target` | `temperature`, `off`, `always on` |
 | the climate's `hvac_action` | `valve`, `target` | `heating` from the valve position set as `heating_from`, `idle` below it, `off` if the device is off, unknown while the position is |
-| sensor, %, "Valve position" | `valve` | 0 is closed. *Assumed* to be percent; unknown until the valve has moved for the first time |
+| sensor, %, "Valve position" | `valve` | 0 is closed. *Assumed* to be percent; unknown until the device has adapted to the valve and moved it. If it stays unknown although it should heat, repeat the adaptation at the device |
 | sensor, "Valve status" | `fault` | diagnostic: `ok`, `cannot adapt`, `valve travel too short`, `valve does not move`, `preparing for mounting`, `ready for mounting`, `adapting`, `other` |
 | sensor, % | `battery` | diagnostic |
 | binary sensor | `low` | battery low, diagnostic |

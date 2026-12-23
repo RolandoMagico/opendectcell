@@ -760,7 +760,7 @@ reports only after the base has sent it the records below.
 | `0x9B` | 1 | `01` or `00` | adaptive heating |
 | `0x9D` | 4 | `02`, lock, lower, upper limit | only devices that can |
 | `0x92` | 12 | `02 00`, target, … | target `FF`: leave it as it is |
-| `0x91`, `0x93` | | week plan, holidays | not described |
+| `0x91`, `0x93` | | week plan, holidays | the query and the answer of `0x91`: below; the rest is not described |
 
 There is also a plain query of `0x92`: L 12, `01`, rest 0. Which of these the device needs
 at least is open.
@@ -798,13 +798,32 @@ valve [CR 7590AX/A-0034 §4] [CR 7590AX/A-0039 §3]; D5 is open. The rest [CR 75
 | D9 | **valve position**: `00` closed, above it open | *analysed*, *observed*; that it is percent is *assumed* |
 
 - D6 to D9 only count in a record of 10 bytes from a radiator controller.
-- D9 seen: `00`, `39`, `3c`, and `fd` from devices whose valve has not moved since they adapted
-  to it. So above 100 it is no position. The value of a fully open valve has not been seen.
+- D9 seen: `00` to `51`, and `fd`: the device has not adapted to the valve, or has not moved it since.
+  So above 100 it is no position. One device kept `fd` with D3 `0` while its target was 3 °C above the
+  room for 18 minutes and the radiator stayed cold; after it was made to adapt (its menu for
+  mounting, then a long press of OK) it was normal [CR 7590AX/A-0041 §6]. So `fd` long after the
+  mounting is a sign that the adaptation is missing, without a fault being reported. The value of a
+  fully open valve has not been seen.
 - D8 is no reliable counter while D9 is `fd`: one device sent 21, then 17 again within a second
   [CR 7590AX/A-0039 §7].
 - D3 was `5` before a device was mounted, then `0`.
 - It comes once per round, at the first location, and once more about a minute after the
   valve has moved for a new target (*observed* once).
+
+**`0x91`, week plan** [CR 7590AX/A-0042], *analysed*, not tried on a device. None has reported one
+by itself.
+- The query, base to device: L 1, `01` (*assumed*, as for `0x92`).
+- The answer comes in two records; the fourth header byte counts how many are still to come:
+
+| Part | Header byte 4 | L | Data |
+|---|---|---|---|
+| 1 | `01` | 33 | D0, which the stock base does not look at, then days 0 to 3, 8 bytes each |
+| 2 | `00` | 24 | days 4 to 6, 8 bytes each, **no** D0 |
+
+- A day is up to four pairs: bytes 0, 2, 4, 6 are switching times of kind 1, bytes 1, 3, 5, 7 of kind 0,
+  in quarters of an hour since midnight (`00` to `5F`); `FF` is not used. *Assumed*: kind 1 is the
+  comfort, kind 0 the economy temperature, day 0 is Monday.
+- *Observed*: the rest of a packet can look like a record of length 0, once with type `0x91`. That is no plan.
 
 **`0x06`, firmware version, device to base** [CR 7590AX/A-0040 §3]: D0 the minor, D1 the major number,
 binary, the minor with two digits (*assumed*). `23 05` is 5.35.
