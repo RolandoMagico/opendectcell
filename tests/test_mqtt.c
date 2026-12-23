@@ -405,7 +405,7 @@ static void test_switch(void)
 static void test_thermo(void)
 {
 	static const char *const bad[] = { "7.5", "28.5", "20.3", "20.25", "", "20.",
-		".5", "off", "heat", "OFF", "ON", "020.0", "-20", "2e1", "20 " };
+		".5", "of", "off ", "Heat", "auto", "OFF", "ON", "020.0", "-20", "2e1", "20 " };
 	unsigned i;
 
 	start();
@@ -418,12 +418,13 @@ static void test_thermo(void)
 	CHECK(strstr(out[0], "\"min_temp\":8,\"max_temp\":28,\"temp_step\":0.5") != NULL);
 	CHECK(strstr(out[0], "\"temperature_command_topic\":\"" TSET "\"") != NULL);
 	CHECK(strstr(out[0], "\"action_topic\":\"opendectcell/ab12/0010/state\"") != NULL);
-	/* the mode is shown only, and nothing is taken for granted */
-	CHECK(strstr(out[0], "mode_command_topic") == NULL);
+	/* on the same topic, and nothing is taken for granted */
+	CHECK(strstr(out[0], "\"mode_command_topic\":\"" TSET "\"") != NULL);
+	CHECK(strstr(out[0], "\"modes\":[\"off\",\"heat\"]") != NULL);
 	CHECK(strstr(out[0], "optimistic") == NULL);
 	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":null,"
 	       "\"target\":18.0,\"temperature\":22.5,"
-	       "\"wanted\":null,\"order\":\"none\",\"setting\":\"temperature\","
+	       "\"wanted\":null,\"wanted_setting\":\"none\",\"order\":\"none\",\"setting\":\"temperature\","
 	       "\"battery\":70,\"battery_low\":\"OFF\",\"key_lock\":\"ON\","
 	       "\"valve\":null,\"valve_status\":null,"
 	       "\"economy\":null,\"comfort\":null,\"window\":null,"
@@ -433,6 +434,8 @@ static void test_thermo(void)
 	EXPECT_END();
 
 	msg(TSET, "19.0", 1, T0);		/* retained */
+	msg(TSET, "off", 1, T0);
+	msg(TSET, "heat", 1, T0);
 	for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
 		msg(TSET, bad[i], 0, T0);
 	EXPECT_END();
@@ -451,7 +454,7 @@ static void test_thermo(void)
 	ctl(THERMO " order=waiting wanted=215", T0 + 1000u);
 	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":null,"
 	       "\"target\":18.0,\"temperature\":22.5,"
-	       "\"wanted\":21.5,\"order\":\"waiting\",*");
+	       "\"wanted\":21.5,\"wanted_setting\":\"temperature\",\"order\":\"waiting\",*");
 	EXPECT_END();
 	/* minutes later still no failure, nothing sent again */
 	ha_tick(&h, T0 + 900000u);
@@ -462,7 +465,7 @@ static void test_thermo(void)
 	    "battery=70 low=1 lock=0 sleep=15 order=taken", T0 + 961000u);
 	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":null,"
 	       "\"target\":21.5,\"temperature\":22.0,"
-	       "\"wanted\":null,\"order\":\"taken\",\"setting\":\"temperature\","
+	       "\"wanted\":null,\"wanted_setting\":\"none\",\"order\":\"taken\",\"setting\":\"temperature\","
 	       "\"battery\":70,\"battery_low\":\"ON\",\"key_lock\":\"OFF\",*");
 	EXPECT_END();
 
@@ -471,12 +474,12 @@ static void test_thermo(void)
 	    "order=else", T0 + 962000u);
 	EXPECT(TSTATE "{\"mode\":\"off\",\"action\":\"off\","
 	       "\"target\":null,\"temperature\":null,"
-	       "\"wanted\":null,\"order\":\"none\",\"setting\":\"off\",*");
+	       "\"wanted\":null,\"wanted_setting\":\"none\",\"order\":\"none\",\"setting\":\"off\",*");
 	ctl("ule device=1 id=0010 kind=thermostat seen=0 target=on sleep=15",
 	    T0 + 963000u);
 	EXPECT(TSTATE "{\"mode\":\"heat\",\"action\":null,"
 	       "\"target\":null,\"temperature\":null,"
-	       "\"wanted\":null,\"order\":\"none\",\"setting\":\"always on\",*");
+	       "\"wanted\":null,\"wanted_setting\":\"none\",\"order\":\"none\",\"setting\":\"always on\",*");
 	EXPECT_END();
 
 	/* the valve: open, closed, not known, and the state of its drive */
@@ -570,9 +573,76 @@ static void test_thermo(void)
 	/* only shown */
 	ha_dev(&h, "0010")->read_only = 1;
 	msg(TSET, "20", 0, T0 + 10800000u);
+	msg(TSET, "off", 0, T0 + 10800000u);
+	msg(TSET, "heat", 0, T0 + 10800000u);
 	EXPECT_END();
 	ha_mqtt_up(&h, T0 + 10800000u);
 	CHECK(strstr(out[0], "command_topic") == NULL);
+}
+
+#define TOK	"ok verb=ule-target queued=1"
+
+/* Off, and on again [CR 7590AX/A-0045]. */
+static void test_mode(void)
+{
+	start();
+	ha_mqtt_up(&h, T0);
+	ctl(THERMO, T0);
+	ctl("ok verb=ule-watch devices=1", T0);
+	n_out = at = 0;
+
+	/* "off" waits: seen, but not as the mode */
+	msg(TSET, "off", 0, T0);
+	EXPECT("ctl ule-target id=0010 mode=off");
+	ctl(TOK, T0);
+	ctl(THERMO " order=waiting wanted=off", T0);
+	EXPECT(TSTATE "{\"mode\":\"heat\",*\"target\":18.0,*\"wanted\":null,"
+	       "\"wanted_setting\":\"off\",\"order\":\"waiting\",*");
+	EXPECT_END();
+
+	/* the automation: "heat", then three targets within the same moment */
+	msg(TSET, "heat", 0, T0);
+	EXPECT("ctl ule-target id=0010 mode=heat");
+	msg(TSET, "19", 0, T0);
+	msg(TSET, "20", 0, T0);
+	msg(TSET, "21", 0, T0);
+	EXPECT_END();
+	ctl(TOK, T0);
+	EXPECT("ctl ule-target id=0010 temp=210");
+	/* "off" right behind them is the last word */
+	msg(TSET, "off", 0, T0);
+	ctl(TOK, T0);
+	EXPECT("ctl ule-target id=0010 mode=off");
+	ctl(TOK, T0);
+	EXPECT_END();
+
+	/* a target first, "heat" behind it: the target stays */
+	msg(TSET, "19", 0, T0);
+	EXPECT("ctl ule-target id=0010 temp=190");
+	msg(TSET, "20.5", 0, T0);
+	msg(TSET, "heat", 0, T0);
+	ctl(TOK, T0);
+	EXPECT("ctl ule-target id=0010 temp=205");
+	ctl(TOK, T0);
+	EXPECT_END();
+
+	/* "heat" takes the place of an "off" that has not gone out */
+	msg(TSET, "19", 0, T0);
+	EXPECT("ctl ule-target id=0010 temp=190");
+	msg(TSET, "off", 0, T0);
+	msg(TSET, "heat", 0, T0);
+	ctl(TOK, T0);
+	EXPECT("ctl ule-target id=0010 mode=heat");
+	ctl("ok verb=ule-target queued=0", T0);
+	EXPECT_END();
+
+	/* no target to go back to: the state again, nothing is repeated */
+	msg(TSET, "heat", 0, T0);
+	EXPECT("ctl ule-target id=0010 mode=heat");
+	ctl("error verb=ule-target reason=no-target", T0);
+	EXPECT(TSTATE "{\"mode\":\"heat\",*");
+	ha_tick(&h, T0 + 1000u);
+	EXPECT_END();
 }
 
 static int load(struct mqtt_conf *c, const char *text, char *err, size_t cap)
@@ -673,6 +743,7 @@ int main(void)
 	test_contact();
 	test_switch();
 	test_thermo();
+	test_mode();
 	test_conf();
 	test_size();
 	return CHECK_DONE();

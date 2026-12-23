@@ -106,6 +106,7 @@ static void dev_clear(struct ha_dev *d)
 {
 	d->present = d->plug = d->contact = d->thermostat = d->heard = 0;
 	d->setting[0] = d->order[0] = d->firmware[0] = '\0';
+	d->wanted_off = 0;
 	d->sleep = 0;
 	d->info = 0;
 	d->known = 0;
@@ -190,6 +191,9 @@ static const struct comp thermo_comps[] = {
 	  MEAS },
 	{ "wanted", "sensor", "Requested target",
 	  ",\"device_class\":\"temperature\",\"unit_of_measurement\":\"°C\"" },
+	{ "wanted_setting", "sensor", "Requested setting",
+	  ",\"device_class\":\"enum\",\"options\":[\"none\","
+	  "\"temperature\",\"off\"]" },
 	{ "order", "sensor", "Target request",
 	  ",\"device_class\":\"enum\",\"options\":[\"none\",\"waiting\","
 	  "\"delivered\",\"taken\",\"failed\",\"expired\",\"replaced\"]" },
@@ -230,8 +234,8 @@ static const char *kind_name(const struct ha_dev *d)
 }
 
 /*
- * No mode_command_topic: "off" is shown, not set. No optimism, as there is a
- * state topic: a target that waits is not shown as the device's.
+ * No optimism, as there is a state topic: a mode or target that waits is not
+ * shown as the device's. One topic for both commands, so that they stay in order.
  */
 static void put_climate(struct text *t, const struct ha *h,
 			const struct ha_dev *d)
@@ -254,7 +258,8 @@ static void put_climate(struct text *t, const struct ha *h,
 	    HA_TARGET_MIN / 10, HA_TARGET_MAX / 10);
 	if (!d->read_only) {
 		dev_topic(h, d, "set", topic);
-		put(t, ",\"temperature_command_topic\":\"%s\"", topic);
+		put(t, ",\"temperature_command_topic\":\"%s\","
+		    "\"mode_command_topic\":\"%s\"", topic, topic);
 	}
 	put(t, "}");
 }
@@ -430,7 +435,8 @@ static void put_thermo(struct text *t, const struct ha *h,
 	put_val(t, d, "target", HA_TARGET, 1);
 	put_val(t, d, "temperature", HA_TEMP, 1);
 	put_val(t, d, "wanted", HA_WANTED, 1);
-	put(t, ",\"order\":");
+	put(t, ",\"wanted_setting\":\"%s\",\"order\":", d->wanted_off ? "off" :
+	    d->known & BIT(HA_WANTED) ? "temperature" : "none");
 	put_str(t, d->order[0] ? d->order : "none");
 	put(t, ",\"setting\":");
 	if (d->setting[0])
@@ -569,7 +575,10 @@ static void pump(struct ha *h)
 		d->sent = d->want;
 		d->sent_until = d->want_until;
 		d->want = -1;
-		if (d->thermostat)
+		if (d->thermostat && d->sent < HA_TARGET_MIN)
+			snprintf(line, sizeof(line), "ule-target id=%s mode=%s",
+				 d->id, d->sent == HA_MODE_OFF ? "off" : "heat");
+		else if (d->thermostat)
 			snprintf(line, sizeof(line), "ule-target id=%s temp=%d",
 				 d->id, d->sent);
 		else
@@ -628,20 +637,29 @@ static int target_of(const char *p, size_t len)
 	       v % HA_TARGET_STEP == 0 ? v : -1;
 }
 
-/* A target for a thermostat, from the broker. */
+/* A target or a mode for a thermostat, from the broker. */
 static void set_target(struct ha *h, struct ha_dev *d, const char *payload,
 		       size_t len, int retained, uint64_t now)
 {
-	const int v = target_of(payload, len);
+	const int v = len == 3u && !memcmp(payload, "off", 3) ? HA_MODE_OFF :
+		      len == 4u && !memcmp(payload, "heat", 4) ? HA_MODE_HEAT :
+		      target_of(payload, len);
 
 	if (retained || v < 0 || d->read_only || !h->ready) {
 		say(h, "a target for device %s ignored: %s", d->id,
 		    retained ? "it is a retained one" : v < 0 ?
-		    "not 8 to 28 in steps of 0.5" : !h->ready ?
+		    "not off, heat, or 8 to 28 in steps of 0.5" : !h->ready ?
 		    "the base is not ready" : "not to be set");
 		return;
 	}
-	say(h, "device %s: target %d.%d C", d->id, v / 10, v % 10);
+	if (v < HA_TARGET_MIN)
+		say(h, "device %s: mode %s", d->id,
+		    v == HA_MODE_OFF ? "off" : "heat");
+	else
+		say(h, "device %s: target %d.%d C", d->id, v / 10, v % 10);
+	/* a target not sent yet switches it on by itself */
+	if (v == HA_MODE_HEAT && d->want >= HA_TARGET_MIN)
+		return;
 	d->want = v;
 	d->want_until = now + HA_CMD_MS;
 	pump(h);
@@ -771,6 +789,8 @@ static void ule_line(struct ha *h, const struct dect_ctl_msg *m, uint64_t now)
 	take(d, m, "open", HA_OPEN);
 	take(d, m, "target", HA_TARGET);
 	take(d, m, "wanted", HA_WANTED);
+	s = dect_ctl_get(m, "wanted");
+	d->wanted_off = s && !strcmp(s, "off");
 	take(d, m, "low", HA_LOW);
 	take(d, m, "lock", HA_LOCK);
 	take(d, m, "valve", HA_VALVE);

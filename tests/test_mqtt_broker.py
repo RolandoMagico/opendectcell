@@ -306,7 +306,7 @@ def main():
         cl = json.loads(m[1])['components']['climate'] if m else {}
         check(cl.get('temperature_command_topic') == tset and cl.get('min_temp') == 8 and cl.get('max_temp') == 28,
               'the radiator controller is described: %r' % (cl,))
-        check('mode_command_topic' not in cl, 'its mode cannot be set')
+        check(cl.get('mode_command_topic') == tset and cl.get('modes') == ['off', 'heat'], 'its mode can be set')
         c.publish(tset, '29.0')
         c.publish(tset, '19.0')
         check(stubd.line() == 'ule-target id=0010 temp=190', 'the target reaches dect-stubd, the bad one does not')
@@ -325,6 +325,12 @@ def main():
         stubd.say(THERMO % '190' + ' valve=49 fault=0')
         m = c.wait(TOP + '0010/state', lambda p: json.loads(p)['valve'] == 49)
         check(m and json.loads(m[1])['action'] == 'idle', 'below the set 50 %% it does not heat: %r' % (m,))
+        c.publish(tset, 'off')
+        check(stubd.line() == 'ule-target id=0010 mode=off', 'off reaches dect-stubd')
+        stubd.say('ok verb=ule-target queued=1')
+        stubd.say(THERMO % '190' + ' order=waiting wanted=off')
+        m = c.wait(TOP + '0010/state', lambda p: json.loads(p)['wanted_setting'] == 'off')
+        check(m and json.loads(m[1])['mode'] == 'heat', 'off waits, the mode is still the device\'s: %r' % (m,))
         stubd.say(THERMO % 'off')
         check(c.wait(TOP + '0010/state', lambda p: json.loads(p)['mode'] == 'off'), 'it is off')
 

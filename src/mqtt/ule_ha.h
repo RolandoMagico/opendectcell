@@ -20,6 +20,8 @@
 #define HA_PLUG_SILENT_MS 300000u	/* a plug reports every 2 minutes */
 #define HA_SLEEP_MIN	15u		/* of a thermostat that says none */
 #define HA_CONTACT_SLEEP_MIN 30u	/* of a contact that says none */
+#define HA_MODE_OFF	0		/* a command, below any target */
+#define HA_MODE_HEAT	1
 #define HA_TARGET_MIN	80		/* 0.1 degrees C */
 #define HA_TARGET_MAX	280
 #define HA_TARGET_STEP	5
@@ -64,6 +66,7 @@ struct ha_dev {
 	int      present;
 	int      plug, contact, thermostat;
 	char     setting[12];	/* temperature, off, always on; "" not known */
+	int      wanted_off;	/* what waits is "off" */
 	char     order[12];	/* what became of the last target */
 	unsigned sleep;		/* minutes between two reports, 0 not said */
 	char     firmware[12];	/* "" not known */
@@ -77,7 +80,7 @@ struct ha_dev {
 	int      announced;
 	int      online;	/* -1: not said yet */
 	/* a command: wanted, on its way to dect-stubd, a job at the chip */
-	int      want;		/* 1, 0, or a target; -1 none */
+	int      want;		/* 1, 0, or a target or HA_MODE_*; -1 none */
 	uint64_t want_until;
 	int      sent;
 	uint64_t sent_until;
